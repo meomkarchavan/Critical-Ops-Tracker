@@ -73,6 +73,21 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function isDevQaAuthActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((window as unknown as { __DEV_QA_AUTH__?: boolean }).__DEV_QA_AUTH__ !== true) {
+    return false;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const qaParam = params.get('qa');
+  if (qaParam === '1') {
+    window.localStorage.setItem('copshub_qa_auth', '1');
+  } else if (qaParam === '0') {
+    window.localStorage.removeItem('copshub_qa_auth');
+  }
+  return window.localStorage.getItem('copshub_qa_auth') === '1';
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [account, setAccount] = useState<AccountUser | null>(null);
@@ -81,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const getIdToken = useCallback(async (): Promise<string | null> => {
+    if (isDevQaAuthActive()) return 'qa-dev-token';
     const current = auth.currentUser;
     if (!current) return null;
     try {
@@ -91,14 +107,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshAccount = useCallback(async () => {
-    const current = auth.currentUser;
-    if (!current) {
+    const token = await getIdToken();
+    if (!token) {
       setAccount(null);
       setMyPlayers([]);
       return;
     }
     try {
-      const token = await current.getIdToken();
       const res = await fetch('/api/me', {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -115,9 +130,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Non-fatal
     }
-  }, []);
+  }, [getIdToken]);
 
   useEffect(() => {
+    if (isDevQaAuthActive()) {
+      setFirebaseUser({
+        uid: 'qa-test-uid',
+        email: 'qa@copshub.in',
+        displayName: 'QA Streamer',
+      } as User);
+      void refreshAccount().finally(() => setAuthLoading(false));
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
@@ -145,6 +169,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setAuthError(null);
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('copshub_qa_auth');
+    }
     await firebaseSignOut(auth);
     setAccount(null);
     setMyPlayers([]);

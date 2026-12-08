@@ -3905,7 +3905,9 @@ async function startServer(): Promise<void> {
       clarityId: process.env.VITE_CLARITY_ID || '',
       gaMeasurementId: process.env.VITE_GA_MEASUREMENT_ID || '',
     };
-    const script = `<script>window.__FIREBASE_CONFIG__=${JSON.stringify(cfg).replace(/</g, '\\u003c')};window.__ANALYTICS_CONFIG__=${JSON.stringify(analyticsCfg).replace(/</g, '\\u003c')};</script>`;
+    const devQaScript =
+      process.env.ENABLE_DEV_QA_AUTH === 'true' ? 'window.__DEV_QA_AUTH__=true;' : '';
+    const script = `<script>window.__FIREBASE_CONFIG__=${JSON.stringify(cfg).replace(/</g, '\\u003c')};window.__ANALYTICS_CONFIG__=${JSON.stringify(analyticsCfg).replace(/</g, '\\u003c')};${devQaScript}</script>`;
     return html.includes('</head>') ? html.replace('</head>', `${script}</head>`) : `${script}${html}`;
   };
 
