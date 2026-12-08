@@ -3886,6 +3886,23 @@ async function startServer(): Promise<void> {
     (process.env.NODE_ENV !== 'development' &&
       process.env.npm_lifecycle_event !== 'dev' &&
       !process.execArgv.some((arg) => arg.includes('tsx')));
+  const injectFirebaseRuntimeConfig = (html: string) => {
+    const cfg = {
+      apiKey: process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || '',
+      authDomain: process.env.FIREBASE_AUTH_DOMAIN || process.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+      projectId: process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '',
+      storageBucket:
+        process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+      messagingSenderId:
+        process.env.FIREBASE_MESSAGING_SENDER_ID ||
+        process.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
+        '',
+      appId: process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID || '',
+    };
+    const script = `<script>window.__FIREBASE_CONFIG__=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>`;
+    return html.includes('</head>') ? html.replace('</head>', `${script}</head>`) : `${script}${html}`;
+  };
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -3900,7 +3917,7 @@ async function startServer(): Promise<void> {
         const rawHtml = fs.readFileSync(indexPath, 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
         const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
-        const seoHtml = await renderHtmlWithSeoMeta(transformed, req.path, baseUrl);
+        const seoHtml = injectFirebaseRuntimeConfig(await renderHtmlWithSeoMeta(transformed, req.path, baseUrl));
         res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(seoHtml);
       } catch (err) {
         vite.ssrFixStacktrace(err as Error);
@@ -3915,7 +3932,7 @@ async function startServer(): Promise<void> {
       if (fs.existsSync(indexHtml)) {
         const rawHtml = fs.readFileSync(indexHtml, 'utf-8');
         const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
-        const seoHtml = await renderHtmlWithSeoMeta(rawHtml, req.path, baseUrl);
+        const seoHtml = injectFirebaseRuntimeConfig(await renderHtmlWithSeoMeta(rawHtml, req.path, baseUrl));
         res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(seoHtml);
       } else {
         res.status(404).send('Build output not found.');
