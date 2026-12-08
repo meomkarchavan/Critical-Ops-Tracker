@@ -1,12 +1,9 @@
 {
-  "projectId": "esoteric-surf-45gvv",
-  "appId": "1:1080993903707:web:45deb35904785200b37b7e",
-  "apiKey": "AIzaSyBTk5w3fY4y6MR8x43q0GAud_dDXQKkWYo",
-  "authDomain": "esoteric-surf-45gvv.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-copstracker-21a545ff-aa9d-4b01-8c81-d03ef511f5e9",
-  "storageBucket": "esoteric-surf-45gvv.firebasestorage.app",
-  "messagingSenderId": "1080993903707",
-  "measurementId": "",
-  "oAuthClientId": "1080993903707-aqs03i324d01link2lnu5uptp27ciiqg.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "copshub-in",
+  "appId": "1:941073962734:web:59f230fd147674fa5e05ff",
+  "apiKey": "AIzaSyDQoaWTRaynRSpHZzptNIwlXLVtcmHmdMk",
+  "authDomain": "copshub-in.firebaseapp.com",
+  "storageBucket": "copshub-in.firebasestorage.app",
+  "messagingSenderId": "941073962734",
+  "measurementId": ""
 }
