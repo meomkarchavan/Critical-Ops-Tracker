@@ -330,7 +330,10 @@ export function StudioOverlaysTab() {
             </form>
 
             {overlayUrl && (
-              <div className="rounded-lg border border-white/[0.08] bg-[#0A0D12] p-4 space-y-2">
+              <div
+                className="rounded-lg border border-white/[0.08] bg-[#0A0D12] p-4 space-y-2"
+                data-clarity-mask="true"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-white">
                     OBS Browser Source URL (Recommended: 480×210)
@@ -434,7 +437,10 @@ export function StudioOverlaysTab() {
                   ))}
                 </div>
 
-                <div className="rounded-lg border border-white/[0.08] bg-[#0A0D12] p-4 space-y-2">
+                <div
+                  className="rounded-lg border border-white/[0.08] bg-[#0A0D12] p-4 space-y-2"
+                  data-clarity-mask="true"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-white">
                       OBS Alert Browser Source URL (Recommended: 560×220 · Keep Private)

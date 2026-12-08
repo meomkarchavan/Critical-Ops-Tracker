@@ -8,6 +8,7 @@ type FirebaseWebConfig = {
   storageBucket?: string;
   messagingSenderId?: string;
   appId?: string;
+  measurementId?: string;
 };
 
 const runtimeConfig =
@@ -23,6 +24,7 @@ const firebaseConfig: FirebaseWebConfig = {
   messagingSenderId:
     runtimeConfig.messagingSenderId || import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: runtimeConfig.appId || import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: runtimeConfig.measurementId || import.meta.env.VITE_GA_MEASUREMENT_ID,
 };
 
 const app = initializeApp(firebaseConfig);

@@ -1,0 +1,62 @@
+name: Deploy CopsHub to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set target environment
+        id: env
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "service=copshub" >> "$GITHUB_OUTPUT"
+            echo "direct_db=${{ secrets.PROD_DIRECT_DATABASE_URL }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "service=copshub-dev" >> "$GITHUB_OUTPUT"
+            echo "direct_db=${{ secrets.DEV_DIRECT_DATABASE_URL }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.env.outputs.direct_db != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Push Drizzle schema to Neon (if direct DB secret is set)
+        if: steps.env.outputs.direct_db != ''
+        env:
+          DIRECT_DATABASE_URL: ${{ steps.env.outputs.direct_db }}
+        run: |
+          npm ci --legacy-peer-deps
+          npx drizzle-kit push --config=src/db/drizzle.config.ts --force
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "${{ steps.env.outputs.service }}" \
+            --project=copshub-in \
+            --region=asia-southeast1 \
+            --source=. \
+            --allow-unauthenticated \
+            --min-instances=0 \
+            --max-instances=1 \
+            --memory=512Mi \
+            --cpu=1 \
+            --port=8080 \
+            --quiet

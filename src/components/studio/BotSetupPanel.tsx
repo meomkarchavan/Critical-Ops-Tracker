@@ -297,7 +297,10 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
                   </div>
 
                   {/* Stream-safe masked preview (never displays real overlay token on screen) */}
-                  <div className="overflow-x-auto rounded border border-white/[0.06] bg-[#121720]/80 px-3 py-2 font-mono text-[11px] text-slate-400">
+                  <div
+                    className="overflow-x-auto rounded border border-white/[0.06] bg-[#121720]/80 px-3 py-2 font-mono text-[11px] text-slate-400"
+                    data-clarity-mask="true"
+                  >
                     <code className="whitespace-nowrap">{maskedMacro}</code>
                   </div>
 

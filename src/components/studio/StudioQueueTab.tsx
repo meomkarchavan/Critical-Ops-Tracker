@@ -222,7 +222,7 @@ export function StudioQueueTab() {
               className="h-10 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 font-mono text-xs text-white"
             />
           </div>
-          <div>
+          <div data-clarity-mask="true">
             <label className="block text-xs text-slate-400 mb-1">
               <span className="inline-flex items-center gap-1">
                 <Lock className="h-3 w-3 text-emerald-400" />
@@ -259,7 +259,10 @@ export function StudioQueueTab() {
         </form>
 
         {/* OBS Queue Overlay URL */}
-        <div className="rounded-lg border border-white/[0.08] bg-[#0A0D12] p-4 space-y-2">
+        <div
+          className="rounded-lg border border-white/[0.08] bg-[#0A0D12] p-4 space-y-2"
+          data-clarity-mask="true"
+        >
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-white">OBS Queue Overlay URL (Never Shows Room Code)</p>
             <div className="flex items-center gap-2">
