@@ -206,15 +206,15 @@ export const TournamentDetailView: React.FC = () => {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-32 rounded-xl bg-[#121720] border border-[#262E3D] animate-pulse" />
-        <div className="h-72 rounded-xl bg-[#121720] border border-[#262E3D] animate-pulse" />
+        <div className="h-32 rounded-xl bg-[#121720] border border-white/[0.08] animate-pulse" />
+        <div className="h-72 rounded-xl bg-[#121720] border border-white/[0.08] animate-pulse" />
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-8 text-center space-y-3">
+      <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-8 text-center space-y-3">
         <p className="text-sm font-semibold text-white">{error ?? 'Tournament not found.'}</p>
         <Link to="/tournaments" className="text-xs text-amber-400 hover:underline">
           ← Back to Tournaments
@@ -246,7 +246,7 @@ export const TournamentDetailView: React.FC = () => {
         </Link>
 
         {/* Tournament Header */}
-        <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold uppercase tracking-wider text-amber-400">
@@ -328,10 +328,10 @@ export const TournamentDetailView: React.FC = () => {
 
       {/* Interactive Single-Elimination Bracket Tree */}
       {rounds.length > 0 && (
-        <section className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-4">
+        <section className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-white">Bracket Tree</h2>
+              <h2 className="font-display text-lg font-bold text-white">Bracket Tree</h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 MMR-seeded bracket. After playing your custom match, captains submit the Critical Ops Match ID to auto-verify rosters and advance the winner.
               </p>
@@ -364,7 +364,7 @@ export const TournamentDetailView: React.FC = () => {
                               ? 'border-red-500/50'
                               : m.status === 'verified'
                                 ? 'border-emerald-500/30'
-                                : 'border-[#262E3D]'
+                                : 'border-white/[0.08]'
                           }`}
                         >
                           {/* Team A */}
@@ -513,7 +513,7 @@ export const TournamentDetailView: React.FC = () => {
                 placeholder="Paste Match ID from match history or scoreboard URL"
                 value={copsMatchIdInput}
                 onChange={(e) => setCopsMatchIdInput(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white focus:border-amber-500 focus:outline-none"
+                className="w-full px-3 py-2 text-xs font-mono bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"
               />
             </div>
 
@@ -525,7 +525,7 @@ export const TournamentDetailView: React.FC = () => {
                 <select
                   value={overrideWinnerId}
                   onChange={(e) => setOverrideWinnerId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white"
+                  className="w-full px-3 py-2 text-xs bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white"
                 >
                   <option value="">Use Match ID Auto-Verification</option>
                   {activeVerifyMatch.teamAId && (
@@ -565,10 +565,10 @@ export const TournamentDetailView: React.FC = () => {
       {/* Two-column Bottom: Pick'ems + Registered Teams / Registration Form */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Pick'ems Card */}
-        <section className="lg:col-span-5 rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-4">
+        <section className="lg:col-span-5 rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
                 <Coins className="w-4 h-4 text-amber-400" />
                 Champion Pick&apos;ems
               </h2>
@@ -603,7 +603,7 @@ export const TournamentDetailView: React.FC = () => {
                     className={`w-full text-left rounded-lg border p-3 transition ${
                       isPicked
                         ? 'border-amber-500 bg-amber-500/10'
-                        : 'border-[#262E3D] bg-[#0A0D12] hover:border-slate-500'
+                        : 'border-white/[0.08] bg-[#0A0D12] hover:border-slate-500'
                     } ${canVote ? 'cursor-pointer' : 'cursor-default'}`}
                   >
                     <div className="flex items-center justify-between text-xs">
@@ -637,9 +637,9 @@ export const TournamentDetailView: React.FC = () => {
             viewerCaptainTeamId === null && (
               <form
                 onSubmit={handleRegisterTeam}
-                className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-3"
+                className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-3"
               >
-                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
                   <Users className="w-4 h-4 text-amber-400" />
                   Register Your Team
                 </h2>
@@ -665,7 +665,7 @@ export const TournamentDetailView: React.FC = () => {
                       placeholder="e.g. Obsidian Five"
                       value={teamName}
                       onChange={(e) => setTeamName(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white focus:border-amber-500 focus:outline-none"
+                      className="w-full px-3 py-2 text-xs bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -677,7 +677,7 @@ export const TournamentDetailView: React.FC = () => {
                       placeholder="OBS"
                       value={teamTag}
                       onChange={(e) => setTeamTag(e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-mono uppercase bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white focus:border-amber-500 focus:outline-none"
+                      className="w-full px-3 py-2 text-xs font-mono uppercase bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -691,7 +691,7 @@ export const TournamentDetailView: React.FC = () => {
                     placeholder="e.g. 12345678, 23456789, 34567890"
                     value={rosterInput}
                     onChange={(e) => setRosterInput(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white focus:border-amber-500 focus:outline-none"
+                    className="w-full px-3 py-2 text-xs font-mono bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"
                   />
                 </div>
 
@@ -707,9 +707,9 @@ export const TournamentDetailView: React.FC = () => {
               </form>
             )}
 
-          <div className="rounded-xl bg-[#121720] border border-[#262E3D] overflow-hidden">
+          <div className="rounded-xl bg-[#121720] border border-white/[0.08] overflow-hidden">
             <div className="px-5 py-3.5 border-b border-white/[0.06] flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white">
+              <h2 className="font-display text-base font-bold text-white">
                 Registered Teams ({teams.length}/{tournament.maxTeams})
               </h2>
               <span className="text-xs text-slate-500">Seeded by Avg MMR</span>

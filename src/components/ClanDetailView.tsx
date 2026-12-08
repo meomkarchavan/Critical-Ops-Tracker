@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   Gamepad2,
   Keyboard,
   MapPin,
+  Search,
   Shield,
   Smartphone,
   Target,
@@ -22,6 +26,45 @@ export const ClanDetailView: React.FC = () => {
   const [data, setData] = useState<ClanScoutingReportData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [sortKey, setSortKey] = useState<'username' | 'rank' | 'mmr' | 'rating' | 'wins'>('mmr');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (key: 'username' | 'rank' | 'mmr' | 'rating' | 'wins') => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'username' ? 'asc' : 'desc');
+    }
+  };
+
+  const filteredRoster = useMemo(() => {
+    const list = data?.roster ?? [];
+    const q = rosterSearch.trim().toLowerCase();
+    const filtered = q ? list.filter((p) => p.username.toLowerCase().includes(q)) : list;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case 'username':
+          cmp = a.username.localeCompare(b.username);
+          break;
+        case 'rank':
+          cmp = (a.currentRank ?? 0) - (b.currentRank ?? 0);
+          break;
+        case 'mmr':
+          cmp = a.currentMmr - b.currentMmr;
+          break;
+        case 'rating':
+          cmp = (a.avgCopsRating ?? -1) - (b.avgCopsRating ?? -1);
+          break;
+        case 'wins':
+          cmp = a.rankedWins - b.rankedWins;
+          break;
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [data?.roster, rosterSearch, sortKey, sortDir]);
 
   useEffect(() => {
     if (!clanId) return;
@@ -48,10 +91,10 @@ export const ClanDetailView: React.FC = () => {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-28 rounded-xl bg-[#121720] border border-[#262E3D] animate-pulse" />
+        <div className="h-28 rounded-xl bg-[#121720] border border-white/[0.08] animate-pulse" />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="h-64 rounded-xl bg-[#121720] border border-[#262E3D] animate-pulse" />
-          <div className="h-64 rounded-xl bg-[#121720] border border-[#262E3D] animate-pulse" />
+          <div className="h-64 rounded-xl bg-[#121720] border border-white/[0.08] animate-pulse" />
+          <div className="h-64 rounded-xl bg-[#121720] border border-white/[0.08] animate-pulse" />
         </div>
       </div>
     );
@@ -59,9 +102,9 @@ export const ClanDetailView: React.FC = () => {
 
   if (error || !data) {
     return (
-      <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-8 text-center space-y-3">
+      <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-8 text-center space-y-3">
         <Shield className="w-8 h-8 text-slate-600 mx-auto" />
-        <h2 className="text-lg font-bold text-slate-100">Clan Not Indexed Yet</h2>
+        <h2 className="font-display text-lg font-bold text-slate-100">Clan Not Indexed Yet</h2>
         <p className="text-sm text-slate-400 max-w-md mx-auto">
           {error ?? 'This clan will appear automatically once any member profile is searched or synced.'}
         </p>
@@ -90,7 +133,7 @@ export const ClanDetailView: React.FC = () => {
           Clan Standings
         </Link>
 
-        <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="font-mono text-sm font-bold px-2.5 py-1 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
@@ -113,7 +156,7 @@ export const ClanDetailView: React.FC = () => {
                 {formatNumber(overview.avgMmr)}
               </div>
             </div>
-            <div className="h-8 w-px bg-[#262E3D]" />
+            <div className="h-8 w-px bg-white/[0.08]" />
             <div>
               <div className="text-[11px] uppercase tracking-wider text-slate-400">
                 Avg C-Ops Rating
@@ -128,7 +171,7 @@ export const ClanDetailView: React.FC = () => {
 
       {/* Overview KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-[#121720] border border-[#262E3D]">
+        <div className="p-4 rounded-xl bg-[#121720] border border-white/[0.08]">
           <div className="text-xs text-slate-400">Peak Member MMR</div>
           <div className="mt-1.5 text-xl font-bold text-slate-100 tabular-nums">
             {formatNumber(overview.topMmr)}
@@ -137,7 +180,7 @@ export const ClanDetailView: React.FC = () => {
             {roster[0]?.username ?? '—'}
           </div>
         </div>
-        <div className="p-4 rounded-xl bg-[#121720] border border-[#262E3D]">
+        <div className="p-4 rounded-xl bg-[#121720] border border-white/[0.08]">
           <div className="text-xs text-slate-400">Combined Ranked W/L</div>
           <div className="mt-1.5 text-xl font-bold text-slate-100 tabular-nums">
             {formatNumber(overview.combinedWins)}W – {formatNumber(overview.combinedLosses)}L
@@ -146,7 +189,7 @@ export const ClanDetailView: React.FC = () => {
             {overview.combinedWinRate}% Win Rate
           </div>
         </div>
-        <div className="p-4 rounded-xl bg-[#121720] border border-[#262E3D]">
+        <div className="p-4 rounded-xl bg-[#121720] border border-white/[0.08]">
           <div className="text-xs text-slate-400">Opponent Ban Target</div>
           <div className="mt-1.5 text-xl font-bold text-red-400 truncate">
             {scouting.banWorthyMap?.mapName ?? 'Insufficient data'}
@@ -157,7 +200,7 @@ export const ClanDetailView: React.FC = () => {
               : 'Archive more clan matches'}
           </div>
         </div>
-        <div className="p-4 rounded-xl bg-[#121720] border border-[#262E3D]">
+        <div className="p-4 rounded-xl bg-[#121720] border border-white/[0.08]">
           <div className="text-xs text-slate-400">Stack Tendency</div>
           <div className="mt-1.5 text-xl font-bold text-slate-100 tabular-nums">
             {scouting.stackTendency.avgStackSize > 0
@@ -173,10 +216,10 @@ export const ClanDetailView: React.FC = () => {
       {/* Pre-Scrim Scouting Section */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Map Pool */}
-        <section className="lg:col-span-7 rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-4">
+        <section className="lg:col-span-7 rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
+              <h2 className="font-display text-lg font-bold text-slate-100 flex items-center gap-2">
                 <Target className="w-4 h-4 text-amber-400" />
                 Pre-Scrim Map Pool Scouting
               </h2>
@@ -250,8 +293,8 @@ export const ClanDetailView: React.FC = () => {
 
         {/* Input Device Split + Core Lineup & Recent Form */}
         <section className="lg:col-span-5 space-y-6">
-          <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-3">
-            <h2 className="text-base font-bold text-slate-100">Input Device Split</h2>
+          <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-3">
+            <h2 className="font-display text-lg font-bold text-slate-100">Input Device Split</h2>
             {scouting.inputSplit.samples === 0 ? (
               <p className="text-xs text-slate-500">No archived match input telemetry yet.</p>
             ) : (
@@ -288,8 +331,8 @@ export const ClanDetailView: React.FC = () => {
             )}
           </div>
 
-          <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-3">
-            <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
+          <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-3">
+            <h2 className="font-display text-lg font-bold text-slate-100 flex items-center gap-2">
               <Users className="w-4 h-4 text-amber-400" />
               Core Lineup Pairs
             </h2>
@@ -302,7 +345,7 @@ export const ClanDetailView: React.FC = () => {
                 {scouting.stackTendency.corePairs.map((pair) => (
                   <div
                     key={`${pair.playerAId}-${pair.playerBId}`}
-                    className="flex items-center justify-between text-xs py-1.5 border-b border-[#262E3D]/60 last:border-b-0"
+                    className="flex items-center justify-between text-xs py-1.5 border-b border-white/[0.06] last:border-b-0"
                   >
                     <div className="truncate">
                       <Link
@@ -329,8 +372,8 @@ export const ClanDetailView: React.FC = () => {
             )}
           </div>
 
-          <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-3">
-            <h2 className="text-base font-bold text-slate-100">Recent 10-Match Form</h2>
+          <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-3">
+            <h2 className="font-display text-lg font-bold text-slate-100">Recent 10-Match Form</h2>
             {scouting.recentForm.length === 0 ? (
               <p className="text-xs text-slate-500">No recent archived matches yet.</p>
             ) : (
@@ -339,7 +382,7 @@ export const ClanDetailView: React.FC = () => {
                   <Link
                     key={m.matchId}
                     to={`/match/${m.matchId}`}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#0A0D12] border border-[#262E3D] hover:border-amber-500/40 transition text-xs"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#0A0D12] border border-white/[0.08] hover:border-amber-500/40 transition text-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
@@ -368,30 +411,109 @@ export const ClanDetailView: React.FC = () => {
       </div>
 
       {/* Indexed Roster Table */}
-      <section className="rounded-xl bg-[#121720] border border-[#262E3D] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#262E3D] flex items-center justify-between">
+      <section className="rounded-xl bg-[#121720] border border-white/[0.08] overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-100">Indexed Clan Roster</h2>
+            <h2 className="font-display text-lg font-bold text-slate-100">Indexed Clan Roster</h2>
             <p className="text-xs text-slate-400 mt-0.5">
               Automatically updated as members are searched, synced, or appear on leaderboards.
             </p>
           </div>
-          <span className="text-xs text-slate-500 tabular-nums">{roster.length} players</span>
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+                placeholder="Search player..."
+                className="pl-8 pr-3 py-1.5 text-xs rounded-lg bg-[#0A0D12] border border-white/[0.08] text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/50 w-44 sm:w-52"
+              />
+            </div>
+            <span className="text-xs text-slate-500 tabular-nums shrink-0">
+              {filteredRoster.length} / {roster.length} players
+            </span>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[#0E131B] text-[11px] uppercase tracking-wider text-slate-400 border-b border-[#262E3D]">
+            <thead className="bg-[#0E131B] text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/[0.08]">
               <tr>
-                <th className="px-4 py-3 font-semibold">Player</th>
-                <th className="px-3 py-3 font-semibold">Rank</th>
-                <th className="px-3 py-3 font-semibold text-right">MMR</th>
-                <th className="px-3 py-3 font-semibold text-right">C-Ops Rating</th>
-                <th className="px-4 py-3 font-semibold text-right">Ranked W–L</th>
+                <th className="px-4 py-3 font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('username')}
+                    className="inline-flex items-center gap-1 hover:text-slate-200 transition"
+                  >
+                    Player
+                    {sortKey === 'username' ? (
+                      sortDir === 'asc' ? <ArrowUp className="w-3 h-3 text-amber-400" /> : <ArrowDown className="w-3 h-3 text-amber-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-40" />
+                    )}
+                  </button>
+                </th>
+                <th className="px-3 py-3 font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('rank')}
+                    className="inline-flex items-center gap-1 hover:text-slate-200 transition"
+                  >
+                    Rank
+                    {sortKey === 'rank' ? (
+                      sortDir === 'asc' ? <ArrowUp className="w-3 h-3 text-amber-400" /> : <ArrowDown className="w-3 h-3 text-amber-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-40" />
+                    )}
+                  </button>
+                </th>
+                <th className="px-3 py-3 font-semibold text-right">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('mmr')}
+                    className="inline-flex items-center gap-1 justify-end hover:text-slate-200 transition ml-auto"
+                  >
+                    MMR
+                    {sortKey === 'mmr' ? (
+                      sortDir === 'asc' ? <ArrowUp className="w-3 h-3 text-amber-400" /> : <ArrowDown className="w-3 h-3 text-amber-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-40" />
+                    )}
+                  </button>
+                </th>
+                <th className="px-3 py-3 font-semibold text-right">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('rating')}
+                    className="inline-flex items-center gap-1 justify-end hover:text-slate-200 transition ml-auto"
+                  >
+                    C-Ops Rating
+                    {sortKey === 'rating' ? (
+                      sortDir === 'asc' ? <ArrowUp className="w-3 h-3 text-amber-400" /> : <ArrowDown className="w-3 h-3 text-amber-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-40" />
+                    )}
+                  </button>
+                </th>
+                <th className="px-4 py-3 font-semibold text-right">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('wins')}
+                    className="inline-flex items-center gap-1 justify-end hover:text-slate-200 transition ml-auto"
+                  >
+                    Ranked W–L
+                    {sortKey === 'wins' ? (
+                      sortDir === 'asc' ? <ArrowUp className="w-3 h-3 text-amber-400" /> : <ArrowDown className="w-3 h-3 text-amber-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-40" />
+                    )}
+                  </button>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#262E3D]/70">
-              {roster.map((p) => (
+            <tbody className="divide-y divide-white/[0.06]">
+              {filteredRoster.map((p) => (
                 <tr key={p.copsUserId} className="hover:bg-[#161D29] transition">
                   <td className="px-4 py-3">
                     <Link

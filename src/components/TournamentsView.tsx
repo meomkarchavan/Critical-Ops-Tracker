@@ -132,7 +132,7 @@ export const TournamentsView: React.FC = () => {
           className="rounded-xl bg-[#121720] border border-amber-500/40 p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white">Host a Verified Community Tournament</h2>
+            <h2 className="font-display text-base font-bold text-white">Host a Verified Community Tournament</h2>
             <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
               <ShieldCheck className="w-3.5 h-3.5" />
               Verified IGN or Admin required
@@ -155,7 +155,7 @@ export const TournamentsView: React.FC = () => {
                 placeholder="e.g. Weekend Bureau 5v5 Invitational"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white focus:border-amber-500 focus:outline-none"
+                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"
               />
             </div>
 
@@ -165,7 +165,7 @@ export const TournamentsView: React.FC = () => {
                 type="datetime-local"
                 value={startsAt}
                 onChange={(e) => setStartsAt(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white focus:border-amber-500 focus:outline-none"
+                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"
               />
             </div>
 
@@ -175,7 +175,7 @@ export const TournamentsView: React.FC = () => {
                 <select
                   value={maxTeams}
                   onChange={(e) => setMaxTeams(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white"
+                  className="w-full px-2.5 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white"
                 >
                   <option value={4}>4 Teams</option>
                   <option value={8}>8 Teams</option>
@@ -187,7 +187,7 @@ export const TournamentsView: React.FC = () => {
                 <select
                   value={teamSize}
                   onChange={(e) => setTeamSize(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white"
+                  className="w-full px-2.5 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white"
                 >
                   <option value={1}>1v1</option>
                   <option value={2}>2v2</option>
@@ -204,7 +204,7 @@ export const TournamentsView: React.FC = () => {
                   step={50}
                   value={pickemRewardPoints}
                   onChange={(e) => setPickemRewardPoints(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white tabular-nums"
+                  className="w-full px-2.5 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white tabular-nums"
                 />
               </div>
             </div>
@@ -217,7 +217,7 @@ export const TournamentsView: React.FC = () => {
                 placeholder="e.g. Custom Defuse, captains verify Match ID after each map"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-white focus:border-amber-500 focus:outline-none"
+                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"
               />
             </div>
           </div>
@@ -274,11 +274,11 @@ export const TournamentsView: React.FC = () => {
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-44 rounded-xl bg-[#121720] border border-[#262E3D] animate-pulse" />
+            <div key={i} className="h-44 rounded-xl bg-[#121720] border border-white/[0.08] animate-pulse" />
           ))}
         </div>
       ) : tournaments.length === 0 ? (
-        <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-10 text-center space-y-2">
+        <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-10 text-center space-y-2">
           <Award className="w-8 h-8 text-slate-600 mx-auto" />
           <p className="text-sm font-semibold text-white">No tournaments yet</p>
           <p className="text-xs text-slate-400">
@@ -293,7 +293,7 @@ export const TournamentsView: React.FC = () => {
               <Link
                 key={t.id}
                 to={`/tournaments/${t.slug}`}
-                className="group rounded-xl bg-[#121720] border border-[#262E3D] hover:border-amber-500/45 p-5 flex flex-col justify-between gap-4 transition"
+                className="group rounded-xl bg-[#121720] border border-white/[0.08] hover:border-amber-500/45 p-5 flex flex-col justify-between gap-4 transition"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
@@ -302,7 +302,7 @@ export const TournamentsView: React.FC = () => {
                       {t.teamSize}v{t.teamSize} · Single Elim
                     </span>
                   </div>
-                  <h2 className="text-base font-bold text-white group-hover:text-amber-400 transition">
+                  <h2 className="font-display text-lg font-bold text-white group-hover:text-amber-400 transition">
                     {t.title}
                   </h2>
                   {t.description && (

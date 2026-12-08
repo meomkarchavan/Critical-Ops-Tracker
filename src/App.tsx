@@ -444,7 +444,7 @@ function AppShell() {
         <PWAInstallBanner />
         <GlobalLiveBanner />
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-6 pb-20 md:pb-0 sm:px-6 lg:px-8">
         <Routes>
           <Route
             path="/"

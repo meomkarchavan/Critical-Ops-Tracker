@@ -190,7 +190,7 @@ export const VaultView: React.FC = () => {
             <h3 className="text-sm font-bold text-slate-100">
               Submit to Replay Vault
             </h3>
-            <div className="inline-flex rounded-lg bg-[#0A0D12] border border-[#262E3D] p-0.5 text-xs">
+            <div className="inline-flex rounded-lg bg-[#0A0D12] border border-white/[0.08] p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setEntryType('replay')}
@@ -238,7 +238,7 @@ export const VaultView: React.FC = () => {
                 placeholder="e.g. 1v4 Clutch on Bureau B-Site"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -253,7 +253,7 @@ export const VaultView: React.FC = () => {
                   placeholder="https://youtu.be/..."
                   value={clipUrl}
                   onChange={(e) => setClipUrl(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
                 />
               </div>
             ) : (
@@ -267,7 +267,7 @@ export const VaultView: React.FC = () => {
                   placeholder="Replay code from Critical Ops match summary"
                   value={replayId}
                   onChange={(e) => setReplayId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-100 font-mono focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-100 font-mono focus:outline-none focus:border-amber-500"
                 />
               </div>
             )}
@@ -281,7 +281,7 @@ export const VaultView: React.FC = () => {
                 placeholder="64-character Critical Ops Match ID"
                 value={matchId}
                 onChange={(e) => setMatchId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-100 font-mono focus:outline-none focus:border-amber-500"
+                className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-100 font-mono focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -291,7 +291,7 @@ export const VaultView: React.FC = () => {
                 <select
                   value={mapId}
                   onChange={(e) => setMapId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
                 >
                   <option value="">Auto / Any</option>
                   {MAP_OPTIONS.map((m) => (
@@ -310,7 +310,7 @@ export const VaultView: React.FC = () => {
                   placeholder="ace, clutch, sniper"
                   value={tags}
                   onChange={(e) => setTags(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
                 />
               </div>
             </div>
@@ -324,7 +324,7 @@ export const VaultView: React.FC = () => {
               placeholder="e.g. Round 14 eco retake with Deagle"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
+              className="w-full px-3 py-2 text-sm bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:border-amber-500"
             />
           </div>
 
@@ -348,8 +348,8 @@ export const VaultView: React.FC = () => {
       )}
 
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2 bg-[#121720] border border-[#262E3D] rounded-xl p-3">
-        <div className="inline-flex rounded-lg bg-[#0A0D12] border border-[#262E3D] p-0.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2 bg-[#121720] border border-white/[0.08] rounded-xl p-3">
+        <div className="inline-flex rounded-lg bg-[#0A0D12] border border-white/[0.08] p-0.5 text-xs">
           {(['all', 'replay', 'clip'] as const).map((t) => (
             <button
               key={t}
@@ -366,7 +366,7 @@ export const VaultView: React.FC = () => {
           ))}
         </div>
 
-        <div className="inline-flex rounded-lg bg-[#0A0D12] border border-[#262E3D] p-0.5 text-xs">
+        <div className="inline-flex rounded-lg bg-[#0A0D12] border border-white/[0.08] p-0.5 text-xs">
           {(['top', 'new'] as const).map((s) => (
             <button
               key={s}
@@ -386,7 +386,7 @@ export const VaultView: React.FC = () => {
         <select
           value={mapFilter}
           onChange={(e) => setMapFilter(e.target.value)}
-          className="px-3 py-1.5 text-xs bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-200"
+          className="px-3 py-1.5 text-xs bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-200"
         >
           <option value="">All Maps</option>
           {MAP_OPTIONS.map((m) => (
@@ -401,7 +401,7 @@ export const VaultView: React.FC = () => {
           placeholder="Filter by tag (e.g. clutch)"
           value={tagFilter}
           onChange={(e) => setTagFilter(e.target.value)}
-          className="px-3 py-1.5 text-xs bg-[#0A0D12] border border-[#262E3D] rounded-lg text-slate-200 focus:outline-none focus:border-amber-500 flex-1 min-w-[160px]"
+          className="px-3 py-1.5 text-xs bg-[#0A0D12] border border-white/[0.08] rounded-lg text-slate-200 focus:outline-none focus:border-amber-500 flex-1 min-w-[160px]"
         />
       </div>
 
@@ -415,11 +415,11 @@ export const VaultView: React.FC = () => {
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-44 rounded-xl bg-[#121720] border border-[#262E3D] animate-pulse" />
+            <div key={i} className="h-44 rounded-xl bg-[#121720] border border-white/[0.08] animate-pulse" />
           ))}
         </div>
       ) : entries.length === 0 ? (
-        <div className="rounded-xl bg-[#121720] border border-[#262E3D] p-10 text-center space-y-2">
+        <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-10 text-center space-y-2">
           <Film className="w-8 h-8 text-slate-600 mx-auto" />
           <p className="text-sm font-semibold text-slate-200">No entries match your filters</p>
           <p className="text-xs text-slate-400">
@@ -431,7 +431,7 @@ export const VaultView: React.FC = () => {
           {entries.map((entry) => (
             <article
               key={entry.id}
-              className="rounded-xl bg-[#121720] border border-[#262E3D] p-4 flex flex-col justify-between gap-3"
+              className="rounded-xl bg-[#121720] border border-white/[0.08] p-4 flex flex-col justify-between gap-3"
             >
               <div className="space-y-2.5">
                 {/* Metadata row (no pill clutter — clean text with dot separators) */}
@@ -470,7 +470,7 @@ export const VaultView: React.FC = () => {
                 {entry.entryType === 'clip' && entry.clipUrl && (
                   <div>
                     {entry.clipProvider === 'youtube' && entry.clipEmbedId ? (
-                      <div className="aspect-video rounded-lg overflow-hidden border border-[#262E3D] bg-black">
+                      <div className="aspect-video rounded-lg overflow-hidden border border-white/[0.08] bg-black">
                         <iframe
                           src={`https://www.youtube-nocookie.com/embed/${entry.clipEmbedId}`}
                           title={entry.title}
@@ -480,7 +480,7 @@ export const VaultView: React.FC = () => {
                         />
                       </div>
                     ) : entry.clipProvider === 'streamable' && entry.clipEmbedId ? (
-                      <div className="aspect-video rounded-lg overflow-hidden border border-[#262E3D] bg-black">
+                      <div className="aspect-video rounded-lg overflow-hidden border border-white/[0.08] bg-black">
                         <iframe
                           src={`https://streamable.com/e/${entry.clipEmbedId}`}
                           title={entry.title}
@@ -493,7 +493,7 @@ export const VaultView: React.FC = () => {
                         href={entry.clipUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#0A0D12] border border-[#262E3D] text-amber-400 hover:border-amber-500/50 transition"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#0A0D12] border border-white/[0.08] text-amber-400 hover:border-amber-500/50 transition"
                       >
                         Watch on {entry.clipProvider ? entry.clipProvider.toUpperCase() : 'External Host'}
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -504,7 +504,7 @@ export const VaultView: React.FC = () => {
 
                 {/* Replay ID copy strip */}
                 {entry.replayId && (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0A0D12] border border-[#262E3D]">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0A0D12] border border-white/[0.08]">
                     <div className="min-w-0">
                       <span className="text-[10px] uppercase tracking-wider text-slate-500 block">
                         Replay ID
@@ -516,7 +516,7 @@ export const VaultView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => copyReplay(entry.id, entry.replayId!)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-[#121720] border border-[#262E3D] text-slate-200 hover:border-amber-500/50 shrink-0"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-[#121720] border border-white/[0.08] text-slate-200 hover:border-amber-500/50 shrink-0"
                     >
                       {copiedId === entry.id ? (
                         <>
@@ -541,7 +541,7 @@ export const VaultView: React.FC = () => {
               </div>
 
               {/* Footer Actions */}
-              <div className="pt-3 border-t border-[#262E3D] flex items-center justify-between gap-2 text-xs">
+              <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0 truncate">
                   <Link
                     to={`/p/${entry.submitterCopsUserId}`}
@@ -566,7 +566,7 @@ export const VaultView: React.FC = () => {
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-semibold tabular-nums transition ${
                       entry.upvotedByViewer
                         ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
-                        : 'bg-[#0A0D12] border-[#262E3D] text-slate-300 hover:border-slate-500'
+                        : 'bg-[#0A0D12] border-white/[0.08] text-slate-300 hover:border-slate-500'
                     }`}
                   >
                     <ThumbsUp className="w-3.5 h-3.5" />
@@ -577,7 +577,7 @@ export const VaultView: React.FC = () => {
                     onClick={() => handleReport(entry.id)}
                     disabled={reportedIds.has(entry.id)}
                     title="Flag entry for moderator review"
-                    className="p-1.5 rounded-md border border-[#262E3D] bg-[#0A0D12] text-slate-500 hover:text-red-400 hover:border-red-500/40 disabled:opacity-40"
+                    className="p-1.5 rounded-md border border-white/[0.08] bg-[#0A0D12] text-slate-500 hover:text-red-400 hover:border-red-500/40 disabled:opacity-40"
                   >
                     <Flag className="w-3.5 h-3.5" />
                   </button>
