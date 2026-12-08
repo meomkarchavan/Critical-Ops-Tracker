@@ -2,7 +2,6 @@ import {
   Award,
   CheckCircle2,
   Coins,
-  Film,
   ShieldCheck,
   ShoppingBag,
   Swords,
@@ -27,7 +26,6 @@ export function CommunityLayout({ lang }: CommunityLayoutProps) {
     { to: '/community/predictions', label: t(lang, 'community_tab_predictions'), icon: Coins },
     { to: '/community/shop', label: t(lang, 'community_tab_shop'), icon: ShoppingBag },
     { to: '/community/challenges', label: t(lang, 'community_tab_challenges'), icon: Trophy },
-    { to: '/community/vault', label: t(lang, 'community_tab_vault'), icon: Film },
     { to: '/tournaments', label: t(lang, 'nav_tournaments'), icon: Award },
   ];
 
