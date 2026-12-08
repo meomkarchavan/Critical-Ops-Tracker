@@ -72,6 +72,7 @@ import {
   exportClipSyncJsonForSession,
   getLiveShowcaseDirectory,
   getMyStreamerProfile,
+  getPublicStreamerByPlayerId,
   getVodSessionsForPlayer,
   listAdminStreamers,
   moderateStreamer,
@@ -880,6 +881,31 @@ async function startServer(): Promise<void> {
     } catch (err) {
       console.error('GET /api/insights failed:', err);
       sendError(res, 500, 'server_error', 'Unable to load player insights.');
+    }
+  });
+
+  // Public approved streamer profile & live state by C-Ops player ID (cached 30s)
+  app.get('/api/streamer/by-player/:copsUserId', async (req: Request, res: Response) => {
+    try {
+      const copsUserId = parsePositiveInt(req.params.copsUserId);
+      if (!copsUserId) {
+        sendError(res, 400, 'bad_request', 'Invalid player ID.');
+        return;
+      }
+
+      const cacheKey = `streamer-by-player:${copsUserId}`;
+      const cached = getCached(cacheKey);
+      if (cached !== undefined) {
+        res.json({ streamer: cached });
+        return;
+      }
+
+      const streamer = await getPublicStreamerByPlayerId(copsUserId);
+      setCached(cacheKey, streamer, 30_000);
+      res.json({ streamer });
+    } catch (err) {
+      console.error('GET /api/streamer/by-player failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load streamer profile.');
     }
   });
 
@@ -1954,6 +1980,7 @@ async function startServer(): Promise<void> {
         bio: typeof body.bio === 'string' ? body.bio : '',
         languages: Array.isArray(body.languages) ? body.languages.map(String) : ['EN'],
         region: typeof body.region === 'string' ? body.region : undefined,
+        primaryPlatform: typeof body.primaryPlatform === 'string' ? body.primaryPlatform : undefined,
         twitchLogin: typeof body.twitchLogin === 'string' ? body.twitchLogin : null,
         youtubeChannelId: typeof body.youtubeChannelId === 'string' ? body.youtubeChannelId : null,
         youtubeHandle: typeof body.youtubeHandle === 'string' ? body.youtubeHandle : null,

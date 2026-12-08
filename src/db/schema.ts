@@ -490,6 +490,7 @@ export const streamerProfiles = pgTable(
     bio: text('bio').notNull().default(''),
     languages: text('languages').notNull().default('["EN"]'), // JSON string array
     region: text('region').notNull().default('IN'),
+    primaryPlatform: text('primary_platform').notNull().default('youtube'),
     twitchLogin: text('twitch_login'),
     youtubeChannelId: text('youtube_channel_id'),
     youtubeHandle: text('youtube_handle'),

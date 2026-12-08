@@ -26,6 +26,7 @@ export function StudioProfileTab() {
   const [bio, setBio] = useState('');
   const [languages, setLanguages] = useState('EN, HI');
   const [region, setRegion] = useState('IN');
+  const [primaryPlatform, setPrimaryPlatform] = useState<'youtube' | 'twitch' | 'kick' | 'custom'>('youtube');
   const [twitch, setTwitch] = useState('');
   const [ytHandle, setYtHandle] = useState('');
   const [ytChannelId, setYtChannelId] = useState('');
@@ -45,6 +46,10 @@ export function StudioProfileTab() {
     setBio(streamerProfile.bio);
     setLanguages(streamerProfile.languages.join(', '));
     setRegion(streamerProfile.region);
+    const p = (streamerProfile as { primaryPlatform?: string }).primaryPlatform;
+    setPrimaryPlatform(
+      p === 'twitch' || p === 'kick' || p === 'custom' ? p : 'youtube'
+    );
     setTwitch(streamerProfile.twitchLogin ?? '');
     setYtHandle(streamerProfile.youtubeHandle ?? '');
     setYtChannelId(streamerProfile.youtubeChannelId ?? '');
@@ -74,6 +79,7 @@ export function StudioProfileTab() {
         bio,
         languages: langs.length > 0 ? langs : ['EN'],
         region,
+        primaryPlatform,
         twitchLogin: twitch || null,
         youtubeHandle: ytHandle || null,
         youtubeChannelId: ytChannelId || null,
@@ -222,6 +228,35 @@ export function StudioProfileTab() {
               onChange={(e) => setNextStream(e.target.value)}
               className="h-10 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 text-xs text-white focus:border-amber-500 focus:outline-none"
             />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs text-slate-400 mb-1.5">
+              Main / Primary Platform
+            </label>
+            <div className="inline-flex flex-wrap rounded-lg border border-white/[0.08] bg-[#0B0F17] p-1 gap-1">
+              {(
+                [
+                  { id: 'youtube', label: 'YouTube' },
+                  { id: 'twitch', label: 'Twitch' },
+                  { id: 'kick', label: 'Kick' },
+                  { id: 'custom', label: 'Custom' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPrimaryPlatform(opt.id)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    primaryPlatform === opt.id
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>

@@ -4,14 +4,18 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Flame,
   GitCompare,
+  Radio,
   RefreshCw,
   Share2,
   ShieldAlert,
   ShieldCheck,
+  Tv,
   Users,
   X,
+  Youtube,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
@@ -27,9 +31,11 @@ import {
 } from '../../lib/constants';
 import {
   fetchMyFollows,
+  fetchPublicStreamerByPlayerId,
   followPlayerApi,
   unfollowPlayerApi,
   type PlayerInsightsResponse,
+  type PublicStreamerLinks,
 } from '../../lib/hubApi';
 import { useI18n } from '../../lib/i18n';
 import type { Profile } from '../../lib/types';
@@ -56,8 +62,23 @@ export function ProfileHeader({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [streamerLinks, setStreamerLinks] = useState<PublicStreamerLinks | null>(null);
 
   const userId = profile.basic_info.user_id;
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicStreamerByPlayerId(userId)
+      .then((data) => {
+        if (active) setStreamerLinks(data);
+      })
+      .catch(() => {
+        if (active) setStreamerLinks(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   useEffect(() => {
     let active = true;
@@ -265,6 +286,73 @@ export function ProfileHeader({
                   <ShieldAlert className="h-3.5 w-3.5" />
                   Restriction Active
                 </span>
+              )}
+              {streamerLinks && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {streamerLinks.isLive && (
+                    <Link
+                      to="/live"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-red-300 hover:bg-red-500/25 transition-colors"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-red-400 animate-pulse" />
+                      LIVE NOW · Watch
+                    </Link>
+                  )}
+                  {(() => {
+                    const platforms = [
+                      {
+                        id: 'youtube',
+                        url: streamerLinks.youtubeUrl,
+                        label: 'YouTube',
+                        icon: <Youtube className="h-3 w-3 text-red-400" />,
+                        style: 'border-red-500/25 bg-red-500/10 text-red-300 hover:bg-red-500/20',
+                        primaryStyle: 'border-red-500/45 bg-red-500/20 text-red-200 ring-1 ring-red-500/30',
+                      },
+                      {
+                        id: 'twitch',
+                        url: streamerLinks.twitchUrl,
+                        label: 'Twitch',
+                        icon: <Tv className="h-3 w-3 text-purple-400" />,
+                        style: 'border-purple-500/25 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20',
+                        primaryStyle: 'border-purple-500/45 bg-purple-500/20 text-purple-200 ring-1 ring-purple-500/30',
+                      },
+                      {
+                        id: 'kick',
+                        url: streamerLinks.kickUrl,
+                        label: 'Kick',
+                        icon: <Radio className="h-3 w-3 text-emerald-400" />,
+                        style: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20',
+                        primaryStyle: 'border-emerald-500/45 bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/30',
+                      },
+                      {
+                        id: 'custom',
+                        url: streamerLinks.customStreamUrl,
+                        label: 'Stream',
+                        icon: <ExternalLink className="h-3 w-3 text-slate-400" />,
+                        style: 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]',
+                        primaryStyle: 'border-amber-500/40 bg-amber-500/15 text-amber-200 ring-1 ring-amber-500/30',
+                      },
+                    ].filter((p): p is typeof p & { url: string } => Boolean(p.url));
+
+                    const primaryId = streamerLinks.primaryPlatform ?? 'youtube';
+                    platforms.sort((a, b) => (a.id === primaryId ? -1 : b.id === primaryId ? 1 : 0));
+
+                    return platforms.map((p) => (
+                      <a
+                        key={p.id}
+                        href={p.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                          p.id === primaryId ? p.primaryStyle : p.style
+                        }`}
+                      >
+                        {p.icon}
+                        {p.label}
+                      </a>
+                    ));
+                  })()}
+                </div>
               )}
             </div>
 

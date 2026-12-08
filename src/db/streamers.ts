@@ -114,6 +114,91 @@ export async function getMyStreamerProfile(userUid: string) {
   };
 }
 
+export type PrimaryStreamPlatform = 'youtube' | 'twitch' | 'kick' | 'custom';
+
+export function sanitizePrimaryPlatform(raw: string | null | undefined): PrimaryStreamPlatform {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (v === 'youtube' || v === 'twitch' || v === 'kick' || v === 'custom') return v;
+  return 'youtube';
+}
+
+export interface PublicStreamerLinks {
+  streamerId: number;
+  displayName: string;
+  primaryPlatform: PrimaryStreamPlatform;
+  isLive: boolean;
+  livePlatform: string | null;
+  liveStreamUrl: string | null;
+  twitchLogin: string | null;
+  youtubeHandle: string | null;
+  youtubeChannelId: string | null;
+  kickSlug: string | null;
+  customStreamUrl: string | null;
+  youtubeUrl: string | null;
+  twitchUrl: string | null;
+  kickUrl: string | null;
+}
+
+export async function getPublicStreamerByPlayerId(
+  copsUserId: number
+): Promise<PublicStreamerLinks | null> {
+  const rows = await db
+    .select({
+      streamerId: streamerProfiles.id,
+      displayName: streamerProfiles.displayName,
+      primaryPlatform: streamerProfiles.primaryPlatform,
+      twitchLogin: streamerProfiles.twitchLogin,
+      youtubeHandle: streamerProfiles.youtubeHandle,
+      youtubeChannelId: streamerProfiles.youtubeChannelId,
+      kickSlug: streamerProfiles.kickSlug,
+      customStreamUrl: streamerProfiles.customStreamUrl,
+      isLive: streamerLiveState.isLive,
+      livePlatform: streamerLiveState.platform,
+      liveStreamUrl: streamerLiveState.streamUrl,
+    })
+    .from(streamerProfiles)
+    .leftJoin(streamerLiveState, eq(streamerLiveState.streamerId, streamerProfiles.id))
+    .where(and(eq(streamerProfiles.copsUserId, copsUserId), eq(streamerProfiles.isApproved, true)))
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) return null;
+
+  const youtubeUrl = row.youtubeHandle
+    ? `https://www.youtube.com/@${encodeURIComponent(row.youtubeHandle.replace(/^@/, ''))}`
+    : row.youtubeChannelId
+      ? `https://www.youtube.com/channel/${encodeURIComponent(row.youtubeChannelId)}`
+      : null;
+
+  const twitchUrl = row.twitchLogin
+    ? `https://www.twitch.tv/${encodeURIComponent(row.twitchLogin)}`
+    : null;
+
+  const kickUrl = row.kickSlug
+    ? `https://kick.com/${encodeURIComponent(row.kickSlug)}`
+    : null;
+
+  const customStreamUrl = validateHttpsUrl(row.customStreamUrl);
+  const liveStreamUrl = validateHttpsUrl(row.liveStreamUrl);
+
+  return {
+    streamerId: row.streamerId,
+    displayName: row.displayName,
+    primaryPlatform: sanitizePrimaryPlatform(row.primaryPlatform),
+    isLive: Boolean(row.isLive),
+    livePlatform: row.livePlatform ?? null,
+    liveStreamUrl,
+    twitchLogin: row.twitchLogin ?? null,
+    youtubeHandle: row.youtubeHandle ?? null,
+    youtubeChannelId: row.youtubeChannelId ?? null,
+    kickSlug: row.kickSlug ?? null,
+    customStreamUrl,
+    youtubeUrl,
+    twitchUrl,
+    kickUrl,
+  };
+}
+
 export async function upsertStreamerProfile(
   userUid: string,
   input: {
@@ -121,6 +206,7 @@ export async function upsertStreamerProfile(
     bio?: string;
     languages?: string[];
     region?: string;
+    primaryPlatform?: string;
     twitchLogin?: string | null;
     youtubeChannelId?: string | null;
     youtubeHandle?: string | null;
@@ -154,6 +240,7 @@ export async function upsertStreamerProfile(
       ? input.region.toUpperCase()
       : verified.regionTag || 'IN';
 
+  const primaryPlatform = sanitizePrimaryPlatform(input.primaryPlatform);
   const twitchLogin = sanitizeSlug(input.twitchLogin, 32)?.toLowerCase() ?? null;
   const youtubeChannelId = sanitizeYoutubeChannelId(input.youtubeChannelId);
   const youtubeHandle = sanitizeSlug(input.youtubeHandle, 40);
@@ -194,6 +281,7 @@ export async function upsertStreamerProfile(
         bio: cleanBio,
         languages: JSON.stringify(cleanLangs),
         region,
+        primaryPlatform,
         twitchLogin,
         youtubeChannelId,
         youtubeHandle,
@@ -214,6 +302,7 @@ export async function upsertStreamerProfile(
         bio: cleanBio,
         languages: JSON.stringify(cleanLangs),
         region,
+        primaryPlatform,
         twitchLogin,
         youtubeChannelId,
         youtubeHandle,
@@ -610,6 +699,7 @@ export async function getLiveShowcaseDirectory(filters?: {
       bio: s.bio,
       languages,
       region: s.region,
+      primaryPlatform: sanitizePrimaryPlatform(s.primaryPlatform),
       twitchLogin: s.twitchLogin,
       youtubeChannelId: s.youtubeChannelId,
       youtubeHandle: s.youtubeHandle,

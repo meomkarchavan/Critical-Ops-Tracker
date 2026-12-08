@@ -1,26 +1,20 @@
 import {
   Bell,
   BellRing,
-  Check,
   Clock,
-  Coins,
-  Copy,
-  Dices,
   ExternalLink,
   Eye,
   Flag,
-  Flame,
-  Lock,
   Radio,
   RefreshCw,
   ShieldCheck,
-  ShoppingBag,
   Star,
-  Swords,
   Tv,
   Users,
-  Zap,
 } from 'lucide-react';
+import { LiveQueueTab } from './live/LiveQueueTab';
+import { LivePlayBetTab } from './live/LivePlayBetTab';
+import { LiveShopChallengeTab } from './live/LiveShopChallengeTab';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
@@ -52,6 +46,7 @@ import {
   type RouletteConfigResponse,
   type StreamerChallengeDetail,
   type ViewerQueueStateResponse,
+  getPrimaryChannelInfo,
 } from '../lib/hubApi';
 import { RankEmblem } from './RankEmblem';
 
@@ -157,6 +152,7 @@ export function LiveShowcaseView({
   const [duelBusyId, setDuelBusyId] = useState<number | null>(null);
   const [spotlightRoulette, setSpotlightRoulette] = useState<RouletteConfigResponse | null>(null);
   const [rouletteSpinning, setRouletteSpinning] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<'queue' | 'play_bet' | 'shop_challenge'>('queue');
 
   const loadDirectory = useCallback(async () => {
     setLoading(true);
@@ -862,482 +858,100 @@ export function LiveShowcaseView({
               </button>
             </div>
 
-            {/* Interactive Viewer Queue */}
-            {queueState && (
-              <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-amber-400" />
-                    <h3 className="font-display text-lg font-bold text-white">Viewer Queue</h3>
-                  </div>
-                  <span
-                    className={`font-mono text-[11px] font-bold uppercase ${
-                      queueState.queue.status === 'open'
-                        ? 'text-emerald-400'
-                        : queueState.queue.status === 'paused'
-                          ? 'text-amber-400'
-                          : 'text-slate-500'
-                    }`}
-                  >
-                    {queueState.queue.status}
-                  </span>
-                </div>
-
-                {/* Now Playing */}
-                {queueState.nowPlaying.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                      In Lobby ({queueState.nowPlaying.length}/{queueState.queue.maxSlotsPerLobby})
-                    </p>
-                    <div className="space-y-1">
-                      {queueState.nowPlaying.map((p) => (
-                        <div
-                          key={p.id}
-                          className="flex items-center justify-between rounded bg-emerald-500/10 px-2.5 py-1 text-xs"
-                        >
-                          <span className="truncate font-medium text-white">{p.ign}</span>
-                          <span className="font-mono text-[10px] text-emerald-300">
-                            {p.rankLabel}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Waiting summary */}
-                <div className="flex items-center justify-between rounded-md bg-[#0A0D12] px-3 py-2 text-xs">
-                  <span className="text-slate-400">Waiting in line</span>
-                  <span className="font-mono font-bold text-white tabular-nums">
-                    {queueState.totalWaiting} players
-                  </span>
-                </div>
-
-                {queueState.callerAccess.myEntry && (
-                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                    Your status:{' '}
-                    <strong className="uppercase">{queueState.callerAccess.myEntry.status}</strong>
-                    {queueState.callerAccess.myPosition != null && (
-                      <span className="ml-1 font-mono font-bold">
-                        (Position #{queueState.callerAccess.myPosition})
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Anti-Snipe Private Room Code Reveal (ONLY for owner or selected/playing) */}
-                {queueState.callerAccess.canViewRoomCode && queueState.queue.hasRoomCode && (
-                  <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-                      <Lock className="h-3.5 w-3.5" />
-                      You’re Selected — Private Lobby Access
-                    </div>
-                    {revealedRoom && revealedRoom.queueId === queueState.queue.id ? (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-2">
-                          <code className="flex-1 rounded bg-[#0A0D12] px-2.5 py-1.5 font-mono text-sm font-bold text-white">
-                            {revealedRoom.roomCode || 'No code set'}
-                          </code>
-                          {revealedRoom.roomCode && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyRoomCode(revealedRoom.roomCode!)}
-                              className="inline-flex h-8 items-center gap-1 rounded-md border border-white/15 bg-[#0A0D12] px-2.5 text-xs text-white hover:border-amber-500/40 cursor-pointer"
-                            >
-                              {copiedCode ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-400" />
-                              ) : (
-                                <Copy className="h-3.5 w-3.5" />
-                              )}
-                              Copy
-                            </button>
-                          )}
-                        </div>
-                        {revealedRoom.roomNotes && (
-                          <p className="text-[11px] text-emerald-200/90">{revealedRoom.roomNotes}</p>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={queueBusy}
-                        onClick={handleRevealRoomCode}
-                        className="w-full rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-[#0A0D12] hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
-                      >
-                        Reveal Private Room Code
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Join / Leave CTA */}
-                {!queueState.callerAccess.isOwner && (
-                  <div className="pt-1">
-                    {queueState.callerAccess.myEntry ? (
-                      <button
-                        type="button"
-                        disabled={queueBusy}
-                        onClick={handleLeaveQueue}
-                        className="w-full rounded-md border border-red-500/35 bg-red-500/10 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/20 disabled:opacity-50 cursor-pointer"
-                      >
-                        Leave Viewer Queue
-                      </button>
-                    ) : queueState.queue.status === 'open' ? (
-                      <button
-                        type="button"
-                        disabled={queueBusy}
-                        onClick={handleJoinQueue}
-                        className="w-full rounded-md bg-amber-500 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
-                      >
-                        {!firebaseUser
-                          ? 'Sign In to Join Queue'
-                          : !hasVerifiedIgn
-                            ? 'Verify IGN to Join Queue'
-                            : 'Join Viewer Queue'}
-                      </button>
-                    ) : (
-                      <p className="text-center text-xs text-slate-500">
-                        Queue is currently {queueState.queue.status}.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Active Streamer Predictions Widget */}
-            {spotlightPredictions.length > 0 && (
-              <div className="rounded-xl border border-amber-500/30 bg-[#121720] p-5 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Coins className="h-4 w-4 text-amber-400" />
-                    <h3 className="font-display text-lg font-bold text-white">
-                      Active Prediction
-                    </h3>
-                  </div>
-                  <Link
-                    to="/community/predictions"
-                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300"
-                  >
-                    All Markets →
-                  </Link>
-                </div>
-
-                {account && (
-                  <div className="flex items-center justify-between rounded-md bg-[#0A0D12] px-3 py-1.5 text-[11px]">
-                    <span className="text-slate-400">Your balance</span>
-                    <span className="font-mono font-semibold text-amber-400 tabular-nums">
-                      {formatNumber(account.points)} pts
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-1.5">
-                  {[50, 100, 250, 500].map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => setPredStake(amt)}
-                      className={`flex-1 rounded py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-                        predStake === amt
-                          ? 'bg-amber-500 text-[#0A0D12]'
-                          : 'border border-white/10 bg-[#0A0D12] text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {amt}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="space-y-3">
-                  {spotlightPredictions.map((pred) => {
-                    const total = pred.winPool + pred.lossPool;
-                    const winPct = total > 0 ? Math.round((pred.winPool / total) * 100) : 50;
-                    return (
-                      <div
-                        key={pred.id}
-                        className="rounded-lg border border-white/[0.07] bg-[#0A0D12] p-3 space-y-2.5"
-                      >
-                        <p className="text-xs font-semibold text-white">{pred.title}</p>
-
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
-                            <span className="text-emerald-400">
-                              WIN {winPct}% ({formatNumber(pred.winPool)})
-                            </span>
-                            <span className="text-red-400">
-                              LOSS {100 - winPct}% ({formatNumber(pred.lossPool)})
-                            </span>
-                          </div>
-                          <div className="flex h-1.5 overflow-hidden rounded-full bg-red-500/35">
-                            <div
-                              className="bg-emerald-400 transition-all"
-                              style={{ width: `${winPct}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            disabled={predBusyId === pred.id}
-                            onClick={() => handleQuickBet(pred.id, 'win')}
-                            className="rounded-md bg-emerald-500/20 border border-emerald-500/40 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50 cursor-pointer"
-                          >
-                            Bet WIN ({predStake})
-                          </button>
-                          <button
-                            type="button"
-                            disabled={predBusyId === pred.id}
-                            onClick={() => handleQuickBet(pred.id, 'loss')}
-                            className="rounded-md bg-red-500/20 border border-red-500/40 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/30 disabled:opacity-50 cursor-pointer"
-                          >
-                            Bet LOSS ({predStake})
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Live Duel Betting Widget */}
-            {spotlightDuels.length > 0 && (
-              <div className="rounded-xl border border-amber-500/30 bg-[#121720] p-5 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Swords className="h-4 w-4 text-amber-400" />
-                    <h3 className="font-display text-lg font-bold text-white">Live Duel</h3>
-                  </div>
-                  <Link
-                    to="/community/predictions"
-                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300"
-                  >
-                    All Duels →
-                  </Link>
-                </div>
-
-                {spotlightDuels.map((duel) => (
-                  <div
-                    key={duel.id}
-                    className="rounded-lg border border-white/[0.07] bg-[#0A0D12] p-3 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-white truncate">{duel.title}</p>
-                      <span className="font-mono text-[10px] uppercase text-amber-400 shrink-0">
-                        {duel.metric.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between font-mono text-xs font-bold tabular-nums">
-                      <span className="text-amber-300">
-                        {duel.playerAIgn}: {duel.scoreA}
-                      </span>
-                      <span className="text-sky-300">
-                        {duel.playerBIgn}: {duel.scoreB}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex justify-between font-mono text-[10px] tabular-nums text-slate-400">
-                        <span>{duel.pctA}%</span>
-                        <span>Pool {formatNumber(duel.totalPool)} pts</span>
-                        <span>{duel.pctB}%</span>
-                      </div>
-                      <div className="flex h-1.5 overflow-hidden rounded-full bg-sky-500/50">
-                        <div className="bg-amber-400" style={{ width: `${duel.pctA}%` }} />
-                      </div>
-                    </div>
-
-                    {duel.myBet ? (
-                      <p className="font-mono text-[11px] text-emerald-400">
-                        Backed {duel.myBet.pickedSide === 'a' ? duel.playerAIgn : duel.playerBIgn} (
-                        {formatNumber(duel.myBet.amount)} pts)
-                      </p>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          disabled={duelBusyId === duel.id}
-                          onClick={() => handleDuelBet(duel, 'a')}
-                          className="rounded-md border border-amber-500/40 bg-amber-500/15 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25 truncate px-2 cursor-pointer"
-                        >
-                          Bet {duel.playerAIgn} ({predStake})
-                        </button>
-                        <button
-                          type="button"
-                          disabled={duelBusyId === duel.id}
-                          onClick={() => handleDuelBet(duel, 'b')}
-                          className="rounded-md border border-sky-500/40 bg-sky-500/15 py-1.5 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/25 truncate px-2 cursor-pointer"
-                        >
-                          Bet {duel.playerBIgn} ({predStake})
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Chat Roulette Spin Wheel Panel */}
-            {spotlightRoulette && spotlight && (
-              <div className="rounded-xl border border-pink-500/25 bg-[#121720] p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Dices className="h-4 w-4 text-pink-400" />
-                    <h3 className="font-display text-lg font-bold text-white">Chat Roulette</h3>
-                  </div>
-                  <span className="font-mono text-[11px] font-semibold text-pink-300 tabular-nums">
-                    {formatNumber(spotlightRoulette.spinCostPoints)} pts
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Spin {spotlight.displayName}&apos;s live loadout wheel ({spotlightRoulette.options.length}{' '}
-                  challenges). Auto-verified on their next match.
-                </p>
-                {spotlightRoulette.recentSpins[0] &&
-                  spotlightRoulette.recentSpins[0].status === 'active' && (
-                    <div className="rounded-md border border-pink-500/30 bg-pink-500/10 px-3 py-2 text-xs">
-                      <span className="font-mono text-[10px] uppercase text-pink-300 block">
-                        Current Challenge (by {spotlightRoulette.recentSpins[0].triggeredByName})
-                      </span>
-                      <span className="font-semibold text-white">
-                        {spotlightRoulette.recentSpins[0].option.label}
-                      </span>
-                    </div>
-                  )}
+            {/* 3-Tab Interactive Sidebar Panel */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#121720] p-1">
                 <button
                   type="button"
-                  disabled={rouletteSpinning}
-                  onClick={handleViewerRouletteSpin}
-                  className="w-full rounded-md bg-pink-500 py-2 text-xs font-semibold text-white hover:bg-pink-400 disabled:opacity-50 cursor-pointer"
+                  onClick={() => setSidebarTab('queue')}
+                  className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    sidebarTab === 'queue'
+                      ? 'bg-amber-500 text-[#0A0D12]'
+                      : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                  }`}
                 >
-                  {rouletteSpinning
-                    ? 'Spinning Loadout Wheel...'
-                    : !firebaseUser
-                      ? 'Sign In to Spin Roulette'
-                      : `Spin Wheel (${formatNumber(spotlightRoulette.spinCostPoints)} pts)`}
+                  Queue
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('play_bet')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    sidebarTab === 'play_bet'
+                      ? 'bg-amber-500 text-[#0A0D12]'
+                      : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                  }`}
+                >
+                  <span>Play &amp; Bet</span>
+                  {(spotlightPredictions.length > 0 || spotlightDuels.length > 0) && (
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        sidebarTab === 'play_bet' ? 'bg-[#0A0D12]' : 'bg-emerald-400 animate-pulse'
+                      }`}
+                      title="Open market or duel"
+                    />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('shop_challenge')}
+                  className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    sidebarTab === 'shop_challenge'
+                      ? 'bg-amber-500 text-[#0A0D12]'
+                      : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                  }`}
+                >
+                  Shop &amp; Challenge
                 </button>
               </div>
-            )}
 
-            {/* Compact Spend Points Shop Panel */}
-            {spotlightShopItems.length > 0 && (
-              <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <ShoppingBag className="h-4 w-4 text-amber-400" />
-                    <h3 className="font-display text-lg font-bold text-white">Spend Points</h3>
-                  </div>
-                  <Link
-                    to="/community/shop"
-                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300 whitespace-nowrap"
-                  >
-                    Full Shop →
-                  </Link>
-                </div>
-
-                {account && (
-                  <div className="flex items-center justify-between rounded-md bg-[#0A0D12] px-3 py-1.5 text-[11px]">
-                    <span className="text-slate-400">Your balance</span>
-                    <span className="font-mono font-semibold text-amber-400 tabular-nums">
-                      {formatNumber(account.points)} pts
-                    </span>
-                  </div>
-                )}
-
-                <input
-                  type="text"
-                  maxLength={120}
-                  value={shopNote}
-                  onChange={(e) => setShopNote(e.target.value)}
-                  placeholder="Optional note (e.g. map or weapon pick)"
-                  className="h-8 w-full rounded-md border border-white/10 bg-[#0A0D12] px-2.5 text-[11px] text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+              {sidebarTab === 'queue' && (
+                <LiveQueueTab
+                  queueState={queueState}
+                  queueBusy={queueBusy}
+                  revealedRoom={revealedRoom}
+                  copiedCode={copiedCode}
+                  isSignedIn={Boolean(firebaseUser)}
+                  hasVerifiedIgn={hasVerifiedIgn}
+                  onJoinQueue={handleJoinQueue}
+                  onLeaveQueue={handleLeaveQueue}
+                  onRevealRoomCode={handleRevealRoomCode}
+                  onCopyRoomCode={handleCopyRoomCode}
                 />
+              )}
 
-                <div className="space-y-2">
-                  {spotlightShopItems.slice(0, 4).map((item) => {
-                    const canAfford = !account || account.points >= item.costPoints;
-                    return (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#0A0D12] px-3 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="truncate text-xs font-semibold text-white">
-                              {item.title}
-                            </p>
-                            {item.itemType === 'priority_queue' && (
-                              <Zap className="h-3 w-3 shrink-0 text-amber-400" />
-                            )}
-                          </div>
-                          <p className="font-mono text-[11px] text-amber-400 tabular-nums">
-                            {formatNumber(item.costPoints)} pts
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={redeemBusyId === item.id || (Boolean(account) && !canAfford)}
-                          onClick={() => handleQuickRedeem(item)}
-                          className="shrink-0 rounded-md bg-amber-500 px-2.5 py-1.5 text-[11px] font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                        >
-                          {redeemBusyId === item.id ? '...' : 'Redeem'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+              {sidebarTab === 'play_bet' && (
+                <LivePlayBetTab
+                  spotlight={spotlight}
+                  spotlightPredictions={spotlightPredictions}
+                  spotlightDuels={spotlightDuels}
+                  spotlightRoulette={spotlightRoulette}
+                  account={account}
+                  predStake={predStake}
+                  onPredStakeChange={setPredStake}
+                  predBusyId={predBusyId}
+                  duelBusyId={duelBusyId}
+                  rouletteSpinning={rouletteSpinning}
+                  isSignedIn={Boolean(firebaseUser)}
+                  onQuickBet={handleQuickBet}
+                  onDuelBet={handleDuelBet}
+                  onRouletteSpin={handleViewerRouletteSpin}
+                />
+              )}
 
-            {/* Compact Active Challenge Widget */}
-            {spotlightChallenges.length > 0 && (
-              <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Flame className="h-4 w-4 text-amber-400" />
-                    <h3 className="font-display text-lg font-bold text-white">Active Challenge</h3>
-                  </div>
-                  <Link
-                    to="/community/challenges"
-                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300 whitespace-nowrap"
-                  >
-                    Standings →
-                  </Link>
-                </div>
-
-                {spotlightChallenges.slice(0, 2).map((ch) => (
-                  <div
-                    key={ch.id}
-                    className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-3 space-y-2.5"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-white">{ch.title}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                        Reward: +{formatNumber(ch.rewardPoints)} pts · {ch.participantCount} joined
-                        · Min {ch.minMatches} matches
-                      </p>
-                    </div>
-                    {ch.isJoined ? (
-                      <div className="rounded bg-emerald-500/15 px-2.5 py-1.5 text-center font-mono text-[11px] font-semibold text-emerald-300">
-                        Joined — Play ranked matches to beat {ch.streamerIgn}!
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={challengeBusyId === ch.id}
-                        onClick={() => handleJoinChallenge(ch.id)}
-                        className="w-full rounded-md bg-amber-500 py-1.5 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
-                      >
-                        {challengeBusyId === ch.id ? 'Joining...' : 'Join Challenge'}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+              {sidebarTab === 'shop_challenge' && (
+                <LiveShopChallengeTab
+                  spotlightShopItems={spotlightShopItems}
+                  spotlightChallenges={spotlightChallenges}
+                  account={account}
+                  shopNote={shopNote}
+                  onShopNoteChange={setShopNote}
+                  redeemBusyId={redeemBusyId}
+                  challengeBusyId={challengeBusyId}
+                  onQuickRedeem={handleQuickRedeem}
+                  onJoinChallenge={handleJoinChallenge}
+                />
+              )}
+            </div>
           </div>
         </section>
       ) : (
@@ -1422,7 +1036,7 @@ export function LiveShowcaseView({
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-bold text-white">
-              Verified Creator Directory
+              Our Community Streamers
             </h2>
             <span className="font-mono text-xs text-slate-400 tabular-nums">
               {offlineList.length} offline
@@ -1474,17 +1088,22 @@ export function LiveShowcaseView({
                     >
                       View C-Ops Stats
                     </button>
-                    {watchUrl && (
-                      <a
-                        href={watchUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
-                      >
-                        Channel
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
+                    {(() => {
+                      const primary = getPrimaryChannelInfo(s as Parameters<typeof getPrimaryChannelInfo>[0]);
+                      const href = primary.url ?? watchUrl;
+                      if (!href) return null;
+                      return (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
+                        >
+                          {primary.label}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      );
+                    })()}
                   </div>
                 </div>
               );

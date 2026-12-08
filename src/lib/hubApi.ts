@@ -1024,6 +1024,7 @@ export function saveStreamerProfileApi(
     bio: string;
     languages: string[];
     region: string;
+    primaryPlatform?: string;
     twitchLogin?: string | null;
     youtubeChannelId?: string | null;
     youtubeHandle?: string | null;
@@ -2787,3 +2788,85 @@ export function fetchHypeOverlay(streamerId: number, token: string) {
 
 
 
+
+export type PrimaryStreamPlatform = 'youtube' | 'twitch' | 'kick' | 'custom';
+
+export interface PublicStreamerLinks {
+  streamerId: number;
+  displayName: string;
+  primaryPlatform?: PrimaryStreamPlatform;
+  isLive: boolean;
+  livePlatform: string | null;
+  liveStreamUrl: string | null;
+  twitchLogin: string | null;
+  youtubeHandle: string | null;
+  youtubeChannelId: string | null;
+  kickSlug: string | null;
+  customStreamUrl: string | null;
+  youtubeUrl: string | null;
+  twitchUrl: string | null;
+  kickUrl: string | null;
+}
+
+export async function fetchPublicStreamerByPlayerId(
+  copsUserId: number
+): Promise<PublicStreamerLinks | null> {
+  const res = await fetch(`/api/streamer/by-player/${copsUserId}`);
+  if (!res.ok) return null;
+  const data = (await res.json()) as { streamer?: PublicStreamerLinks | null };
+  return data.streamer ?? null;
+}
+
+export interface StreamerChannelFields {
+  primaryPlatform?: string | null;
+  youtubeHandle?: string | null;
+  youtubeChannelId?: string | null;
+  twitchLogin?: string | null;
+  kickSlug?: string | null;
+  customStreamUrl?: string | null;
+  youtubeUrl?: string | null;
+  twitchUrl?: string | null;
+  kickUrl?: string | null;
+}
+
+export function getPrimaryChannelInfo(streamer: StreamerChannelFields): {
+  platform: PrimaryStreamPlatform;
+  url: string | null;
+  label: string;
+} {
+  const ytUrl =
+    streamer.youtubeUrl ??
+    (streamer.youtubeHandle
+      ? `https://www.youtube.com/@${encodeURIComponent(streamer.youtubeHandle.replace(/^@/, ''))}`
+      : streamer.youtubeChannelId
+        ? `https://www.youtube.com/channel/${encodeURIComponent(streamer.youtubeChannelId)}`
+        : null);
+  const twUrl =
+    streamer.twitchUrl ??
+    (streamer.twitchLogin ? `https://www.twitch.tv/${encodeURIComponent(streamer.twitchLogin)}` : null);
+  const kickUrl =
+    streamer.kickUrl ??
+    (streamer.kickSlug ? `https://kick.com/${encodeURIComponent(streamer.kickSlug)}` : null);
+  const customUrl =
+    streamer.customStreamUrl && streamer.customStreamUrl.startsWith('https://')
+      ? streamer.customStreamUrl
+      : null;
+
+  const candidates: Array<{ platform: PrimaryStreamPlatform; url: string | null; label: string }> = [
+    { platform: 'youtube', url: ytUrl, label: 'YouTube' },
+    { platform: 'twitch', url: twUrl, label: 'Twitch' },
+    { platform: 'kick', url: kickUrl, label: 'Kick' },
+    { platform: 'custom', url: customUrl, label: 'Stream' },
+  ];
+
+  const preferred = (streamer.primaryPlatform ?? 'youtube').toLowerCase();
+  const primary = candidates.find((c) => c.platform === preferred && c.url);
+  if (primary) return primary;
+
+  const fallback = candidates.find((c) => c.url);
+  return fallback ?? { platform: 'youtube', url: null, label: 'Channel' };
+}
+
+export function getPrimaryChannelUrl(streamer: StreamerChannelFields): string | null {
+  return getPrimaryChannelInfo(streamer).url;
+}
