@@ -198,9 +198,9 @@ export function Navbar({
           <div className="flex items-center gap-7 min-w-0">
             <Link
               to="/"
-              className="font-display text-2xl font-bold tracking-wide text-white transition-colors hover:text-amber-400 whitespace-nowrap shrink-0"
+              className="font-display text-2xl font-bold tracking-wide text-white transition-colors whitespace-nowrap shrink-0"
             >
-              C-Ops Tracker
+              Cops<span className="text-[#F59E0B]">Hub</span>
             </Link>
 
             <nav className="hidden lg:flex items-center gap-6" aria-label="Primary">

@@ -27,7 +27,7 @@ export const ar: LocaleDictionary = {
   sign_in: 'تسجيل الدخول',
   sign_out: 'تسجيل الخروج',
 
-  footer_tagline: 'C-Ops Tracker · مركز إحصائيات مجتمع Critical Ops وأدوات صناع البث.',
+  footer_tagline: 'CopsHub · مركز إحصائيات مجتمع Critical Ops وأدوات صناع البث.',
   footer_servers: 'حالة الخوادم',
   footer_developers: 'المطورون والتضمين',
 
@@ -90,7 +90,7 @@ export const ar: LocaleDictionary = {
   account_push_disable: 'إيقاف الإشعارات',
   account_export_data: 'تصدير الأرشيف',
 
-  pwa_install_title: 'تثبيت تطبيق C-Ops Tracker',
+  pwa_install_title: 'تثبيت تطبيق CopsHub',
   pwa_install_desc: 'تشغيل سريع من الشاشة الرئيسية وتنبيهات فورية لترقية التصنيف.',
   pwa_install_btn: 'تثبيت التطبيق',
   pwa_offline: 'وضع عدم الاتصال — يتم عرض البيانات المخزنة.',

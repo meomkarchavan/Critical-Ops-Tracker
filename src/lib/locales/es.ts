@@ -27,7 +27,7 @@ export const es: LocaleDictionary = {
   sign_in: 'Iniciar sesión',
   sign_out: 'Cerrar sesión',
 
-  footer_tagline: 'C-Ops Tracker · Centro de estadísticas comunitarias y herramientas para streamers de Critical Ops.',
+  footer_tagline: 'CopsHub · Centro de estadísticas comunitarias y herramientas para streamers de Critical Ops.',
   footer_servers: 'Estado de Servidores',
   footer_developers: 'Desarrolladores y Embeds',
 
@@ -90,7 +90,7 @@ export const es: LocaleDictionary = {
   account_push_disable: 'Desactivar Push',
   account_export_data: 'Exportar Archivo',
 
-  pwa_install_title: 'Instalar App C-Ops Tracker',
+  pwa_install_title: 'Instalar App CopsHub',
   pwa_install_desc: 'Acceso rápido desde inicio y alertas instantáneas de rango.',
   pwa_install_btn: 'Instalar App',
   pwa_offline: 'Modo Sin Conexión — Mostrando datos en caché.',

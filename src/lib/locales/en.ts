@@ -27,7 +27,7 @@ export const en = {
   sign_out: 'Sign Out',
 
   // Footer
-  footer_tagline: 'C-Ops Tracker · Community stats hub & streamer toolkit powered by the Critical Ops Public API v2.',
+  footer_tagline: 'CopsHub (copshub.in) · Critical Ops stats, live streamers & community hub.',
   footer_servers: 'Server Status',
   footer_developers: 'Developers & Embeds',
 
@@ -99,7 +99,7 @@ export const en = {
   account_export_data: 'Export Archive',
 
   // PWA Install Prompt
-  pwa_install_title: 'Install C-Ops Tracker App',
+  pwa_install_title: 'Install CopsHub App',
   pwa_install_desc: 'Fast home-screen launch & instant rank-up push alerts.',
   pwa_install_btn: 'Install App',
   pwa_offline: 'Offline Mode — Showing cached content.',

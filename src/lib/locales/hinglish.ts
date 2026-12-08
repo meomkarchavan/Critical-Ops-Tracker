@@ -29,7 +29,7 @@ export const hinglish: LocaleDictionary = {
   sign_out: 'Sign Out',
 
   // Footer
-  footer_tagline: 'C-Ops Tracker · Critical Ops community stats hub aur streamer toolkit.',
+  footer_tagline: 'CopsHub · Critical Ops community stats hub aur streamer toolkit.',
   footer_servers: 'Server Status',
   footer_developers: 'Developers & Embeds',
 
@@ -101,7 +101,7 @@ export const hinglish: LocaleDictionary = {
   account_export_data: 'Archive Export Karo',
 
   // PWA Install Prompt
-  pwa_install_title: 'C-Ops Tracker App Install Karo',
+  pwa_install_title: 'CopsHub App Install Karo',
   pwa_install_desc: 'Home screen se fast open aur instant rank-up push alerts pao.',
   pwa_install_btn: 'App Install Karo',
   pwa_offline: 'Offline Mode — Cached data dikh raha hai.',

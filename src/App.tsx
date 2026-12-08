@@ -672,7 +672,12 @@ function AppShell() {
       {/* Slim Global Footer (padded above Mobile Bottom Bar) */}
       <footer className="border-t border-white/[0.06] bg-[#080A0E] pt-6 pb-24 md:pb-6">
         <div className="mx-auto flex max-w-[1360px] flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <p>{translateKey(lang, 'footer_tagline')}</p>
+          <div className="text-center sm:text-left space-y-1">
+            <p>{translateKey(lang, 'footer_tagline')}</p>
+            <p className="text-[11px] text-slate-600">
+              Unofficial community site — not affiliated with or endorsed by Critical Force.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/servers" className="text-slate-400 hover:text-amber-400">
               {translateKey(lang, 'footer_servers')}

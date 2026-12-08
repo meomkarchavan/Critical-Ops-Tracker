@@ -27,7 +27,7 @@ export const id: LocaleDictionary = {
   sign_in: 'Masuk',
   sign_out: 'Keluar',
 
-  footer_tagline: 'C-Ops Tracker · Pusat statistik komunitas & perangkat streamer untuk Critical Ops.',
+  footer_tagline: 'CopsHub · Pusat statistik komunitas & perangkat streamer untuk Critical Ops.',
   footer_servers: 'Status Server',
   footer_developers: 'Pengembang & Embed',
 
@@ -90,7 +90,7 @@ export const id: LocaleDictionary = {
   account_push_disable: 'Matikan Push',
   account_export_data: 'Ekspor Arsip',
 
-  pwa_install_title: 'Pasang Aplikasi C-Ops Tracker',
+  pwa_install_title: 'Pasang Aplikasi CopsHub',
   pwa_install_desc: 'Akses cepat dari layar utama & notifikasi naik rank instan.',
   pwa_install_btn: 'Pasang Aplikasi',
   pwa_offline: 'Mode Offline — Menampilkan data tersimpan.',
