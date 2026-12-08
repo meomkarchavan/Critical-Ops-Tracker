@@ -4,7 +4,7 @@ WORKDIR /app
 
 # Install dependencies (includes tsx for running server.ts)
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 
 # Copy application source
 COPY . .
