@@ -1020,7 +1020,7 @@ export function AccountProfileView({
               />
             </label>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" data-clarity-mask="true">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-medium text-slate-300">Discord Webhook URL</label>
                 {channels?.hasDiscordWebhook && (
@@ -1050,7 +1050,7 @@ export function AccountProfileView({
               </p>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" data-clarity-mask="true">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-medium text-slate-300">Telegram Chat ID</label>
                 <span className="font-mono text-[10px] text-slate-500">

@@ -60,6 +60,7 @@ import { StudioOverlaysTab } from './components/studio/StudioOverlaysTab';
 import { StudioProfileTab } from './components/studio/StudioProfileTab';
 import { StudioQueueTab } from './components/studio/StudioQueueTab';
 import { StudioVodsTab } from './components/studio/StudioVodsTab';
+import { initAnalytics, trackEvent, trackPageView } from './lib/analytics';
 import { AuthProvider, useAuth } from './lib/AuthContext';
 import {
   checkApiHealth,
@@ -225,6 +226,20 @@ function AdminGuard({ onNotify }: { onNotify: (msg: string) => void }) {
   return <AdminOpsView onNotify={onNotify} />;
 }
 
+function AnalyticsTracker() {
+  const location = useLocation();
+
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+
+  useEffect(() => {
+    trackPageView(location.pathname, document.title);
+  }, [location.pathname]);
+
+  return null;
+}
+
 function AppShell() {
   const { account } = useAuth();
   const navigate = useNavigate();
@@ -383,12 +398,14 @@ function AppShell() {
       if (!trimmed) return;
       setSearchError(null);
       if (/^\d+$/.test(trimmed)) {
+        trackEvent('player_search', { query_type: 'id' });
         navigate(`/p/${trimmed}`);
         return;
       }
       setSearching(true);
       try {
         const prof = await lookupSinglePlayer(trimmed);
+        trackEvent('player_search', { query_type: 'ign' });
         recordRecentPlayer(prof);
         navigate(`/p/${prof.basic_info.user_id}`);
       } catch (err) {
@@ -432,6 +449,7 @@ function AppShell() {
 
   return (
     <I18nContext.Provider value={i18nValue}>
+      <AnalyticsTracker />
       <div className="flex min-h-screen flex-col bg-[#0A0D12] text-[#EDF2F7]">
         <Navbar
           lang={lang}

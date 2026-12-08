@@ -203,6 +203,18 @@ export function PrivacyView() {
             preference, recent player searches, and UI state (such as dismissed banners).
           </p>
         </section>
+
+        <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-6 space-y-2">
+          <h2 className="font-display text-xl font-semibold text-white">
+            5. Analytics &amp; Session Heatmaps
+          </h2>
+          <p className="text-sm leading-relaxed text-slate-300">
+            When enabled, CopsHub uses Google Analytics and Microsoft Clarity on public pages to
+            understand aggregated traffic, click heatmaps, and UI usability. Sensitive fields
+            (webhook URLs, private room codes, and overlay/bot tokens) are masked, analytics are
+            never loaded on OBS overlays, embeds, or admin pages, and no personal data is sold.
+          </p>
+        </section>
       </div>
     </div>
   );

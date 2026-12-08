@@ -3898,8 +3898,14 @@ async function startServer(): Promise<void> {
         process.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
         '',
       appId: process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID || '',
+      measurementId:
+        process.env.VITE_GA_MEASUREMENT_ID || process.env.FIREBASE_MEASUREMENT_ID || '',
     };
-    const script = `<script>window.__FIREBASE_CONFIG__=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>`;
+    const analyticsCfg = {
+      clarityId: process.env.VITE_CLARITY_ID || '',
+      gaMeasurementId: process.env.VITE_GA_MEASUREMENT_ID || '',
+    };
+    const script = `<script>window.__FIREBASE_CONFIG__=${JSON.stringify(cfg).replace(/</g, '\\u003c')};window.__ANALYTICS_CONFIG__=${JSON.stringify(analyticsCfg).replace(/</g, '\\u003c')};</script>`;
     return html.includes('</head>') ? html.replace('</head>', `${script}</head>`) : `${script}${html}`;
   };
 
