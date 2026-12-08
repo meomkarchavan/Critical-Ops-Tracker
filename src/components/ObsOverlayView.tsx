@@ -41,7 +41,7 @@ export function ObsOverlayView({ copsUserId, transparent = false }: ObsOverlayVi
 
   return (
     <div
-      className={`min-h-screen p-4 ${transparent ? 'bg-transparent' : 'bg-[#0A0D12]'}`}
+      className={`p-4 ${transparent ? 'bg-transparent' : 'min-h-screen bg-[#0A0D12]'}`}
     >
       {error ? (
         <div className="inline-block rounded-lg border border-red-500/30 bg-[#0A0D12]/90 px-4 py-3 text-xs text-red-300">

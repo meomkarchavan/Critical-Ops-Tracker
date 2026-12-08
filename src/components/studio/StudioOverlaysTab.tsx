@@ -477,7 +477,7 @@ export function StudioOverlaysTab() {
                 Live Stats Overlay Preview
               </h3>
               <div className="rounded-lg border border-dashed border-white/15 bg-[#0A0D12] p-4">
-                <ObsOverlayView copsUserId={Number(selectedPlayerId)} transparent={false} />
+                <ObsOverlayView copsUserId={Number(selectedPlayerId)} transparent />
               </div>
             </section>
           )}
