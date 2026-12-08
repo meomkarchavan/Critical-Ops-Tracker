@@ -1,13 +1,15 @@
 import {
   ArrowLeft,
+  ArrowUpDown,
   Check,
   Copy,
   RefreshCw,
+  Search,
   Trash2,
   UserPlus,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { formatDecimal, formatNumber, getRankAccentClass, getRankLabel } from '../lib/constants';
@@ -37,6 +39,52 @@ export function SquadView({ slug: slugProp, onBack, onSelectPlayerId, onNotify }
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [sortKey, setSortKey] = useState<
+    'username' | 'currentMmr' | 'mmrGained' | 'avgCopsRating' | 'winRate' | 'kills' | 'matchesPlayed'
+  >('currentMmr');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const toggleSort = (
+    key:
+      | 'username'
+      | 'currentMmr'
+      | 'mmrGained'
+      | 'avgCopsRating'
+      | 'winRate'
+      | 'kills'
+      | 'matchesPlayed'
+  ) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'username' ? 'asc' : 'desc');
+    }
+  };
+
+  const filteredMembers = useMemo(() => {
+    const members = detail?.members ?? [];
+    const q = rosterSearch.trim().toLowerCase();
+    const filtered = q
+      ? members.filter(
+          (m) =>
+            m.username.toLowerCase().includes(q) ||
+            (m.clanTag ? m.clanTag.toLowerCase().includes(q) : false)
+        )
+      : members;
+    return [...filtered].sort((a, b) => {
+      let diff = 0;
+      if (sortKey === 'username') {
+        diff = a.username.localeCompare(b.username);
+      } else if (sortKey === 'avgCopsRating') {
+        diff = (a.avgCopsRating ?? -1) - (b.avgCopsRating ?? -1);
+      } else {
+        diff = a[sortKey] - b[sortKey];
+      }
+      return sortDir === 'desc' ? -diff : diff;
+    });
+  }, [detail?.members, rosterSearch, sortKey, sortDir]);
 
   const loadSquad = useCallback(async () => {
     setLoading(true);
@@ -236,24 +284,103 @@ export function SquadView({ slug: slugProp, onBack, onSelectPlayerId, onNotify }
         </div>
       </div>
 
-      {/* Squad Ranked Leaderboard Table */}
+      {/* Search & Squad Ranked Leaderboard Table */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="relative w-full max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <input
+            type="text"
+            value={rosterSearch}
+            onChange={(e) => setRosterSearch(e.target.value)}
+            placeholder="Filter roster by player or tag..."
+            className="w-full rounded-lg border border-white/[0.08] bg-[#121720] py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
+          />
+        </div>
+        <span className="text-xs text-slate-400 tabular-nums shrink-0">
+          {filteredMembers.length} / {detail.members.length} members
+        </span>
+      </div>
+
       <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#121720]">
         <table className="w-full min-w-[780px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-white/[0.08] text-xs font-medium text-slate-400">
               <th className="py-3 pl-4 pr-2">#</th>
-              <th className="px-3 py-3">Player</th>
+              <th className="px-3 py-3">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('username')}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                >
+                  Player <ArrowUpDown className="h-3 w-3" />
+                </button>
+              </th>
               <th className="px-3 py-3">Rank</th>
-              <th className="px-3 py-3 text-right">MMR</th>
-              <th className="px-3 py-3 text-right">MMR Gained</th>
-              <th className="px-3 py-3 text-right">C-Ops Rating</th>
-              <th className="px-3 py-3 text-right">Win Rate</th>
-              <th className="px-3 py-3 text-right">Kills</th>
-              <th className="py-3 pl-3 pr-4 text-right">Matches</th>
+              <th className="px-3 py-3 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('currentMmr')}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                >
+                  MMR <ArrowUpDown className="h-3 w-3" />
+                </button>
+              </th>
+              <th className="px-3 py-3 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('mmrGained')}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                >
+                  MMR Gained <ArrowUpDown className="h-3 w-3" />
+                </button>
+              </th>
+              <th className="px-3 py-3 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('avgCopsRating')}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                >
+                  C-Ops Rating <ArrowUpDown className="h-3 w-3" />
+                </button>
+              </th>
+              <th className="px-3 py-3 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('winRate')}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                >
+                  Win Rate <ArrowUpDown className="h-3 w-3" />
+                </button>
+              </th>
+              <th className="px-3 py-3 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('kills')}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                >
+                  Kills <ArrowUpDown className="h-3 w-3" />
+                </button>
+              </th>
+              <th className="py-3 pl-3 pr-4 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('matchesPlayed')}
+                  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                >
+                  Matches <ArrowUpDown className="h-3 w-3" />
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.05]">
-            {detail.members.map((m, idx) => (
+            {filteredMembers.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-400">
+                  No squad members match "{rosterSearch}".
+                </td>
+              </tr>
+            ) : (
+              filteredMembers.map((m, idx) => (
               <tr key={m.copsUserId} className="hover:bg-white/[0.03]">
                 <td className="py-3 pl-4 pr-2 font-mono text-xs text-slate-400 tabular-nums">
                   {idx + 1}
@@ -327,7 +454,8 @@ export function SquadView({ slug: slugProp, onBack, onSelectPlayerId, onNotify }
                   {m.matchesPlayed}
                 </td>
               </tr>
-            ))}
+            ))
+            )}
           </tbody>
         </table>
       </div>

@@ -92,56 +92,104 @@ export function RegionalLeaderboardView({ regionSlug }: RegionalLeaderboardViewP
             </Link>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-white/[0.08] bg-[#0F141C] text-slate-400">
-                  <th className="px-4 py-3">#</th>
-                  <th className="px-4 py-3">Player</th>
-                  <th className="px-4 py-3">Rank</th>
-                  <th className="px-4 py-3 text-right">MMR</th>
-                  <th className="px-4 py-3 text-right">C-Ops Rating</th>
-                  <th className="px-4 py-3 text-right">W / L</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.05]">
-                {data.entries.map((row) => (
-                  <tr key={row.copsUserId} className="hover:bg-white/[0.03]">
-                    <td className="px-4 py-3 font-mono font-bold text-slate-400 tabular-nums">
-                      #{row.position}
-                    </td>
-                    <td className="px-4 py-3">
+          <>
+            <div className="block sm:hidden divide-y divide-white/[0.06]">
+              {data.entries.map((row) => (
+                <div key={row.copsUserId} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-mono text-xs font-bold text-slate-400 tabular-nums shrink-0">
+                        #{row.position}
+                      </span>
+                      <RankEmblem rank={row.rank} size={22} />
                       <Link
                         to={`/p/${row.copsUserId}`}
-                        className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-amber-400"
+                        className="inline-flex items-center gap-1.5 font-semibold text-sm text-white hover:text-amber-400 truncate"
                       >
                         {row.clanTag ? (
                           <span className="font-mono text-amber-400">[{row.clanTag}]</span>
                         ) : null}
-                        <span>{row.username}</span>
-                        {row.isVerified && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
+                        <span className="truncate">{row.username}</span>
+                        {row.isVerified && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
                       </Link>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="inline-flex items-center gap-2">
-                        <RankEmblem rank={row.rank} size={22} />
-                        <span className="text-slate-300">{row.rankLabel}</span>
+                    </div>
+                    <span className="text-xs text-slate-400 shrink-0">{row.rankLabel}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#0F141C] px-3 py-2 text-xs">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500">MMR</div>
+                      <div className="font-mono font-bold text-amber-400 tabular-nums">
+                        {formatNumber(row.mmr)}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-amber-400 tabular-nums">
-                      {formatNumber(row.mmr)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-sky-400 tabular-nums">
-                      {row.avgCopsRating !== null ? formatDecimal(row.avgCopsRating, 2) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-slate-300 tabular-nums">
-                      {row.rankedWins}W / {row.rankedLosses}L
-                    </td>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500">Rating</div>
+                      <div className="font-mono text-sky-400 tabular-nums">
+                        {row.avgCopsRating !== null ? formatDecimal(row.avgCopsRating, 2) : '—'}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500">W / L</div>
+                      <div className="font-mono text-slate-300 tabular-nums">
+                        {row.rankedWins}W / {row.rankedLosses}L
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/[0.08] bg-[#0F141C] text-slate-400">
+                    <th className="px-4 py-3">#</th>
+                    <th className="px-4 py-3">Player</th>
+                    <th className="px-4 py-3">Rank</th>
+                    <th className="px-4 py-3 text-right">MMR</th>
+                    <th className="px-4 py-3 text-right">C-Ops Rating</th>
+                    <th className="px-4 py-3 text-right">W / L</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {data.entries.map((row) => (
+                    <tr key={row.copsUserId} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 font-mono font-bold text-slate-400 tabular-nums">
+                        #{row.position}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Link
+                          to={`/p/${row.copsUserId}`}
+                          className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-amber-400"
+                        >
+                          {row.clanTag ? (
+                            <span className="font-mono text-amber-400">[{row.clanTag}]</span>
+                          ) : null}
+                          <span>{row.username}</span>
+                          {row.isVerified && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="inline-flex items-center gap-2">
+                          <RankEmblem rank={row.rank} size={22} />
+                          <span className="text-slate-300">{row.rankLabel}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-amber-400 tabular-nums">
+                        {formatNumber(row.mmr)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-sky-400 tabular-nums">
+                        {row.avgCopsRating !== null ? formatDecimal(row.avgCopsRating, 2) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-slate-300 tabular-nums">
+                        {row.rankedWins}W / {row.rankedLosses}L
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

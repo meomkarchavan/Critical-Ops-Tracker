@@ -239,7 +239,77 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
           <span className="font-mono text-2xl font-bold text-white tabular-nums">{score}</span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Cards */}
+        <div className="block sm:hidden divide-y divide-white/[0.06]">
+          {roster.map((p) => {
+            const isViewer = viewerId === p.copsUserId;
+            return (
+              <div
+                key={p.copsUserId}
+                className={`p-4 space-y-2.5 ${isViewer ? 'bg-amber-500/[0.06]' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Link
+                      to={`/p/${p.copsUserId}`}
+                      className="font-semibold text-sm text-white hover:text-amber-400 truncate"
+                    >
+                      {p.username}
+                    </Link>
+                    {p.leftMatch && (
+                      <span className="font-mono text-[10px] text-amber-300 shrink-0">Left</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {renderInputIcon(p.inputDeviceFlags)}
+                    <span className="font-mono text-xs font-semibold tabular-nums">
+                      {p.rating ? (
+                        <span
+                          className={
+                            p.rating.finalRating >= 1.15
+                              ? 'text-emerald-400'
+                              : p.rating.finalRating >= 0.9
+                                ? 'text-amber-400'
+                                : 'text-red-400'
+                          }
+                        >
+                          {formatDecimal(p.rating.finalRating, 2)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">—</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#0F141C] px-3 py-2 text-xs">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                      K / D / A
+                    </div>
+                    <div className="font-mono text-white tabular-nums">
+                      {p.kills} / {p.deaths} / {p.assists}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-500">ADR</div>
+                    <div className="font-mono text-slate-300 tabular-nums">
+                      {p.rating ? Math.round(p.rating.adr) : '—'}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-500">Damage</div>
+                    <div className="font-mono text-slate-300 tabular-nums">
+                      {formatNumber(p.damageDealt)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full min-w-[620px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-white/[0.06] text-slate-400">

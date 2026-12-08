@@ -277,7 +277,123 @@ export function LeaderboardsView({
       {/* Players Table */}
       {subTab === 'players' && (
         <div className="space-y-4">
-          <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#121720]">
+          {/* Mobile Cards */}
+          <div className="block sm:hidden rounded-lg border border-white/[0.08] bg-[#121720] divide-y divide-white/[0.06]">
+            {loading ? (
+              Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="p-4">
+                  <div className="h-14 animate-pulse rounded bg-white/10" />
+                </div>
+              ))
+            ) : entries.length === 0 ? (
+              <div className="px-4 py-12 text-center text-sm text-slate-400">
+                No players found for this leaderboard page and rank tier.
+              </div>
+            ) : (
+              entries.map((entry) => {
+                const wins = entry.ranked?.wins ?? 0;
+                const losses = entry.ranked?.losses ?? 0;
+                const winRate = computeWinRate(wins, losses);
+                const tierLabel = getRankLabel(
+                  entry.ranked?.rank ?? 0,
+                  entry.ranked?.placement_matches_left ?? 0
+                );
+
+                return (
+                  <div
+                    key={`${entry.position}-${entry.basic_info.user_id}`}
+                    className="p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-xs font-semibold text-slate-300 tabular-nums shrink-0">
+                          #{formatNumber(entry.position)}
+                        </span>
+                        <RankEmblem
+                          rank={entry.ranked?.rank ?? 0}
+                          placementMatchesLeft={entry.ranked?.placement_matches_left ?? 0}
+                          globalPosition={entry.ranked?.global_position ?? 0}
+                          size={22}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayerId(entry.basic_info.user_id)}
+                          className="font-medium text-sm text-white hover:text-amber-400 truncate cursor-pointer text-left"
+                        >
+                          {entry.basic_info.name}
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onComparePlayer(String(entry.basic_info.user_id))}
+                          className="rounded p-1.5 text-slate-400 hover:bg-white/[0.06] hover:text-amber-400 cursor-pointer"
+                          title="Compare player"
+                        >
+                          <GitCompare className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <div className="flex items-center gap-2 truncate">
+                        {entry.clan?.basic_info ? (
+                          <Link
+                            to={`/clan/${encodeURIComponent(
+                              entry.clan.basic_info.id
+                                ? String(entry.clan.basic_info.id)
+                                : entry.clan.basic_info.tag
+                            )}`}
+                            className="font-mono text-amber-400/90 hover:underline"
+                          >
+                            [{entry.clan.basic_info.tag}]
+                          </Link>
+                        ) : null}
+                        <span className={getRankAccentClass(entry.ranked?.rank ?? 0)}>
+                          {tierLabel}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                        Lvl {entry.basic_info.player_level?.level ?? '—'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#0F141C] px-3 py-2 text-xs">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                          {activeMetricOption.unit}
+                        </div>
+                        <div className="font-mono font-semibold text-white tabular-nums">
+                          {formatNumber(entry.score)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                          MMR
+                        </div>
+                        <div className="font-mono text-slate-300 tabular-nums">
+                          {formatNumber(entry.ranked?.mmr)}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                          Win Rate
+                        </div>
+                        <div className="font-mono tabular-nums">
+                          <span className={winRate >= 55 ? 'text-emerald-400' : 'text-slate-300'}>
+                            {formatDecimal(winRate, 1)}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden sm:block overflow-x-auto rounded-lg border border-white/[0.08] bg-[#121720]">
             <table className="w-full min-w-[700px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-white/[0.08] text-xs font-medium text-slate-400">

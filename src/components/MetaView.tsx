@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  ArrowUpDown,
   Clock,
   Crosshair,
   Flame,
   Map as MapIcon,
   RefreshCw,
+  Search,
   Server,
   TrendingDown,
   TrendingUp,
@@ -43,6 +45,19 @@ export const MetaView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [selectedRegion, setSelectedRegion] = useState<string>('all');
   const [useLocalTime, setUseLocalTime] = useState(true);
+  const [selectedHour, setSelectedHour] = useState<number | null>(null);
+
+  const [mapSearch, setMapSearch] = useState('');
+  const [mapSortKey, setMapSortKey] = useState<
+    'mapName' | 'pickRatePct' | 'pickRateDeltaPct' | 'coalitionWinRatePct' | 'avgRounds' | 'avgDurationSec'
+  >('pickRatePct');
+  const [mapSortDir, setMapSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const [weaponSearch, setWeaponSearch] = useState('');
+  const [weaponSortKey, setWeaponSortKey] = useState<
+    'name' | 'killSharePct' | 'killShareDeltaPct' | 'avgHsPct' | 'kills'
+  >('killSharePct');
+  const [weaponSortDir, setWeaponSortDir] = useState<'asc' | 'desc'>('desc');
 
   const tzOffsetMinutes = useMemo(() => new Date().getTimezoneOffset(), []);
   const tzName = useMemo(() => {
@@ -108,6 +123,65 @@ export const MetaView: React.FC = () => {
     const endHour = (peakHour + 2) % 24;
     return `${formatHourLabel(peakHour)} – ${formatHourLabel(endHour)} (${useLocalTime ? tzName : 'UTC'})`;
   }, [activeHeatmap, useLocalTime, tzOffsetMinutes, tzName]);
+
+  const selectedCell = useMemo(() => {
+    if (selectedHour === null) return null;
+    return displayedHours.find((c) => c.displayHour === selectedHour) ?? null;
+  }, [displayedHours, selectedHour]);
+
+  const toggleMapSort = (
+    key:
+      | 'mapName'
+      | 'pickRatePct'
+      | 'pickRateDeltaPct'
+      | 'coalitionWinRatePct'
+      | 'avgRounds'
+      | 'avgDurationSec'
+  ) => {
+    if (mapSortKey === key) {
+      setMapSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setMapSortKey(key);
+      setMapSortDir(key === 'mapName' ? 'asc' : 'desc');
+    }
+  };
+
+  const toggleWeaponSort = (
+    key: 'name' | 'killSharePct' | 'killShareDeltaPct' | 'avgHsPct' | 'kills'
+  ) => {
+    if (weaponSortKey === key) {
+      setWeaponSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setWeaponSortKey(key);
+      setWeaponSortDir(key === 'name' ? 'asc' : 'desc');
+    }
+  };
+
+  const filteredMaps = useMemo(() => {
+    const maps = data?.mapMeta ?? [];
+    const q = mapSearch.trim().toLowerCase();
+    const filtered = q ? maps.filter((m) => m.mapName.toLowerCase().includes(q)) : maps;
+    return [...filtered].sort((a, b) => {
+      const diff =
+        mapSortKey === 'mapName'
+          ? a.mapName.localeCompare(b.mapName)
+          : a[mapSortKey] - b[mapSortKey];
+      return mapSortDir === 'desc' ? -diff : diff;
+    });
+  }, [data?.mapMeta, mapSearch, mapSortKey, mapSortDir]);
+
+  const filteredWeapons = useMemo(() => {
+    const weapons = data?.weaponMeta ?? [];
+    const q = weaponSearch.trim().toLowerCase();
+    const filtered = q ? weapons.filter((w) => w.name.toLowerCase().includes(q)) : weapons;
+    return [...filtered].sort((a, b) => {
+      const diff =
+        weaponSortKey === 'name'
+          ? a.name.localeCompare(b.name)
+          : a[weaponSortKey] - b[weaponSortKey];
+      return weaponSortDir === 'desc' ? -diff : diff;
+    });
+  }, [data?.weaponMeta, weaponSearch, weaponSortKey, weaponSortDir]);
 
   return (
     <div className="space-y-6">
@@ -217,11 +291,11 @@ export const MetaView: React.FC = () => {
           </div>
 
           {/* 24-Hour Queue Heatmap */}
-          <section className="rounded-xl bg-[#121720] border border-[#262E3D] p-5 space-y-4">
+          <section className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-amber-400" />
+                <h2 className="font-display text-lg font-bold text-slate-100 flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-amber-500" />
                   24-Hour Ranked Queue Activity Heatmap
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
@@ -269,21 +343,57 @@ export const MetaView: React.FC = () => {
 
             {/* 24-hour Grid */}
             <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
-              {displayedHours.map((cell) => (
-                <div
-                  key={cell.displayHour}
-                  title={`${formatHourLabel(cell.displayHour)} (${useLocalTime ? tzName : 'UTC'}): ${cell.matches} matches (${cell.intensity}% of peak)`}
-                  className={`rounded-lg p-2 border border-[#262E3D]/70 text-center transition ${heatCellClass(
-                    cell.intensity
-                  )}`}
-                >
-                  <div className="text-[11px] font-mono opacity-85">
-                    {String(cell.displayHour).padStart(2, '0')}h
-                  </div>
-                  <div className="text-sm tabular-nums mt-0.5">{cell.matches}</div>
-                </div>
-              ))}
+              {displayedHours.map((cell) => {
+                const isSelected = selectedHour === cell.displayHour;
+                return (
+                  <button
+                    key={cell.displayHour}
+                    type="button"
+                    onClick={() =>
+                      setSelectedHour((prev) =>
+                        prev === cell.displayHour ? null : cell.displayHour
+                      )
+                    }
+                    title={`${formatHourLabel(cell.displayHour)} (${useLocalTime ? tzName : 'UTC'}): ${cell.matches} matches (${cell.intensity}% of peak)`}
+                    className={`rounded-lg p-2 border text-center transition cursor-pointer ${
+                      isSelected
+                        ? 'border-amber-400 ring-2 ring-amber-400/60'
+                        : 'border-white/[0.08]'
+                    } ${heatCellClass(cell.intensity)}`}
+                  >
+                    <div className="text-[11px] font-mono opacity-85">
+                      {String(cell.displayHour).padStart(2, '0')}h
+                    </div>
+                    <div className="text-sm tabular-nums mt-0.5">{cell.matches}</div>
+                  </button>
+                );
+              })}
             </div>
+
+            {selectedCell && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-[#0A0D12] px-3.5 py-2 text-xs">
+                <div className="flex items-center gap-2 text-slate-200">
+                  <Clock className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <span className="font-semibold text-white">
+                    {formatHourLabel(selectedCell.displayHour)} ({useLocalTime ? tzName : 'UTC'})
+                  </span>
+                  <span className="text-slate-400">·</span>
+                  <span className="font-mono font-semibold text-amber-400 tabular-nums">
+                    {formatNumber(selectedCell.matches)} matches
+                  </span>
+                  <span className="text-slate-500 tabular-nums">
+                    ({selectedCell.intensity}% of peak)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedHour(null)}
+                  className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
 
             {/* Cached Server Strip (if available passively) */}
             {data.servers.length > 0 && (
@@ -307,40 +417,102 @@ export const MetaView: React.FC = () => {
           {/* 8-Week Map Meta & Weapon Meta */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             {/* Map Meta Table */}
-            <section className="xl:col-span-7 rounded-xl bg-[#121720] border border-[#262E3D] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#262E3D] flex items-center justify-between">
+            <section className="xl:col-span-7 rounded-xl bg-[#121720] border border-white/[0.08] overflow-hidden">
+              <div className="px-5 py-4 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-100">
+                  <h2 className="font-display text-lg font-bold text-slate-100">
                     8-Week Map Meta & Side Balance
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Pick rate %, Coalition vs. Breach win rate, and average match length.
                   </p>
                 </div>
-                <span className="text-xs text-slate-500 uppercase tracking-wider">
-                  {data.sampleWindows.mapMetaGameScope === 'ranked' ? 'Ranked' : 'All Modes'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      value={mapSearch}
+                      onChange={(e) => setMapSearch(e.target.value)}
+                      placeholder="Filter maps..."
+                      className="w-36 sm:w-44 rounded-lg border border-white/[0.08] bg-[#0A0D12] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
+                    />
+                  </div>
+                  <span className="text-xs text-slate-500 uppercase tracking-wider shrink-0">
+                    {data.sampleWindows.mapMetaGameScope === 'ranked' ? 'Ranked' : 'All Modes'}
+                  </span>
+                </div>
               </div>
 
-              {data.mapMeta.length === 0 ? (
+              {filteredMaps.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-400">
-                  No archived matches found in the last 8 weeks yet.
+                  {data.mapMeta.length === 0
+                    ? 'No archived matches found in the last 8 weeks yet.'
+                    : `No maps match "${mapSearch}".`}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-[#0E131B] text-[11px] uppercase tracking-wider text-slate-400 border-b border-[#262E3D]">
+                    <thead className="bg-[#0E131B] text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/[0.08]">
                       <tr>
-                        <th className="px-4 py-3 font-semibold">Map</th>
-                        <th className="px-3 py-3 font-semibold text-right">Pick %</th>
-                        <th className="px-3 py-3 font-semibold text-right">WoW</th>
-                        <th className="px-4 py-3 font-semibold">Coalition vs. Breach</th>
-                        <th className="px-3 py-3 font-semibold text-right">Avg Rds</th>
-                        <th className="px-4 py-3 font-semibold text-right">Avg Time</th>
+                        <th className="px-4 py-3 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => toggleMapSort('mapName')}
+                            className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                          >
+                            Map <ArrowUpDown className="h-3 w-3" />
+                          </button>
+                        </th>
+                        <th className="px-3 py-3 font-semibold text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleMapSort('pickRatePct')}
+                            className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                          >
+                            Pick % <ArrowUpDown className="h-3 w-3" />
+                          </button>
+                        </th>
+                        <th className="px-3 py-3 font-semibold text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleMapSort('pickRateDeltaPct')}
+                            className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                          >
+                            WoW <ArrowUpDown className="h-3 w-3" />
+                          </button>
+                        </th>
+                        <th className="px-4 py-3 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => toggleMapSort('coalitionWinRatePct')}
+                            className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                          >
+                            Coalition vs. Breach <ArrowUpDown className="h-3 w-3" />
+                          </button>
+                        </th>
+                        <th className="px-3 py-3 font-semibold text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleMapSort('avgRounds')}
+                            className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                          >
+                            Avg Rds <ArrowUpDown className="h-3 w-3" />
+                          </button>
+                        </th>
+                        <th className="px-4 py-3 font-semibold text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleMapSort('avgDurationSec')}
+                            className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                          >
+                            Avg Time <ArrowUpDown className="h-3 w-3" />
+                          </button>
+                        </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#262E3D]/70">
-                      {data.mapMeta.map((m) => (
+                    <tbody className="divide-y divide-white/[0.05]">
+                      {filteredMaps.map((m) => (
                         <tr key={m.mapId} className="hover:bg-[#161D29] transition">
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-100">{m.mapName}</div>
@@ -374,7 +546,7 @@ export const MetaView: React.FC = () => {
                               <span className="text-sky-400 font-medium">
                                 CT {m.coalitionWinRatePct}%
                               </span>
-                              <span className="text-amber-400 font-medium">
+                              <span className="text-red-400 font-medium">
                                 T {m.breachWinRatePct}%
                               </span>
                             </div>
@@ -384,7 +556,7 @@ export const MetaView: React.FC = () => {
                                 style={{ width: `${m.coalitionWinRatePct}%` }}
                               />
                               <div
-                                className="bg-amber-500 h-full"
+                                className="bg-red-500 h-full"
                                 style={{ width: `${m.breachWinRatePct}%` }}
                               />
                             </div>
@@ -404,28 +576,68 @@ export const MetaView: React.FC = () => {
             </section>
 
             {/* Weapon Meta Trend List */}
-            <section className="xl:col-span-5 rounded-xl bg-[#121720] border border-[#262E3D] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#262E3D] flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-bold text-slate-100">
-                    8-Week Weapon Meta
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Ranked kill share %, average headshot accuracy, and weekly shift.
-                  </p>
+            <section className="xl:col-span-5 rounded-xl bg-[#121720] border border-white/[0.08] overflow-hidden">
+              <div className="px-5 py-4 border-b border-white/[0.08] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-slate-100">
+                      8-Week Weapon Meta
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Ranked kill share %, average headshot accuracy, and weekly shift.
+                    </p>
+                  </div>
+                  <span className="text-xs text-slate-500 tabular-nums shrink-0">
+                    {filteredWeapons.length} / {data.weaponMeta.length}
+                  </span>
                 </div>
-                <span className="text-xs text-slate-500 tabular-nums">
-                  Top {data.weaponMeta.length}
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[140px]">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      value={weaponSearch}
+                      onChange={(e) => setWeaponSearch(e.target.value)}
+                      placeholder="Filter weapons..."
+                      className="w-full rounded-lg border border-white/[0.08] bg-[#0A0D12] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px]">
+                    {(
+                      [
+                        ['killSharePct', 'Share'],
+                        ['avgHsPct', 'HS%'],
+                        ['kills', 'Kills'],
+                        ['name', 'Name'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => toggleWeaponSort(key)}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition cursor-pointer ${
+                          weaponSortKey === key
+                            ? 'bg-amber-500 text-[#0A0D12] font-semibold'
+                            : 'bg-[#0A0D12] text-slate-400 hover:text-white border border-white/[0.08]'
+                        }`}
+                      >
+                        {label}
+                        <ArrowUpDown className="h-2.5 w-2.5" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
-              {data.weaponMeta.length === 0 ? (
+              {filteredWeapons.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-400">
-                  No weapon snapshots recorded in the last 8 weeks yet.
+                  {data.weaponMeta.length === 0
+                    ? 'No weapon snapshots recorded in the last 8 weeks yet.'
+                    : `No weapons match "${weaponSearch}".`}
                 </div>
               ) : (
-                <div className="divide-y divide-[#262E3D]/70 max-h-[540px] overflow-y-auto">
-                  {data.weaponMeta.map((w, idx) => (
+                <div className="divide-y divide-white/[0.05] max-h-[540px] overflow-y-auto">
+                  {filteredWeapons.map((w, idx) => (
                     <div
                       key={w.name}
                       className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#161D29] transition"

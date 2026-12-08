@@ -270,7 +270,84 @@ export function ProfileArsenalTab() {
             code={weaponsError.code}
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#121720]">
+          <>
+            {/* Mobile Cards */}
+            <div className="block sm:hidden rounded-xl border border-white/[0.08] bg-[#121720] divide-y divide-white/[0.06]">
+              {weaponsLoading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="p-4">
+                    <div className="h-14 animate-pulse rounded bg-white/10" />
+                  </div>
+                ))
+              ) : currentWeapons.length === 0 ? (
+                <div className="px-4 py-10 text-center text-sm text-slate-400">
+                  No matching weapon statistics for this filter.
+                </div>
+              ) : (
+                currentWeapons.map((w) => {
+                  const hsPct = computeHeadshotPct(w.h, w.k);
+                  const { mastery } = w;
+                  const style = getMasteryBadgeStyle(mastery.tier);
+                  return (
+                    <div key={w.weapon_id} className="p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-sm text-white truncate">{w.name}</span>
+                        <span
+                          className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase shrink-0 ${style.badge}`}
+                        >
+                          {mastery.tier}
+                        </span>
+                      </div>
+
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                          className={`h-full rounded-full ${style.bar}`}
+                          style={{ width: `${Math.min(100, Math.max(0, mastery.progressPct))}%` }}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-2 rounded-lg bg-[#0F141C] px-3 py-2 text-xs">
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                            Kills
+                          </div>
+                          <div className="font-mono font-semibold text-white tabular-nums">
+                            {formatNumber(w.k)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                            HS
+                          </div>
+                          <div className="font-mono text-slate-300 tabular-nums">
+                            {formatNumber(w.h)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                            HS%
+                          </div>
+                          <div className="font-mono text-amber-400 tabular-nums">
+                            {formatDecimal(hsPct, 1)}%
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                            Assists
+                          </div>
+                          <div className="font-mono text-slate-300 tabular-nums">
+                            {formatNumber(w.a)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden sm:block overflow-x-auto rounded-xl border border-white/[0.08] bg-[#121720]">
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-white/[0.08] text-xs font-medium text-slate-400">
@@ -405,6 +482,7 @@ export function ProfileArsenalTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
