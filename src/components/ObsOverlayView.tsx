@@ -13,6 +13,18 @@ export function ObsOverlayView({ copsUserId, transparent = false }: ObsOverlayVi
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!transparent) return;
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body.style.backgroundColor;
+    document.documentElement.style.backgroundColor = 'transparent';
+    document.body.style.backgroundColor = 'transparent';
+    return () => {
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      document.body.style.backgroundColor = prevBodyBg;
+    };
+  }, [transparent]);
+
+  useEffect(() => {
     let active = true;
     const load = async () => {
       try {
