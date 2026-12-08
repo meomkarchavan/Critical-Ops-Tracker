@@ -56,6 +56,36 @@ export function DevelopersView() {
           your clan website, tournament page, or creator bio. Powered strictly by cached PostgreSQL
           snapshots (60 req/min per IP, CORS enabled).
         </p>
+        <p className="mt-2 text-xs text-slate-500">
+          Created by <span className="font-medium text-slate-300">Katsura</span> (
+          <a
+            href="https://www.youtube.com/@kat2ura"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-amber-400 hover:underline"
+          >
+            YouTube
+          </a>{' '}
+          ·{' '}
+          <a
+            href="https://discord.gg/7BSqyR4rr"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-amber-400 hover:underline"
+          >
+            Discord
+          </a>
+          ) · Upstream game data sourced from the{' '}
+          <a
+            href="https://criticalopsgame.com/api/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-300 underline decoration-slate-600 hover:text-amber-400"
+          >
+            Critical Ops Public API
+          </a>
+          .
+        </p>
       </header>
 
       {/* Interactive Embed Builder */}

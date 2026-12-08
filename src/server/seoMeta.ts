@@ -292,6 +292,22 @@ export async function resolveSeoMeta(
         canonicalUrl: `${baseUrl}/developers`,
         ogImage: `${baseUrl}/pwa-512x512.png`,
       };
+    } else if (cleanPath === '/terms') {
+      resolved = {
+        title: 'Terms & Conditions | CopsHub',
+        description:
+          'Terms of use, Critical Ops Public API attributions, virtual points policy, and community guidelines for CopsHub.',
+        canonicalUrl: `${baseUrl}/terms`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/privacy') {
+      resolved = {
+        title: 'Privacy Policy | CopsHub',
+        description:
+          'How CopsHub collects, uses, and protects your data, plus your export and deletion controls.',
+        canonicalUrl: `${baseUrl}/privacy`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
     } else if (cleanPath === '/servers') {
       resolved = {
         title: 'Critical Ops Game Server Status — Live Regional Nodes | CopsHub',
@@ -365,6 +381,8 @@ export async function generateSitemapXml(baseUrl: string): Promise<string> {
     { loc: '/compare', changefreq: 'weekly', priority: '0.6' },
     { loc: '/tools/standing', changefreq: 'weekly', priority: '0.6' },
     { loc: '/developers', changefreq: 'weekly', priority: '0.6' },
+    { loc: '/terms', changefreq: 'monthly', priority: '0.4' },
+    { loc: '/privacy', changefreq: 'monthly', priority: '0.4' },
   ];
 
   const [topPlayers, topClans, tourneys, recaps] = await Promise.all([

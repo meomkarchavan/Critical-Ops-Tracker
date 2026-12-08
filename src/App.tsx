@@ -20,6 +20,7 @@ import { CommunityHubView } from './components/CommunityHubView';
 import { CommunityLayout } from './components/CommunityLayout';
 import { CompareView } from './components/CompareView';
 import { DevelopersView } from './components/DevelopersView';
+import { PrivacyView, TermsView } from './components/LegalViews';
 import { EmbedClanView, EmbedLeaderboardView, EmbedPlayerView } from './components/EmbedViews';
 import { GlobalLiveBanner } from './components/GlobalLiveBanner';
 import { LeaderboardsLayout } from './components/LeaderboardsLayout';
@@ -602,6 +603,8 @@ function AppShell() {
           <Route path="/tournaments/:slug" element={<TournamentDetailView />} />
           <Route path="/seasons/:seasonNumber" element={<SeasonRecapView />} />
           <Route path="/developers" element={<DevelopersView />} />
+          <Route path="/terms" element={<TermsView />} />
+          <Route path="/privacy" element={<PrivacyView />} />
 
           {/* Shareable Squad Detail */}
           <Route
@@ -672,18 +675,59 @@ function AppShell() {
       {/* Slim Global Footer (padded above Mobile Bottom Bar) */}
       <footer className="border-t border-white/[0.06] bg-[#080A0E] pt-6 pb-24 md:pb-6">
         <div className="mx-auto flex max-w-[1360px] flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <div className="text-center sm:text-left space-y-1">
-            <p>{translateKey(lang, 'footer_tagline')}</p>
+          <div className="text-center sm:text-left space-y-1.5">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
+              <span>{translateKey(lang, 'footer_tagline')}</span>
+              <span aria-hidden="true" className="text-slate-700">·</span>
+              <span className="inline-flex items-center gap-2 text-slate-400">
+                Created by <strong className="font-semibold text-slate-200">Katsura</strong>
+                <a
+                  href="https://www.youtube.com/@kat2ura"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Katsura on YouTube"
+                  className="text-slate-400 transition-colors hover:text-amber-400"
+                >
+                  YouTube
+                </a>
+                <span aria-hidden="true" className="text-slate-700">/</span>
+                <a
+                  href="https://discord.gg/7BSqyR4rr"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Katsura Discord"
+                  className="text-slate-400 transition-colors hover:text-amber-400"
+                >
+                  Discord
+                </a>
+              </span>
+            </div>
             <p className="text-[11px] text-slate-600">
-              Unofficial community site — not affiliated with or endorsed by Critical Force.
+              Unofficial fan-made community site. Critical Ops™ and all related assets are
+              trademarks of Critical Force Oy. Powered by the{' '}
+              <a
+                href="https://criticalopsgame.com/api/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-400 underline decoration-slate-600 hover:text-amber-400"
+              >
+                Critical Ops Public API
+              </a>
+              .
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <Link to="/servers" className="text-slate-400 hover:text-amber-400">
               {translateKey(lang, 'footer_servers')}
             </Link>
             <Link to="/developers" className="text-slate-400 hover:text-amber-400">
               {translateKey(lang, 'footer_developers')}
+            </Link>
+            <Link to="/terms" className="text-slate-400 hover:text-amber-400">
+              Terms &amp; Conditions
+            </Link>
+            <Link to="/privacy" className="text-slate-400 hover:text-amber-400">
+              Privacy Policy
             </Link>
             {account?.isAdmin && (
               <Link
