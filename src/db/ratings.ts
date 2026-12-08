@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lte } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   matchPlayers,
@@ -6,6 +6,7 @@ import {
   playerMatchRatings,
   profileSnapshots,
   registeredPlayers,
+  streamSessions,
 } from './schema.ts';
 import {
   computeConsistencyScore,
@@ -14,6 +15,9 @@ import {
   getLobbyAdvantageLabel,
   roundTo,
 } from '../lib/ratingFormula.ts';
+import { buildMatchVodLink, findOverlappingVodSession } from '../lib/vodClipSync.ts';
+import { copsQueue } from '../worker/copsQueue.ts';
+import type { MatchInfo } from '../lib/types.ts';
 
 /**
  * Resolve cached MMRs from PostgreSQL (registered_players + latest profile_snapshots)
@@ -407,5 +411,345 @@ export async function backfillAllMatchRatings(): Promise<{
     matchesProcessed: allMatches.length,
     ratingsUpserted,
     playersRefreshed: allPlayers.length,
+  };
+}
+
+export interface FullMatchPlayerEntry {
+  copsUserId: number;
+  username: string;
+  team: number;
+  won: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  damageDealt: number;
+  inputDeviceFlags: number;
+  leftMatch: boolean;
+  leaveReason: string | null;
+  level: number;
+  partyKey: string | null;
+  rating: {
+    finalRating: number;
+    rawRating: number;
+    adr: number;
+    kpr: number;
+    dpr: number;
+    apr: number;
+    rounds: number;
+    lobbyMultiplier: number;
+    isIncomplete: boolean;
+  } | null;
+}
+
+export interface FullMatchDetailResponse {
+  archived: boolean;
+  match: {
+    id: string;
+    gameType: number;
+    gameModeId: number;
+    serverId: number;
+    mapId: number;
+    winningTeam: number;
+    winCondition: string;
+    scoreTeam0: number;
+    scoreTeam1: number;
+    factionTeam0: number;
+    factionTeam1: number;
+    startedAt: number;
+    endedAt: number;
+    replayId: string | null;
+    lobbyAvgMmr: number | null;
+    lobbyMmrSampleCount: number;
+    advantageLabel: 'Underdog' | 'Even' | 'Favored' | null;
+  };
+  players: FullMatchPlayerEntry[];
+  vodLink: {
+    sessionId: number;
+    streamerName: string;
+    copsUserId: number;
+    platform: string;
+    streamTitle: string;
+    vodUrl: string;
+    deepLink: string;
+    offsetFormatted: string;
+  } | null;
+}
+
+async function findVodLinkForMatchParticipants(
+  participantIds: number[],
+  matchStartedAt: number,
+  matchEndedAt: number
+): Promise<FullMatchDetailResponse['vodLink']> {
+  if (participantIds.length === 0) return null;
+  const sessions = await db
+    .select()
+    .from(streamSessions)
+    .where(
+      and(
+        inArray(streamSessions.copsUserId, participantIds),
+        isNotNull(streamSessions.vodUrl),
+        lte(streamSessions.startedAt, matchStartedAt + 300)
+      )
+    )
+    .orderBy(desc(streamSessions.startedAt))
+    .limit(20);
+
+  for (const s of sessions) {
+    if (!s.vodUrl) continue;
+    const window = findOverlappingVodSession(matchStartedAt, [
+      {
+        id: s.id,
+        platform: s.platform,
+        streamTitle: s.streamTitle || `${s.streamerName} Stream`,
+        vodUrl: s.vodUrl,
+        startedAt: s.startedAt,
+        endedAt: s.endedAt ?? (s.isLive ? null : s.startedAt + 6 * 3600),
+      },
+    ]);
+    if (window) {
+      const link = buildMatchVodLink(window, matchStartedAt, matchEndedAt);
+      return {
+        sessionId: s.id,
+        streamerName: s.streamerName,
+        copsUserId: s.copsUserId,
+        platform: s.platform,
+        streamTitle: link.streamTitle,
+        vodUrl: link.vodUrl,
+        deepLink: link.deepLinkUrl,
+        offsetFormatted: link.startTimestamp,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Fetch complete Match Detail for `/match/:matchId`:
+ * - Serves directly from PostgreSQL when archived (zero C-Ops API quota)
+ * - Falls back to fetching live via centralized `copsQueue` if not yet archived
+ */
+export async function getFullMatchDetail(
+  matchId: string,
+  viewerCopsUserId?: number | null
+): Promise<FullMatchDetailResponse | null> {
+  const matchRows = await db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
+  const archivedMatch = matchRows[0];
+
+  if (archivedMatch) {
+    const participants = await db
+      .select()
+      .from(matchPlayers)
+      .where(eq(matchPlayers.matchId, matchId));
+
+    let ratingRows = await db
+      .select()
+      .from(playerMatchRatings)
+      .where(eq(playerMatchRatings.matchId, matchId));
+
+    if (ratingRows.length === 0 && participants.length > 0) {
+      await computeAndPersistMatchRatings(matchId);
+      ratingRows = await db
+        .select()
+        .from(playerMatchRatings)
+        .where(eq(playerMatchRatings.matchId, matchId));
+    }
+
+    const refreshed =
+      (await db.select().from(matches).where(eq(matches.id, matchId)).limit(1))[0] ?? archivedMatch;
+
+    const ratingByUid = new Map(ratingRows.map((r) => [r.copsUserId, r]));
+    const participantIds = participants.map((p) => p.copsUserId);
+
+    // Resolve any missing usernames from registered_players
+    const missingNameIds = participants
+      .filter((p) => !p.username || p.username.startsWith('Player #'))
+      .map((p) => p.copsUserId);
+    const regNames = new Map<number, string>();
+    if (missingNameIds.length > 0) {
+      const regRows = await db
+        .select({ copsUserId: registeredPlayers.copsUserId, username: registeredPlayers.username })
+        .from(registeredPlayers)
+        .where(inArray(registeredPlayers.copsUserId, missingNameIds));
+      for (const r of regRows) regNames.set(r.copsUserId, r.username);
+    }
+
+    let viewerMmr: number | null = null;
+    if (viewerCopsUserId) {
+      const mmrMap = await loadCachedMmrs([viewerCopsUserId]);
+      viewerMmr = mmrMap.get(viewerCopsUserId) ?? null;
+    }
+
+    const vodLink = await findVodLinkForMatchParticipants(
+      participantIds,
+      refreshed.startedAt,
+      refreshed.endedAt
+    ).catch(() => null);
+
+    const players: FullMatchPlayerEntry[] = participants.map((p) => {
+      const r = ratingByUid.get(p.copsUserId);
+      const resolvedName =
+        (p.username && !p.username.startsWith('Player #') ? p.username : regNames.get(p.copsUserId)) ??
+        `Player #${p.copsUserId}`;
+      return {
+        copsUserId: p.copsUserId,
+        username: resolvedName,
+        team: p.team,
+        won: p.won,
+        kills: p.kills,
+        deaths: p.deaths,
+        assists: p.assists,
+        damageDealt: p.damageDealt,
+        inputDeviceFlags: p.inputDeviceFlags,
+        leftMatch: p.leftMatch,
+        leaveReason: p.leaveReason,
+        level: p.level,
+        partyKey: p.partyKey,
+        rating: r
+          ? {
+              finalRating: r.finalRating,
+              rawRating: r.rawRating,
+              adr: r.adr,
+              kpr: r.kpr,
+              dpr: r.dpr,
+              apr: r.apr,
+              rounds: r.rounds,
+              lobbyMultiplier: r.lobbyMultiplier,
+              isIncomplete: r.isIncomplete,
+            }
+          : null,
+      };
+    });
+
+    return {
+      archived: true,
+      match: {
+        id: refreshed.id,
+        gameType: refreshed.gameType,
+        gameModeId: refreshed.gameModeId,
+        serverId: refreshed.serverId,
+        mapId: refreshed.mapId,
+        winningTeam: refreshed.winningTeam,
+        winCondition: refreshed.winCondition,
+        scoreTeam0: refreshed.scoreTeam0,
+        scoreTeam1: refreshed.scoreTeam1,
+        factionTeam0: refreshed.factionTeam0,
+        factionTeam1: refreshed.factionTeam1,
+        startedAt: refreshed.startedAt,
+        endedAt: refreshed.endedAt,
+        replayId: refreshed.replayId,
+        lobbyAvgMmr: refreshed.lobbyAvgMmr,
+        lobbyMmrSampleCount: refreshed.lobbyMmrSampleCount,
+        advantageLabel: getLobbyAdvantageLabel(refreshed.lobbyAvgMmr, viewerMmr),
+      },
+      players,
+      vodLink,
+    };
+  }
+
+  // Fallback: fetch live from C-Ops API via centralized rate-limited queue
+  const res = await copsQueue.enqueue({
+    endpointPath: '/matches/fetch',
+    query: new URLSearchParams({ ids: matchId }),
+    priority: 'high',
+    cacheTtlMs: 30_000,
+  });
+  if (!res.ok || !res.data) return null;
+
+  const rawData = res.data as MatchInfo[] | Record<string, MatchInfo>;
+  const list: MatchInfo[] = Array.isArray(rawData) ? rawData : Object.values(rawData);
+  const liveMatch = list.find((m) => m && m.id === matchId) ?? list[0];
+  if (!liveMatch) return null;
+
+  const rawPlayers = liveMatch.players ?? [];
+  const participantIds = rawPlayers.map((p) => p.user_id).filter((id) => id > 0);
+  const mmrMap = await loadCachedMmrs(participantIds);
+  const mmrSamples = participantIds.map((id) => mmrMap.get(id) ?? null);
+  const validCount = mmrSamples.filter((v) => typeof v === 'number' && v > 0).length;
+  const lobbyAvgMmr = computeLobbyAvgMmr(mmrSamples);
+
+  const regNames = new Map<number, string>();
+  if (participantIds.length > 0) {
+    const regRows = await db
+      .select({ copsUserId: registeredPlayers.copsUserId, username: registeredPlayers.username })
+      .from(registeredPlayers)
+      .where(inArray(registeredPlayers.copsUserId, participantIds));
+    for (const r of regRows) regNames.set(r.copsUserId, r.username);
+  }
+
+  const score0 = liveMatch.scores?.[0] ?? 0;
+  const score1 = liveMatch.scores?.[1] ?? 0;
+  const viewerMmr = viewerCopsUserId ? (mmrMap.get(viewerCopsUserId) ?? null) : null;
+
+  const vodLink = await findVodLinkForMatchParticipants(
+    participantIds,
+    liveMatch.started_at,
+    liveMatch.ended_at
+  ).catch(() => null);
+
+  const players: FullMatchPlayerEntry[] = rawPlayers.map((p) => {
+    const won = p.team === liveMatch.winning_team;
+    const calc = computePlayerMatchRating({
+      kills: p.kills,
+      deaths: p.deaths,
+      assists: p.assists,
+      damageDealt: p.damage_dealt,
+      scoreTeam0: score0,
+      scoreTeam1: score1,
+      won,
+      leftMatch: Boolean(p.left_match),
+      lobbyAvgMmr,
+      playerMmr: mmrMap.get(p.user_id) ?? null,
+    });
+    return {
+      copsUserId: p.user_id,
+      username: regNames.get(p.user_id) ?? `Player #${p.user_id}`,
+      team: p.team,
+      won,
+      kills: p.kills,
+      deaths: p.deaths,
+      assists: p.assists,
+      damageDealt: p.damage_dealt,
+      inputDeviceFlags: p.input_device_flags ?? 0,
+      leftMatch: Boolean(p.left_match),
+      leaveReason: p.leave_reason ?? null,
+      level: p.level ?? 1,
+      partyKey: p.party_info?.party_id ? String(p.party_info.party_id) : null,
+      rating: {
+        finalRating: calc.finalRating,
+        rawRating: calc.rawRating,
+        adr: calc.adr,
+        kpr: calc.kpr,
+        dpr: calc.dpr,
+        apr: calc.apr,
+        rounds: calc.rounds,
+        lobbyMultiplier: calc.lobbyMultiplier,
+        isIncomplete: calc.isIncomplete,
+      },
+    };
+  });
+
+  return {
+    archived: false,
+    match: {
+      id: liveMatch.id,
+      gameType: liveMatch.game_type,
+      gameModeId: liveMatch.game_mode_id,
+      serverId: liveMatch.server_id ?? 0,
+      mapId: liveMatch.map_id,
+      winningTeam: liveMatch.winning_team,
+      winCondition: liveMatch.win_condition ?? '',
+      scoreTeam0: score0,
+      scoreTeam1: score1,
+      factionTeam0: liveMatch.team_factions?.[0] ?? 0,
+      factionTeam1: liveMatch.team_factions?.[1] ?? 1,
+      startedAt: liveMatch.started_at,
+      endedAt: liveMatch.ended_at,
+      replayId: liveMatch.replay_id ?? null,
+      lobbyAvgMmr,
+      lobbyMmrSampleCount: validCount,
+      advantageLabel: getLobbyAdvantageLabel(lobbyAvgMmr, viewerMmr),
+    },
+    players,
+    vodLink,
   };
 }

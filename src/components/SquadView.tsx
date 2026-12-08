@@ -8,6 +8,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { formatDecimal, formatNumber, getRankAccentClass, getRankLabel } from '../lib/constants';
 import {
@@ -20,13 +21,15 @@ import {
 import { RankEmblem } from './RankEmblem';
 
 interface SquadViewProps {
-  slug: string;
+  slug?: string;
   onBack: () => void;
   onSelectPlayerId: (userId: number) => void;
   onNotify: (msg: string) => void;
 }
 
-export function SquadView({ slug, onBack, onSelectPlayerId, onNotify }: SquadViewProps) {
+export function SquadView({ slug: slugProp, onBack, onSelectPlayerId, onNotify }: SquadViewProps) {
+  const { slug: paramSlug } = useParams<{ slug: string }>();
+  const slug = slugProp ?? paramSlug ?? '';
   const { firebaseUser, getIdToken, signInWithGoogle } = useAuth();
   const [period, setPeriod] = useState<'24h' | '7d' | 'season'>('7d');
   const [detail, setDetail] = useState<SquadDetailResponse | null>(null);

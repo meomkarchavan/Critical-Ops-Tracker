@@ -11,6 +11,7 @@ import {
 } from './schema.ts';
 import { copsQueue } from '../worker/copsQueue.ts';
 import { fetchCopsApiJson, invalidateCachePrefix, syncRegisteredPlayer } from '../worker/syncEngine.ts';
+import { emitAlertEvent } from './alerts.ts';
 
 // Live OpenAPI v2 Schema Verification Pass results (verified directly against openapi.json)
 export const VERIFIED_SCHEMA_AUDIT = {
@@ -424,6 +425,15 @@ export async function verifyIgnClaim(ownerUid: string, claimId: number, regionTa
   } catch {
     // Non-fatal if immediate sync hits rate limit
   }
+
+  await emitAlertEvent({
+    dedupeKey: `new_registration:${claim.copsUserId}`,
+    eventType: 'new_registration',
+    copsUserId: claim.copsUserId,
+    title: `NEW VERIFIED PLAYER · ${claim.username}`,
+    message: `${claim.username} claimed and verified their Critical Ops IGN on C-Ops Tracker!`,
+    payload: { copsUserId: claim.copsUserId, username: claim.username },
+  });
 
   invalidateCachePrefix('community:');
   return {

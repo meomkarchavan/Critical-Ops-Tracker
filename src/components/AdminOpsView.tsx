@@ -2,26 +2,44 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
   Database,
+  Film,
+  History,
   RefreshCw,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Star,
+  Swords,
   Tv,
   Users,
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { formatNumber } from '../lib/constants';
 import {
+  fetchAdminAuditLogs,
+  fetchAdminDisputedMatches,
   fetchAdminOpsOverview,
   fetchAdminStreamers,
+  fetchAdminVaultEntries,
+  fetchSeasonRecapsList,
+  generateSeasonRecapAdmin,
   moderateStreamerAdmin,
+  moderateVaultEntryAdmin,
+  resolveAdminDisputedMatch,
   resolveDisputeAdmin,
   triggerAdminBackfillRatings,
+  triggerClanBackfillAdmin,
+  type AdminAuditLogItem,
+  type AdminDisputedMatchItem,
   type AdminOpsOverview,
   type AdminStreamerRow,
+  type SeasonRecapListItem,
+  type VaultEntryItem,
 } from '../lib/hubApi';
 
 interface AdminOpsViewProps {
@@ -39,18 +57,40 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
   const [busyStreamerId, setBusyStreamerId] = useState<number | null>(null);
   const [backfillBusy, setBackfillBusy] = useState(false);
 
+  // Phase 3A & 3B Admin state: Unified Mod Queue, Disputed Matches, Audit Log, Clan backfill & Season Recap generator
+  const [modTab, setModTab] = useState<'disputes' | 'streamers' | 'vault' | 'tournaments'>('disputes');
+  const [vaultQueue, setVaultQueue] = useState<VaultEntryItem[]>([]);
+  const [busyVaultId, setBusyVaultId] = useState<number | null>(null);
+  const [disputedMatches, setDisputedMatches] = useState<AdminDisputedMatchItem[]>([]);
+  const [busyMatchId, setBusyMatchId] = useState<number | null>(null);
+  const [matchNotes, setMatchNotes] = useState<Record<number, string>>({});
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [clanBackfillBusy, setClanBackfillBusy] = useState(false);
+  const [seasonList, setSeasonList] = useState<SeasonRecapListItem[]>([]);
+  const [seasonNumberInput, setSeasonNumberInput] = useState<number>(1);
+  const [seasonTitleInput, setSeasonTitleInput] = useState('');
+  const [seasonGenBusy, setSeasonGenBusy] = useState(false);
+
   const loadOverview = useCallback(async () => {
     const token = await getIdToken();
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const [res, streamerRes] = await Promise.all([
+      const [res, streamerRes, vaultRes, seasonsRes, disputedRes, auditRes] = await Promise.all([
         fetchAdminOpsOverview(token),
         fetchAdminStreamers(token),
+        fetchAdminVaultEntries(token).catch(() => ({ entries: [] })),
+        fetchSeasonRecapsList().catch(() => ({ seasons: [] })),
+        fetchAdminDisputedMatches(token).catch(() => ({ matches: [] })),
+        fetchAdminAuditLogs(token, 40).catch(() => ({ logs: [] })),
       ]);
       setData(res);
       setStreamers(streamerRes.streamers);
+      setVaultQueue(vaultRes.entries);
+      setSeasonList(seasonsRes.seasons);
+      setDisputedMatches(disputedRes.matches);
+      setAuditLogs(auditRes.logs);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load admin operations data.');
     } finally {
@@ -99,6 +139,59 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
     }
   };
 
+  const handleRunClanBackfill = async () => {
+    const token = await getIdToken();
+    if (!token) return;
+    setClanBackfillBusy(true);
+    try {
+      const res = await triggerClanBackfillAdmin(token);
+      onNotify(`Clan backfill complete · ${res.clansIndexed} clans, ${res.membersIndexed} members indexed.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Clan backfill failed.');
+    } finally {
+      setClanBackfillBusy(false);
+    }
+  };
+
+  const handleModerateVault = async (
+    entryId: number,
+    payload: { isHidden?: boolean; resetReports?: boolean }
+  ) => {
+    const token = await getIdToken();
+    if (!token) return;
+    setBusyVaultId(entryId);
+    try {
+      await moderateVaultEntryAdmin(token, entryId, payload);
+      onNotify('Replay Vault entry updated.');
+      await loadOverview();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update vault entry.');
+    } finally {
+      setBusyVaultId(null);
+    }
+  };
+
+  const handleGenerateSeasonRecap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = await getIdToken();
+    if (!token) return;
+    setSeasonGenBusy(true);
+    try {
+      const res = await generateSeasonRecapAdmin(
+        token,
+        seasonNumberInput,
+        seasonTitleInput.trim() || undefined
+      );
+      onNotify(`Season ${res.recap.seasonNumber} recap generated & frozen.`);
+      setSeasonTitleInput('');
+      await loadOverview();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to generate season recap.');
+    } finally {
+      setSeasonGenBusy(false);
+    }
+  };
+
   const handleResolveDispute = async (
     disputeId: number,
     decision: 'approved' | 'rejected'
@@ -121,6 +214,39 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
       onNotify(err instanceof Error ? err.message : 'Failed to resolve dispute.');
     } finally {
       setBusyDisputeId(null);
+    }
+  };
+
+  const handleResolveTournamentMatch = async (
+    tm: AdminDisputedMatchItem,
+    payload:
+      | { action: 'reset' }
+      | { action: 'override'; winnerTeamId: number; scoreA: number; scoreB: number }
+  ) => {
+    const token = await getIdToken();
+    if (!token) return;
+    setBusyMatchId(tm.id);
+    try {
+      const note = (matchNotes[tm.id] ?? '').trim();
+      if (payload.action === 'reset') {
+        await resolveAdminDisputedMatch(token, tm.id, { action: 'reset', note });
+        onNotify(`Reset tournament match #${tm.id} back to pending.`);
+      } else {
+        await resolveAdminDisputedMatch(token, tm.id, {
+          action: 'override',
+          slug: tm.tournamentSlug,
+          winnerTeamId: payload.winnerTeamId,
+          scoreA: payload.scoreA,
+          scoreB: payload.scoreB,
+          note,
+        });
+        onNotify(`Overrode winner for match #${tm.id} and advanced bracket.`);
+      }
+      await loadOverview();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to resolve disputed match.');
+    } finally {
+      setBusyMatchId(null);
     }
   };
 
@@ -182,6 +308,15 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
           >
             <Database className="h-3.5 w-3.5" />
             {backfillBusy ? 'Backfilling...' : 'Run Ratings Backfill'}
+          </button>
+          <button
+            type="button"
+            disabled={clanBackfillBusy}
+            onClick={handleRunClanBackfill}
+            className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121720] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-amber-500/40 disabled:opacity-50 cursor-pointer"
+          >
+            <Shield className="h-3.5 w-3.5 text-amber-400" />
+            {clanBackfillBusy ? 'Indexing Clans...' : 'Backfill Clan Index'}
           </button>
           <button
             type="button"
@@ -270,10 +405,491 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
             </div>
           </section>
 
-          {/* 14-Day DAU + Dispute Queue */}
+          {/* Unified 4-Tab Moderation Queue */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-5">
+            <div className="flex flex-col justify-between gap-3 border-b border-white/[0.08] pb-4 lg:flex-row lg:items-center">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-amber-400" />
+                <div>
+                  <h2 className="font-display text-2xl font-bold text-white">
+                    Unified Moderation Queue
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Every approval, transfer, hide, and match override is recorded in the Admin Audit Log below.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  {
+                    id: 'disputes' as const,
+                    label: 'IGN Disputes',
+                    count: openDisputes.length,
+                    icon: ShieldCheck,
+                  },
+                  {
+                    id: 'streamers' as const,
+                    label: 'Streamers',
+                    count: streamers.filter((s) => !s.isApproved || s.reportCount > 0).length,
+                    icon: Tv,
+                  },
+                  {
+                    id: 'vault' as const,
+                    label: 'Vault Clips',
+                    count: vaultQueue.filter((v) => v.reportCount > 0).length,
+                    icon: Film,
+                  },
+                  {
+                    id: 'tournaments' as const,
+                    label: 'Disputed Matches',
+                    count: disputedMatches.length,
+                    icon: Swords,
+                  },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = modTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setModTab(tab.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-amber-500 text-[#0A0D12]'
+                          : 'border border-white/10 bg-[#0A0D12] text-slate-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{tab.label}</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                          active
+                            ? 'bg-black/20 text-[#0A0D12]'
+                            : tab.count > 0
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-white/[0.06] text-slate-400'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Tab 1: IGN Ownership Disputes */}
+            {modTab === 'disputes' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{openDisputes.length} open disputes</span>
+                  <span className="font-mono tabular-nums">
+                    {data.summary.pendingClaimsCount} active IGN verification challenges
+                  </span>
+                </div>
+
+                {openDisputes.length === 0 ? (
+                  <p className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-xs text-slate-400">
+                    No open ownership disputes right now. When a user disputes a claimed IGN, it appears here for review and transfer.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {openDisputes.map((d) => (
+                      <div
+                        key={d.id}
+                        className="rounded-lg border border-amber-500/25 bg-[#0A0D12] p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-white">
+                              {d.username}{' '}
+                              <span className="font-mono text-xs text-slate-400">
+                                (ID #{d.copsUserId})
+                              </span>
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Claimant: <span className="text-slate-200">{d.claimantEmail}</span> · Reason: {d.reason}
+                            </p>
+                          </div>
+                          <span className="font-mono text-[11px] text-amber-400">OPEN #{d.id}</span>
+                        </div>
+
+                        <p className="rounded border border-white/[0.06] bg-[#121720] p-2.5 text-xs text-slate-300">
+                          Proof note: {d.proofNote}
+                        </p>
+
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <input
+                            type="text"
+                            value={notes[d.id] ?? ''}
+                            onChange={(e) =>
+                              setNotes((prev) => ({ ...prev, [d.id]: e.target.value }))
+                            }
+                            placeholder="Optional admin resolution note..."
+                            className="h-8 flex-1 rounded-md border border-white/10 bg-[#121720] px-2.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                          />
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busyDisputeId === d.id}
+                              onClick={() => handleResolveDispute(d.id, 'approved')}
+                              className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-500 px-3 text-xs font-semibold text-[#0A0D12] hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Approve &amp; Transfer
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyDisputeId === d.id}
+                              onClick={() => handleResolveDispute(d.id, 'rejected')}
+                              className="inline-flex h-8 items-center gap-1 rounded-md border border-red-500/35 bg-red-500/10 px-3 text-xs font-semibold text-red-300 hover:bg-red-500/20 disabled:opacity-50 cursor-pointer"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {resolvedDisputes.length > 0 && (
+                  <div className="border-t border-white/[0.06] pt-3">
+                    <p className="mb-2 text-[11px] font-semibold text-slate-400">
+                      Recent Resolved Disputes
+                    </p>
+                    <div className="space-y-1.5 text-xs">
+                      {resolvedDisputes.slice(0, 5).map((d) => (
+                        <div
+                          key={d.id}
+                          className="flex items-center justify-between gap-2 text-slate-400"
+                        >
+                          <span>
+                            #{d.id} · <strong className="text-slate-200">{d.username}</strong> ({d.claimantEmail})
+                          </span>
+                          <span
+                            className={`font-mono text-[11px] uppercase ${
+                              d.status === 'approved' ? 'text-emerald-400' : 'text-red-400'
+                            }`}
+                          >
+                            {d.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 2: Streamer Approvals & Reports */}
+            {modTab === 'streamers' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{streamers.filter((s) => s.isApproved).length} approved / {streamers.length} total creators</span>
+                  <span>{streamers.filter((s) => s.reportCount > 0).length} with reports</span>
+                </div>
+
+                {streamers.length === 0 ? (
+                  <p className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-xs text-slate-400">
+                    No Streamer Mode applications yet. Verified players can apply from Streamer Studio.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-white/[0.08] text-slate-400">
+                          <th className="py-2 pr-3">Creator</th>
+                          <th className="px-3 py-2">Verified IGN</th>
+                          <th className="px-3 py-2">Channels</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2 text-right">Reports</th>
+                          <th className="py-2 pl-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/[0.05]">
+                        {streamers.map((s) => {
+                          const channels = [
+                            s.twitchLogin ? `Twitch:${s.twitchLogin}` : null,
+                            s.youtubeHandle || s.youtubeChannelId
+                              ? `YT:${s.youtubeHandle || s.youtubeChannelId}`
+                              : null,
+                            s.kickSlug ? `Kick:${s.kickSlug}` : null,
+                            s.customStreamUrl ? 'Custom' : null,
+                          ].filter(Boolean);
+                          return (
+                            <tr key={s.id} className="hover:bg-white/[0.02]">
+                              <td className="py-2.5 pr-3">
+                                <p className="font-semibold text-white">{s.displayName}</p>
+                                {s.isLive && (
+                                  <span className="font-mono text-[10px] text-emerald-400">
+                                    LIVE ({s.livePlatform}) · {formatNumber(s.viewerCount)}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-slate-300">
+                                {s.username}{' '}
+                                <span className="text-slate-500">#{s.copsUserId}</span>
+                                {s.isVerifiedIgn ? (
+                                  <span className="ml-1.5 text-emerald-400">✓</span>
+                                ) : (
+                                  <span className="ml-1.5 text-red-400">Unverified</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-[11px] text-slate-400">
+                                {channels.join(' · ') || '—'}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-[11px]">
+                                <span
+                                  className={
+                                    s.isApproved ? 'text-emerald-400' : 'text-amber-400'
+                                  }
+                                >
+                                  {s.isApproved ? 'APPROVED' : 'PENDING'}
+                                </span>
+                                {s.isFeatured && (
+                                  <span className="ml-2 inline-flex items-center gap-0.5 text-amber-400">
+                                    <Star className="h-3 w-3" />
+                                    FEATURED
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                                <span className={s.reportCount > 0 ? 'text-red-400 font-bold' : 'text-slate-500'}>
+                                  {s.reportCount}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pl-3 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={busyStreamerId === s.id}
+                                    onClick={() =>
+                                      handleModerateStreamer(s.id, { isApproved: !s.isApproved })
+                                    }
+                                    className={`rounded px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                                      s.isApproved
+                                        ? 'border border-red-500/35 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                                        : 'bg-emerald-500 text-[#0A0D12] hover:bg-emerald-400'
+                                    }`}
+                                  >
+                                    {s.isApproved ? 'Revoke' : 'Approve'}
+                                  </button>
+                                  {s.isApproved && (
+                                    <button
+                                      type="button"
+                                      disabled={busyStreamerId === s.id}
+                                      onClick={() =>
+                                        handleModerateStreamer(s.id, { isFeatured: !s.isFeatured })
+                                      }
+                                      className={`rounded border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                                        s.isFeatured
+                                          ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
+                                          : 'border-white/15 text-slate-300 hover:text-white'
+                                      }`}
+                                    >
+                                      {s.isFeatured ? 'Unfeature' : 'Feature'}
+                                    </button>
+                                  )}
+                                  {s.reportCount > 0 && (
+                                    <button
+                                      type="button"
+                                      disabled={busyStreamerId === s.id}
+                                      onClick={() =>
+                                        handleModerateStreamer(s.id, { resetReports: true })
+                                      }
+                                      className="rounded border border-white/15 px-2 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                                    >
+                                      Clear Reports
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 3: Reported Vault Clips & Replays */}
+            {modTab === 'vault' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{vaultQueue.filter((v) => v.reportCount > 0).length} flagged entries</span>
+                  <span>{vaultQueue.length} total Vault clips &amp; replays</span>
+                </div>
+
+                {vaultQueue.length === 0 ? (
+                  <p className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-xs text-slate-400">
+                    No Replay Vault submissions yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-96 overflow-y-auto">
+                    {vaultQueue.slice(0, 25).map((v) => (
+                      <div
+                        key={v.id}
+                        className={`rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                          v.isHidden
+                            ? 'border-red-500/30 bg-red-500/5'
+                            : v.reportCount > 0
+                              ? 'border-amber-500/35 bg-[#0A0D12]'
+                              : 'border-white/[0.06] bg-[#0A0D12]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-white truncate">
+                            {v.title}{' '}
+                            <span className="font-mono text-[10px] uppercase text-slate-400">
+                              ({v.entryType})
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            By {v.submitterIgn} · {v.upvoteCount} upvotes ·{' '}
+                            <span className={v.reportCount > 0 ? 'text-red-400 font-semibold' : ''}>
+                              {v.reportCount} reports
+                            </span>
+                            {v.isHidden ? ' · HIDDEN' : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyVaultId === v.id}
+                            onClick={() => handleModerateVault(v.id, { isHidden: !v.isHidden })}
+                            className={`rounded px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                              v.isHidden
+                                ? 'bg-emerald-500 text-[#0A0D12]'
+                                : 'border border-red-500/35 bg-red-500/10 text-red-300'
+                            }`}
+                          >
+                            {v.isHidden ? 'Restore' : 'Hide'}
+                          </button>
+                          {v.reportCount > 0 && (
+                            <button
+                              type="button"
+                              disabled={busyVaultId === v.id}
+                              onClick={() => handleModerateVault(v.id, { resetReports: true })}
+                              className="rounded border border-white/15 px-2 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                            >
+                              Reset Flags
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 4: Disputed Tournament Matches */}
+            {modTab === 'tournaments' && (
+              <div className="space-y-3">
+                {disputedMatches.length === 0 ? (
+                  <p className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-xs text-slate-400">
+                    No disputed or stuck tournament matches right now.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {disputedMatches.map((tm) => (
+                      <div
+                        key={tm.id}
+                        className="rounded-lg border border-amber-500/25 bg-[#0A0D12] p-4 space-y-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <Link
+                              to={`/tournaments/${tm.tournamentSlug}`}
+                              className="font-semibold text-amber-400 hover:underline"
+                            >
+                              {tm.tournamentTitle}
+                            </Link>
+                            <p className="mt-0.5 text-white font-semibold">
+                              Round {tm.roundNumber} · Match #{tm.matchIndex + 1}:{' '}
+                              {tm.teamA ? `[${tm.teamA.tag}] ${tm.teamA.name}` : 'TBD'} vs{' '}
+                              {tm.teamB ? `[${tm.teamB.tag}] ${tm.teamB.name}` : 'TBD'}
+                            </p>
+                          </div>
+                          <span className="font-mono text-[11px] uppercase text-amber-300">
+                            {tm.status}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <input
+                            type="text"
+                            value={matchNotes[tm.id] ?? ''}
+                            onChange={(e) =>
+                              setMatchNotes((prev) => ({ ...prev, [tm.id]: e.target.value }))
+                            }
+                            placeholder="Audit note (e.g., manual screenshot verified)..."
+                            className="h-8 flex-1 rounded-md border border-white/10 bg-[#121720] px-2.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                          />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {tm.teamA && (
+                              <button
+                                type="button"
+                                disabled={busyMatchId === tm.id}
+                                onClick={() =>
+                                  handleResolveTournamentMatch(tm, {
+                                    action: 'override',
+                                    winnerTeamId: tm.teamA!.id,
+                                    scoreA: 1,
+                                    scoreB: 0,
+                                  })
+                                }
+                                className="rounded-md bg-emerald-500 px-2.5 py-1.5 text-[11px] font-semibold text-[#0A0D12] hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                              >
+                                Award {tm.teamA.tag}
+                              </button>
+                            )}
+                            {tm.teamB && (
+                              <button
+                                type="button"
+                                disabled={busyMatchId === tm.id}
+                                onClick={() =>
+                                  handleResolveTournamentMatch(tm, {
+                                    action: 'override',
+                                    winnerTeamId: tm.teamB!.id,
+                                    scoreA: 0,
+                                    scoreB: 1,
+                                  })
+                                }
+                                className="rounded-md bg-emerald-500 px-2.5 py-1.5 text-[11px] font-semibold text-[#0A0D12] hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                              >
+                                Award {tm.teamB.tag}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busyMatchId === tm.id}
+                              onClick={() =>
+                                handleResolveTournamentMatch(tm, { action: 'reset' })
+                              }
+                              className="rounded-md border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-amber-500/40 disabled:opacity-50 cursor-pointer"
+                            >
+                              Reset Pending
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* 14-Day DAU + Season Finale Recap Generator */}
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* 14-Day DAU Chart */}
-            <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 lg:col-span-5">
+            <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 lg:col-span-7">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-amber-400" />
@@ -330,247 +946,120 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
               </div>
             </div>
 
-            {/* Ownership Dispute Queue */}
-            <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 lg:col-span-7 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-amber-400" />
-                  <h2 className="font-display text-xl font-bold text-white">
-                    IGN Ownership Dispute Queue
-                  </h2>
-                </div>
-                <span className="font-mono text-xs text-slate-400 tabular-nums">
-                  {openDisputes.length} open · {data.summary.pendingClaimsCount} active challenges
-                </span>
+            {/* Season Finale Recap Generator */}
+            <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 lg:col-span-5 space-y-4">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-amber-400" />
+                <h2 className="font-display text-xl font-bold text-white">
+                  Season Finale Recap Generator
+                </h2>
               </div>
+              <p className="text-xs text-slate-400">
+                Freeze Top 10 MMR, Highest Avg C-Ops Rating, Most Wins, Top Clans, and Season Map/Weapon Meta into a permanent archive page.
+              </p>
 
-              {openDisputes.length === 0 ? (
-                <p className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-xs text-slate-400">
-                  No open ownership disputes right now. When a user disputes a claimed IGN, it appears here for review and transfer.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {openDisputes.map((d) => (
-                    <div
-                      key={d.id}
-                      className="rounded-lg border border-amber-500/25 bg-[#0A0D12] p-4 space-y-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-white">
-                            {d.username}{' '}
-                            <span className="font-mono text-xs text-slate-400">
-                              (ID #{d.copsUserId})
-                            </span>
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            Claimant: <span className="text-slate-200">{d.claimantEmail}</span> · Reason: {d.reason}
-                          </p>
-                        </div>
-                        <span className="font-mono text-[11px] text-amber-400">OPEN #{d.id}</span>
-                      </div>
+              <form onSubmit={handleGenerateSeasonRecap} className="space-y-3">
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">Season #</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      required
+                      value={seasonNumberInput}
+                      onChange={(e) => setSeasonNumberInput(Number(e.target.value))}
+                      className="w-full rounded-md border border-white/10 bg-[#0A0D12] px-2.5 py-2 text-xs text-white font-mono tabular-nums"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-[11px] text-slate-400 mb-1">Custom Title (optional)</label>
+                    <input
+                      type="text"
+                      maxLength={90}
+                      placeholder="Season 12 Finale Recap"
+                      value={seasonTitleInput}
+                      onChange={(e) => setSeasonTitleInput(e.target.value)}
+                      className="w-full rounded-md border border-white/10 bg-[#0A0D12] px-2.5 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={seasonGenBusy}
+                  className="w-full rounded-md bg-amber-500 px-3.5 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+                >
+                  {seasonGenBusy ? 'Generating Snapshot...' : 'Generate & Freeze Season Recap'}
+                </button>
+              </form>
 
-                      <p className="rounded border border-white/[0.06] bg-[#121720] p-2.5 text-xs text-slate-300">
-                        Proof note: {d.proofNote}
-                      </p>
-
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <input
-                          type="text"
-                          value={notes[d.id] ?? ''}
-                          onChange={(e) =>
-                            setNotes((prev) => ({ ...prev, [d.id]: e.target.value }))
-                          }
-                          placeholder="Optional admin resolution note..."
-                          className="h-8 flex-1 rounded-md border border-white/10 bg-[#121720] px-2.5 text-xs text-white focus:border-amber-500 focus:outline-none"
-                        />
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busyDisputeId === d.id}
-                            onClick={() => handleResolveDispute(d.id, 'approved')}
-                            className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-500 px-3 text-xs font-semibold text-[#0A0D12] hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Approve &amp; Transfer
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyDisputeId === d.id}
-                            onClick={() => handleResolveDispute(d.id, 'rejected')}
-                            className="inline-flex h-8 items-center gap-1 rounded-md border border-red-500/35 bg-red-500/10 px-3 text-xs font-semibold text-red-300 hover:bg-red-500/20 disabled:opacity-50 cursor-pointer"
-                          >
-                            <XCircle className="h-3.5 w-3.5" />
-                            Reject
-                          </button>
-                        </div>
-                      </div>
+              {seasonList.length > 0 && (
+                <div className="border-t border-white/[0.06] pt-3 space-y-1.5">
+                  <p className="text-[11px] font-semibold text-slate-400">Published Recaps</p>
+                  {seasonList.map((s) => (
+                    <div key={s.seasonNumber} className="flex items-center justify-between text-xs">
+                      <Link
+                        to={`/seasons/${s.seasonNumber}`}
+                        className="text-amber-400 hover:underline font-medium"
+                      >
+                        Season {s.seasonNumber} — {s.title}
+                      </Link>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {new Date(s.generatedAt).toLocaleDateString()}
+                      </span>
                     </div>
                   ))}
-                </div>
-              )}
-
-              {resolvedDisputes.length > 0 && (
-                <div className="border-t border-white/[0.06] pt-3">
-                  <p className="mb-2 text-[11px] font-semibold text-slate-400">
-                    Recent Resolved Disputes
-                  </p>
-                  <div className="space-y-1.5 text-xs">
-                    {resolvedDisputes.slice(0, 5).map((d) => (
-                      <div
-                        key={d.id}
-                        className="flex items-center justify-between gap-2 text-slate-400"
-                      >
-                        <span>
-                          #{d.id} · <strong className="text-slate-200">{d.username}</strong> ({d.claimantEmail})
-                        </span>
-                        <span
-                          className={`font-mono text-[11px] uppercase ${
-                            d.status === 'approved' ? 'text-emerald-400' : 'text-red-400'
-                          }`}
-                        >
-                          {d.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
             </div>
           </section>
 
-          {/* Streamer Showcase Moderation */}
+          {/* Phase 3B: Admin Audit Log */}
           <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Tv className="h-4 w-4 text-amber-400" />
+                <ClipboardList className="h-4 w-4 text-amber-400" />
                 <h2 className="font-display text-xl font-bold text-white">
-                  Streamer Showcase Moderation
+                  Admin Moderation Audit Log
                 </h2>
               </div>
               <span className="font-mono text-xs text-slate-400 tabular-nums">
-                {streamers.filter((s) => s.isApproved).length} approved / {streamers.length} total
+                Latest {auditLogs.length} actions
               </span>
             </div>
 
-            {streamers.length === 0 ? (
+            {auditLogs.length === 0 ? (
               <p className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-xs text-slate-400">
-                No Streamer Mode applications yet. Verified players can apply from Streamer Studio.
+                No moderation actions recorded yet. Approvals, IGN transfers, Vault moderations, and match overrides will be logged here automatically.
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-white/[0.08] text-slate-400">
-                      <th className="py-2 pr-3">Creator</th>
-                      <th className="px-3 py-2">Verified IGN</th>
-                      <th className="px-3 py-2">Channels</th>
-                      <th className="px-3 py-2">Status</th>
-                      <th className="px-3 py-2 text-right">Reports</th>
-                      <th className="py-2 pl-3 text-right">Actions</th>
+                      <th className="py-2 pr-3">Time</th>
+                      <th className="px-3 py-2">Admin</th>
+                      <th className="px-3 py-2">Action</th>
+                      <th className="px-3 py-2">Target</th>
+                      <th className="py-2 pl-3">Note</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.05]">
-                    {streamers.map((s) => {
-                      const channels = [
-                        s.twitchLogin ? `Twitch:${s.twitchLogin}` : null,
-                        s.youtubeHandle || s.youtubeChannelId
-                          ? `YT:${s.youtubeHandle || s.youtubeChannelId}`
-                          : null,
-                        s.kickSlug ? `Kick:${s.kickSlug}` : null,
-                        s.customStreamUrl ? 'Custom' : null,
-                      ].filter(Boolean);
-                      return (
-                        <tr key={s.id} className="hover:bg-white/[0.02]">
-                          <td className="py-2.5 pr-3">
-                            <p className="font-semibold text-white">{s.displayName}</p>
-                            {s.isLive && (
-                              <span className="font-mono text-[10px] text-emerald-400">
-                                LIVE ({s.livePlatform}) · {formatNumber(s.viewerCount)}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5 font-mono text-slate-300">
-                            {s.username}{' '}
-                            <span className="text-slate-500">#{s.copsUserId}</span>
-                            {s.isVerifiedIgn ? (
-                              <span className="ml-1.5 text-emerald-400">✓</span>
-                            ) : (
-                              <span className="ml-1.5 text-red-400">Unverified</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5 font-mono text-[11px] text-slate-400">
-                            {channels.join(' · ') || '—'}
-                          </td>
-                          <td className="px-3 py-2.5 font-mono text-[11px]">
-                            <span
-                              className={
-                                s.isApproved ? 'text-emerald-400' : 'text-amber-400'
-                              }
-                            >
-                              {s.isApproved ? 'APPROVED' : 'PENDING'}
-                            </span>
-                            {s.isFeatured && (
-                              <span className="ml-2 inline-flex items-center gap-0.5 text-amber-400">
-                                <Star className="h-3 w-3" />
-                                FEATURED
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                            <span className={s.reportCount > 0 ? 'text-red-400 font-bold' : 'text-slate-500'}>
-                              {s.reportCount}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pl-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={busyStreamerId === s.id}
-                                onClick={() =>
-                                  handleModerateStreamer(s.id, { isApproved: !s.isApproved })
-                                }
-                                className={`rounded px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                                  s.isApproved
-                                    ? 'border border-red-500/35 bg-red-500/10 text-red-300 hover:bg-red-500/20'
-                                    : 'bg-emerald-500 text-[#0A0D12] hover:bg-emerald-400'
-                                }`}
-                              >
-                                {s.isApproved ? 'Revoke' : 'Approve'}
-                              </button>
-                              {s.isApproved && (
-                                <button
-                                  type="button"
-                                  disabled={busyStreamerId === s.id}
-                                  onClick={() =>
-                                    handleModerateStreamer(s.id, { isFeatured: !s.isFeatured })
-                                  }
-                                  className={`rounded border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                                    s.isFeatured
-                                      ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
-                                      : 'border-white/15 text-slate-300 hover:text-white'
-                                  }`}
-                                >
-                                  {s.isFeatured ? 'Unfeature' : 'Feature'}
-                                </button>
-                              )}
-                              {s.reportCount > 0 && (
-                                <button
-                                  type="button"
-                                  disabled={busyStreamerId === s.id}
-                                  onClick={() =>
-                                    handleModerateStreamer(s.id, { resetReports: true })
-                                  }
-                                  className="rounded border border-white/15 px-2 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
-                                >
-                                  Clear Reports
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {auditLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-white/[0.02]">
+                        <td className="py-2 pr-3 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                          {new Date(log.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2 text-slate-200">{log.adminLabel}</td>
+                        <td className="px-3 py-2 font-mono text-[11px] text-amber-400">
+                          {log.action}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-[11px] text-slate-300">
+                          {log.targetType}:{log.targetId}
+                        </td>
+                        <td className="py-2 pl-3 text-slate-400">{log.note || '—'}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

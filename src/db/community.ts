@@ -2,14 +2,19 @@ import { and, desc, eq, gte, ilike, inArray } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   lfgPosts,
+  liveDuels,
+  marathonParticipants,
   matchPlayers,
   matches,
   predictionBets,
   predictions,
   profileSnapshots,
   registeredPlayers,
+  streamerProfiles,
+  streamGauntlets,
   streamSessions,
   users,
+  weaponMarathons,
   weaponSnapshots,
 } from './schema.ts';
 import { MAPS_BY_ID, EXTRA_GAME_MODE_NAMES, getRankLabel } from '../lib/constants.ts';
@@ -17,7 +22,16 @@ import { resolveAndBackfillUsernames } from '../worker/syncEngine.ts';
 import { getPlayerRatingOverview } from './ratings.ts';
 import { getPlayerGoalsAndProgress } from './goals.ts';
 import { getVodLinksByMatchIds } from './streamers.ts';
-import { handleBotQueueCommand } from './viewerQueue.ts';
+import { handleBotQueueCommand, type BotChannelContext } from './viewerQueue.ts';
+export type { BotChannelContext };
+import { listPublicShopItems } from './shop.ts';
+import { listChallenges } from './challenges.ts';
+import {
+  getPublicDuelOverlay,
+  getPublicMarathonOverlay,
+  recordHypeBoost,
+  triggerRouletteSpin,
+} from './liveEvents.ts';
 
 function getMapTitle(id: number): string {
   return MAPS_BY_ID[id] ?? `Map #${id}`;
@@ -164,8 +178,17 @@ export async function getCommunityBoard(options: {
   }
 }
 
-export async function getPlayerInsights(copsUserId: number) {
+export type InsightsSection = 'overview' | 'arsenal' | 'goals';
+
+export async function getPlayerInsights(copsUserId: number, section?: InsightsSection) {
   try {
+    const needSnapshots = !section || section === 'overview';
+    const needDuoSynergy = !section || section === 'arsenal';
+    const needCommunityPercentile = !section || section === 'overview';
+    const needRatingOverview = !section || section === 'overview';
+    const needGoalsProgress = !section || section === 'overview' || section === 'goals';
+    const needVodLinks = !section;
+
     const regRows = await db
       .select()
       .from(registeredPlayers)
@@ -173,13 +196,16 @@ export async function getPlayerInsights(copsUserId: number) {
       .limit(1);
     const player = regRows[0] ?? null;
 
-    const snapshots = await db
-      .select()
-      .from(profileSnapshots)
-      .where(eq(profileSnapshots.copsUserId, copsUserId))
-      .orderBy(profileSnapshots.id)
-      .limit(90);
+    const snapshots = needSnapshots
+      ? await db
+          .select()
+          .from(profileSnapshots)
+          .where(eq(profileSnapshots.copsUserId, copsUserId))
+          .orderBy(profileSnapshots.id)
+          .limit(90)
+      : [];
 
+    const matchLimit = section === 'goals' ? 30 : 120;
     const playerMatchRows = await db
       .select({
         matchId: matches.id,
@@ -208,7 +234,7 @@ export async function getPlayerInsights(copsUserId: number) {
       .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
       .where(eq(matchPlayers.copsUserId, copsUserId))
       .orderBy(desc(matches.endedAt))
-      .limit(120);
+      .limit(matchLimit);
 
     // Map & Mode breakdown
     const mapAgg = new Map<
@@ -343,7 +369,7 @@ export async function getPlayerInsights(copsUserId: number) {
       { copsUserId: number; username: string; games: number; wins: number; partyGames: number }
     >();
 
-    if (recentMatchIds.length > 0) {
+    if (needDuoSynergy && recentMatchIds.length > 0) {
       const teamByMatch = new Map(
         playerMatchRows.slice(0, 40).map((m) => [m.matchId, { team: m.team, won: m.won, partyKey: m.partyKey }])
       );
@@ -427,10 +453,12 @@ export async function getPlayerInsights(copsUserId: number) {
     }
 
     // Community percentile & rank threshold estimate (explicitly labeled as estimates)
-    const allCommunity = await db
-      .select({ currentMmr: registeredPlayers.currentMmr, currentRank: registeredPlayers.currentRank })
-      .from(registeredPlayers)
-      .where(eq(registeredPlayers.consentGiven, true));
+    const allCommunity = needCommunityPercentile
+      ? await db
+          .select({ currentMmr: registeredPlayers.currentMmr, currentRank: registeredPlayers.currentRank })
+          .from(registeredPlayers)
+          .where(eq(registeredPlayers.consentGiven, true))
+      : [];
 
     let estimatedPercentile: number | null = null;
     let nextRankEstimate: { nextRankLabel: string; mmrNeeded: number } | null = null;
@@ -519,12 +547,14 @@ export async function getPlayerInsights(copsUserId: number) {
     };
 
     const [ratingOverview, goalsProgress, matchVodLinks] = await Promise.all([
-      getPlayerRatingOverview(copsUserId).catch(() => null),
-      getPlayerGoalsAndProgress(copsUserId).catch(() => null),
-      getVodLinksByMatchIds(
-        copsUserId,
-        playerMatchRows.slice(0, 30).map((m) => m.matchId)
-      ).catch(() => ({})),
+      needRatingOverview ? getPlayerRatingOverview(copsUserId).catch(() => null) : Promise.resolve(null),
+      needGoalsProgress ? getPlayerGoalsAndProgress(copsUserId).catch(() => null) : Promise.resolve(null),
+      needVodLinks
+        ? getVodLinksByMatchIds(
+            copsUserId,
+            playerMatchRows.slice(0, 30).map((m) => m.matchId)
+          ).catch(() => ({}))
+        : Promise.resolve({}),
     ]);
 
     return {
@@ -899,7 +929,8 @@ export type BotDataScope = 'ranked' | 'all';
 export async function executeChatBotCommand(
   rawCommand: string,
   scope: BotDataScope = 'ranked',
-  callerUid?: string | null
+  callerUid?: string | null,
+  channelContext?: BotChannelContext | null
 ): Promise<{
   command: string;
   scope: BotDataScope;
@@ -914,7 +945,7 @@ export async function executeChatBotCommand(
 
   // Phase 1.5 Viewer Queue chat bot commands (100% PostgreSQL, never exposes room code)
   if (cmd === '!join' || cmd === '!leave' || cmd === '!queue') {
-    const reply = await handleBotQueueCommand(cmd, arg, callerUid);
+    const reply = await handleBotQueueCommand(cmd, arg, callerUid, channelContext);
     return {
       command: cmd,
       scope,
@@ -923,8 +954,416 @@ export async function executeChatBotCommand(
     };
   }
 
+  // Phase 2 Points Shop bot command (100% PostgreSQL)
+  if (cmd === '!shop') {
+    const cleanFilter = arg.replace(/^@/, '').toLowerCase();
+    const items =
+      channelContext && !cleanFilter
+        ? await listPublicShopItems(channelContext.streamerId)
+        : await listPublicShopItems();
+    const matched = cleanFilter
+      ? items.filter((i) => i.streamerName.toLowerCase().includes(cleanFilter))
+      : items;
+    if (matched.length === 0) {
+      return {
+        command: '!shop',
+        scope,
+        reply: cleanFilter
+          ? `No active Points Shop rewards found for "${arg}". Browse all rewards at /community/shop.`
+          : channelContext
+            ? `No active Points Shop rewards for ${channelContext.streamerName} yet. Visit /community/shop.`
+            : 'No active Points Shop rewards listed yet. Streamers can add rewards in /studio/engagement.',
+        source: 'database_cache',
+      };
+    }
+    const topItems = matched
+      .slice(0, 3)
+      .map((i) => `${i.title} (${i.costPoints.toLocaleString('en-US')} pts)`)
+      .join(' · ');
+    const header = channelContext && !cleanFilter ? `${channelContext.streamerName} Shop` : 'Points Shop';
+    return {
+      command: '!shop',
+      scope,
+      reply: `${header}: ${topItems} — Redeem at /community/shop`,
+      source: 'database_cache',
+    };
+  }
+
+  // Phase 2 Beat the Streamer Challenge bot command (100% PostgreSQL)
+  if (cmd === '!challenge') {
+    const challenges = await listChallenges(null);
+    const active = challenges.filter((c) => c.status === 'active');
+    const cleanFilter = arg.replace(/^@/, '').toLowerCase();
+    const matched = cleanFilter
+      ? active.filter(
+          (c) =>
+            c.streamerName.toLowerCase().includes(cleanFilter) ||
+            c.title.toLowerCase().includes(cleanFilter)
+        )
+      : channelContext
+        ? active.filter((c) => c.streamerId === channelContext.streamerId)
+        : active;
+    const ch = matched[0];
+    if (!ch) {
+      return {
+        command: '!challenge',
+        scope,
+        reply: cleanFilter
+          ? `No active Beat the Streamer challenge found for "${arg}". Check /community/challenges.`
+          : channelContext
+            ? `No active Beat ${channelContext.streamerName} challenge right now. Check /community/challenges.`
+            : 'No active Beat the Streamer challenges right now. Check /community/challenges.',
+        source: 'database_cache',
+      };
+    }
+    const leader = ch.leaderboard[0];
+    const targetStr = ch.streamerBenchmark != null ? String(ch.streamerBenchmark) : 'TBD';
+    const leaderStr =
+      leader && leader.score != null
+        ? `Leader: ${leader.username} (${leader.score})`
+        : `${ch.participantCount} joined`;
+    return {
+      command: '!challenge',
+      scope,
+      reply: `Beat ${ch.streamerName}: "${ch.title}" · Target: ${targetStr} · ${leaderStr} · +${ch.rewardPoints} pts at /community/challenges`,
+      source: 'database_cache',
+    };
+  }
+
+  // Live Events Bot Commands (!marathon, !duel, !spin, !deathcount, !hype/!clutch/!gg)
+  if (cmd === '!marathon') {
+    const cleanFilter = arg.replace(/^@/, '').toLowerCase();
+    const activeRows = await db
+      .select()
+      .from(weaponMarathons)
+      .where(eq(weaponMarathons.status, 'active'))
+      .orderBy(desc(weaponMarathons.startedAt), desc(weaponMarathons.id))
+      .limit(20);
+
+    let chosen: typeof activeRows[number] | null = null;
+    if (cleanFilter && activeRows.length > 0) {
+      for (const m of activeRows) {
+        if (m.title.toLowerCase().includes(cleanFilter) || m.slug.toLowerCase() === cleanFilter) {
+          chosen = m;
+          break;
+        }
+        const partsRows = await db
+          .select({ ign: marathonParticipants.ign })
+          .from(marathonParticipants)
+          .where(eq(marathonParticipants.marathonId, m.id));
+        if (partsRows.some((p) => p.ign.toLowerCase().includes(cleanFilter))) {
+          chosen = m;
+          break;
+        }
+      }
+    } else if (channelContext && activeRows.length > 0) {
+      // Strictly scope no-arg !marathon to the authenticated streamer's channel
+      chosen = activeRows.find((m) => m.creatorUid === channelContext.streamerOwnerUid) ?? null;
+      if (!chosen) {
+        for (const m of activeRows) {
+          const partsRows = await db
+            .select({ copsUserId: marathonParticipants.copsUserId })
+            .from(marathonParticipants)
+            .where(eq(marathonParticipants.marathonId, m.id));
+          if (partsRows.some((p) => p.copsUserId === channelContext.copsUserId)) {
+            chosen = m;
+            break;
+          }
+        }
+      }
+    } else {
+      chosen = activeRows[0] ?? null;
+    }
+
+    if (!chosen) {
+      return {
+        command: '!marathon',
+        scope,
+        reply: channelContext
+          ? `No active Weapon Marathon for ${channelContext.streamerName} right now.`
+          : 'No active Weapon Marathon right now. Streamers can launch one from /studio/overlays.',
+        source: 'database_cache',
+      };
+    }
+
+    const detail = await getPublicMarathonOverlay(chosen.slug);
+    if (detail.mode === 'race' && detail.participants.length >= 2) {
+      const [p1, p2] = detail.participants;
+      return {
+        command: '!marathon',
+        scope,
+        reply: `Weapon Race "${detail.title}": ${p1.ign} (${p1.completedCount}/${detail.targets.length}) vs ${p2.ign} (${p2.completedCount}/${detail.targets.length})`,
+        source: 'database_cache',
+      };
+    }
+    const solo = detail.participants[0];
+    const nextItem = solo?.progress.find((p) => !p.completed);
+    const nextStr = nextItem
+      ? `Next: ${nextItem.weapon} ${nextItem.current}/${nextItem.target} ${nextItem.metric}`
+      : 'All targets cleared!';
+    return {
+      command: '!marathon',
+      scope,
+      reply: `Marathon "${detail.title}" (${solo?.ign ?? 'Streamer'}): ${solo?.completedCount ?? 0}/${detail.targets.length} cleared · ${nextStr}`,
+      source: 'database_cache',
+    };
+  }
+
+  if (cmd === '!duel') {
+    const cleanFilter = arg.replace(/^@/, '').toLowerCase();
+    const activeRows = await db
+      .select()
+      .from(liveDuels)
+      .where(inArray(liveDuels.status, ['active', 'pending']))
+      .orderBy(desc(liveDuels.id))
+      .limit(20);
+
+    const matched = cleanFilter
+      ? activeRows.find(
+          (d) =>
+            d.playerAIgn.toLowerCase().includes(cleanFilter) ||
+            d.playerBIgn.toLowerCase().includes(cleanFilter) ||
+            d.title.toLowerCase().includes(cleanFilter)
+        )
+      : channelContext
+        ? activeRows.find(
+            (d) =>
+              d.playerACopsId === channelContext.copsUserId ||
+              d.playerBCopsId === channelContext.copsUserId ||
+              d.creatorUid === channelContext.streamerOwnerUid
+          )
+        : activeRows[0];
+
+    if (!matched) {
+      return {
+        command: '!duel',
+        scope,
+        reply: channelContext
+          ? `No active Live Duel for ${channelContext.streamerName} right now. Check /live.`
+          : 'No active Live Duel right now. Watch & bet on upcoming duels at /live or /community/predictions.',
+        source: 'database_cache',
+      };
+    }
+
+    const detail = await getPublicDuelOverlay(matched.slug);
+    const metricLabel = detail.metric.replace(/_/g, ' ');
+    return {
+      command: '!duel',
+      scope,
+      reply: `LIVE DUEL "${detail.title}" (${metricLabel}): ${detail.playerAIgn} ${detail.scoreA} vs ${detail.playerBIgn} ${detail.scoreB} · Split: ${detail.pctA}%/${detail.pctB}% (${detail.totalPool.toLocaleString('en-US')} pts)`,
+      source: 'database_cache',
+    };
+  }
+
+  if (cmd === '!deathcount') {
+    const cleanFilter = arg.replace(/^@/, '').toLowerCase();
+    const rows = await db
+      .select({
+        gauntlet: streamGauntlets,
+        streamerName: streamerProfiles.displayName,
+      })
+      .from(streamGauntlets)
+      .innerJoin(streamerProfiles, eq(streamGauntlets.streamerId, streamerProfiles.id))
+      .where(
+        channelContext && !cleanFilter
+          ? and(
+              eq(streamGauntlets.status, 'active'),
+              eq(streamGauntlets.streamerId, channelContext.streamerId)
+            )
+          : eq(streamGauntlets.status, 'active')
+      )
+      .orderBy(desc(streamGauntlets.updatedAt))
+      .limit(10);
+
+    const filtered = cleanFilter
+      ? rows.filter((r) => r.streamerName.toLowerCase().includes(cleanFilter))
+      : rows;
+    const deathTax = filtered.find((r) => r.gauntlet.gauntletType === 'death_tax') ?? filtered[0];
+
+    if (!deathTax) {
+      return {
+        command: '!deathcount',
+        scope,
+        reply: channelContext
+          ? `No active Death-Tax or Gauntlet session for ${channelContext.streamerName} right now.`
+          : 'No active Death-Tax or Gauntlet session right now. Launch one in /studio/overlays.',
+        source: 'database_cache',
+      };
+    }
+
+    const g = deathTax.gauntlet;
+    if (g.gauntletType === 'death_tax') {
+      const debt = g.sessionDeaths * g.taxPerDeath;
+      return {
+        command: '!deathcount',
+        scope,
+        reply: `${deathTax.streamerName} "${g.title}": ${g.sessionDeaths} Deaths · Debt: ${debt.toLocaleString('en-US')} ${g.taxLabel} (${g.taxPerDeath}/death).`,
+        source: 'database_cache',
+      };
+    }
+    return {
+      command: '!deathcount',
+      scope,
+      reply: `${deathTax.streamerName} Gauntlet "${g.title}": ${g.currentProgress}/${g.targetCount} streak · Resets: ${g.resetCount} · Deaths: ${g.sessionDeaths}.`,
+      source: 'database_cache',
+    };
+  }
+
+  if (cmd === '!spin') {
+    const cleanFilter = arg.replace(/^@/, '').toLowerCase();
+    let targetStreamer: typeof streamerProfiles.$inferSelect | null = null;
+    if (channelContext && !cleanFilter) {
+      const bound = await db
+        .select()
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.id, channelContext.streamerId))
+        .limit(1);
+      targetStreamer = bound[0] ?? null;
+    } else {
+      const streamers = await db
+        .select()
+        .from(streamerProfiles)
+        .orderBy(desc(streamerProfiles.isFeatured), desc(streamerProfiles.id))
+        .limit(20);
+      targetStreamer = cleanFilter
+        ? streamers.find(
+            (s) =>
+              s.displayName.toLowerCase().includes(cleanFilter) ||
+              (s.twitchLogin && s.twitchLogin.toLowerCase().includes(cleanFilter))
+          ) ?? null
+        : streamers.find((s) => callerUid && s.userUid === callerUid) ?? streamers[0] ?? null;
+    }
+
+    if (!targetStreamer) {
+      return {
+        command: '!spin',
+        scope,
+        reply: 'No approved streamer wheel found. Create your Streamer Profile in /studio/profile first.',
+        source: 'database_cache',
+      };
+    }
+    if (!callerUid) {
+      return {
+        command: '!spin',
+        scope,
+        reply: `Sign in at /live to spin ${targetStreamer.displayName}'s Chat Roulette loadout wheel with your community points!`,
+        source: 'database_cache',
+      };
+    }
+
+    try {
+      const res = await triggerRouletteSpin({
+        streamerId: targetStreamer.id,
+        callerUid,
+      });
+      return {
+        command: '!spin',
+        scope,
+        reply: `CHAT ROULETTE SPUN for ${targetStreamer.displayName} by ${res.spin.triggeredByName}: "${res.spin.option.label}"${res.costPaid > 0 ? ` (-${res.costPaid} pts)` : ' (Streamer Spin)'}!`,
+        source: 'database_cache',
+      };
+    } catch (spinErr) {
+      return {
+        command: '!spin',
+        scope,
+        reply: spinErr instanceof Error ? spinErr.message : 'Unable to spin Chat Roulette right now.',
+        source: 'database_cache',
+      };
+    }
+  }
+
+  if (cmd === '!hype' || cmd === '!clutch' || cmd === '!gg') {
+    const cleanFilter = arg.replace(/^@/, '').toLowerCase();
+    let targetStreamer: typeof streamerProfiles.$inferSelect | null = null;
+    if (channelContext && (!cleanFilter || channelContext.strictChatUserAuth)) {
+      const bound = await db
+        .select()
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.id, channelContext.streamerId))
+        .limit(1);
+      targetStreamer = bound[0] ?? null;
+    } else {
+      const streamers = await db
+        .select()
+        .from(streamerProfiles)
+        .orderBy(desc(streamerProfiles.isFeatured), desc(streamerProfiles.id))
+        .limit(20);
+      targetStreamer = cleanFilter
+        ? streamers.find(
+            (s) =>
+              s.displayName.toLowerCase().includes(cleanFilter) ||
+              (s.twitchLogin && s.twitchLogin.toLowerCase().includes(cleanFilter))
+          ) ?? null
+        : streamers.find((s) => callerUid && s.userUid === callerUid) ?? streamers[0] ?? null;
+    }
+
+    if (!targetStreamer) {
+      return {
+        command: cmd,
+        scope,
+        reply: 'No active streamer Hype Meter found yet.',
+        source: 'database_cache',
+      };
+    }
+
+    const cleanChatUser = (channelContext?.chatUser ?? '').trim().replace(/^@/, '');
+    let actorName = cleanChatUser || 'Chat Viewer';
+    if (callerUid) {
+      const uRows = await db
+        .select({ displayName: users.displayName })
+        .from(users)
+        .where(eq(users.uid, callerUid))
+        .limit(1);
+      if (uRows[0]?.displayName) actorName = uRows[0].displayName;
+    }
+
+    const boostPoints = cmd === '!clutch' ? 14 : cmd === '!hype' ? 12 : 10;
+    const userKey = callerUid
+      ? callerUid
+      : cleanChatUser
+        ? `chat:${channelContext?.platform ?? 'web'}:${targetStreamer.id}:${cleanChatUser.toLowerCase()}`
+        : `anon:${cmd}:${targetStreamer.id}`;
+
+    const hypeRes = await recordHypeBoost({
+      streamerId: targetStreamer.id,
+      userKey,
+      displayName: actorName,
+      points: boostPoints,
+      source: cmd,
+      enforceUserCooldown: true,
+    });
+    const pct = Math.min(100, Math.round((hypeRes.currentScore / Math.max(1, hypeRes.threshold)) * 100));
+
+    if (!hypeRes.accepted) {
+      return {
+        command: cmd,
+        scope,
+        reply: `Hype cooldown (${hypeRes.cooldownRemainingSec}s left). ${targetStreamer.displayName}'s Hype Meter: ${pct}% (${hypeRes.currentScore}/${hypeRes.threshold}).`,
+        source: 'database_cache',
+      };
+    }
+
+    return {
+      command: cmd,
+      scope,
+      reply: hypeRes.justTriggered
+        ? `100% HYPE UNLOCKED for ${targetStreamer.displayName}! ${hypeRes.unlockChallengeText}`
+        : `+${boostPoints} HYPE from ${actorName}! ${targetStreamer.displayName}'s meter is now ${pct}% (${hypeRes.currentScore}/${hypeRes.threshold}).`,
+      source: 'database_cache',
+    };
+  }
+
   const findTrackedPlayer = async (query: string) => {
     if (!query) {
+      // Strictly bind no-argument player stats to the authenticated streamer's copsUserId
+      if (channelContext) {
+        const boundPlayer = await db
+          .select()
+          .from(registeredPlayers)
+          .where(eq(registeredPlayers.copsUserId, channelContext.copsUserId))
+          .limit(1);
+        return boundPlayer[0] ?? null;
+      }
       const top = await db
         .select()
         .from(registeredPlayers)
@@ -982,8 +1421,10 @@ export async function executeChatBotCommand(
       command: cmd || '!help',
       scope,
       reply: arg
-        ? `Player "${arg}" is not registered in the community archive yet. Register on C-Ops Tracker to enable instant cached bot stats.`
-        : 'Commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name>',
+        ? `Player "${arg}" is not registered in the community archive yet. Register on C-Ops Tracker for instant cached bot stats.`
+        : channelContext
+          ? `${channelContext.streamerName}'s profile is not synced yet. Sync once on C-Ops Tracker to enable chat stats.`
+          : 'Commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name>',
       source: 'database_cache',
     };
   }
@@ -1212,7 +1653,8 @@ export async function executeChatBotCommand(
   return {
     command: cmd || '!help',
     scope,
-    reply: 'Supported commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name> · !queue · !join · !leave',
+    reply:
+      'Supported commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name> · !queue · !join · !leave · !marathon · !duel · !spin · !deathcount · !hype',
     source: 'database_cache',
   };
 }

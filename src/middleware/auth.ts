@@ -1,10 +1,47 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
-import { getOrCreateUser, getUserByUid } from '../db/users.ts';
+import { getOrCreateUser, getUserByUid, isBootstrapAdminEmail } from '../db/users.ts';
 
 export interface AuthRequest extends Request {
   user?: DecodedIdToken;
+}
+
+interface CachedAuthUser {
+  exists: boolean;
+  isAdmin: boolean;
+  email: string;
+  cachedAt: number;
+}
+
+const AUTH_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const AUTH_CACHE_MAX_SIZE = 2000;
+const authUserCache = new Map<string, CachedAuthUser>();
+
+function getCachedAuthUser(uid: string): CachedAuthUser | null {
+  const entry = authUserCache.get(uid);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > AUTH_CACHE_TTL_MS) {
+    authUserCache.delete(uid);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedAuthUser(uid: string, entry: Omit<CachedAuthUser, 'cachedAt'>) {
+  if (authUserCache.size >= AUTH_CACHE_MAX_SIZE) {
+    const oldestKey = authUserCache.keys().next().value;
+    if (oldestKey) authUserCache.delete(oldestKey);
+  }
+  authUserCache.set(uid, { ...entry, cachedAt: Date.now() });
+}
+
+export function invalidateAuthUserCache(uid?: string) {
+  if (!uid) {
+    authUserCache.clear();
+    return;
+  }
+  authUserCache.delete(uid);
 }
 
 export const requireAuth = async (
@@ -27,11 +64,23 @@ export const requireAuth = async (
   try {
     const decoded = await adminAuth.verifyIdToken(token);
     req.user = decoded;
-    await getOrCreateUser(
-      decoded.uid,
-      decoded.email ?? `${decoded.uid}@users.local`,
-      decoded.name ?? decoded.email?.split('@')[0] ?? 'Player'
-    );
+
+    const email = decoded.email ?? `${decoded.uid}@users.local`;
+    const cached = getCachedAuthUser(decoded.uid);
+
+    if (!cached || !cached.exists || cached.email !== email) {
+      const dbUser = await getOrCreateUser(
+        decoded.uid,
+        email,
+        decoded.name ?? decoded.email?.split('@')[0] ?? 'Player'
+      );
+      setCachedAuthUser(decoded.uid, {
+        exists: true,
+        isAdmin: Boolean(dbUser?.isAdmin || isBootstrapAdminEmail(email)),
+        email,
+      });
+    }
+
     next();
   } catch (error) {
     console.error('Error verifying Firebase ID token:', error);
@@ -58,8 +107,22 @@ export const requireAdmin = async (
         });
         return;
       }
+
+      const cached = getCachedAuthUser(uid);
+      if (cached && cached.isAdmin) {
+        next();
+        return;
+      }
+
       const dbUser = await getUserByUid(uid);
-      if (!dbUser?.isAdmin) {
+      const isAdmin = Boolean(dbUser?.isAdmin || isBootstrapAdminEmail(req.user?.email));
+      setCachedAuthUser(uid, {
+        exists: Boolean(dbUser),
+        isAdmin,
+        email: dbUser?.email ?? req.user?.email ?? `${uid}@users.local`,
+      });
+
+      if (!isAdmin) {
         res.status(403).json({
           error: { code: 'forbidden', message: 'Administrator access required.' },
         });

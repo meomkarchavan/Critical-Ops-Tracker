@@ -1,5 +1,6 @@
 import { ArrowLeftRight, GitCompare, Search } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   computeHeadshotPct,
   computeKd,
@@ -25,7 +26,6 @@ interface CompareSlotData {
 }
 
 interface CompareViewProps {
-  initialLeftQuery?: string | null;
   recentPlayers: RecentPlayer[];
   onSelectPlayerId: (userId: number) => void;
 }
@@ -51,50 +51,80 @@ function computeOverallHs(weapons: WeaponStats[]): number {
 }
 
 export function CompareView({
-  initialLeftQuery,
   recentPlayers,
   onSelectPlayerId,
 }: CompareViewProps) {
-  const [leftInput, setLeftInput] = useState(initialLeftQuery ?? '');
-  const [rightInput, setRightInput] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialA = searchParams.get('a') ?? '';
+  const initialB = searchParams.get('b') ?? '';
+
+  const [leftInput, setLeftInput] = useState(initialA);
+  const [rightInput, setRightInput] = useState(initialB);
   const [leftData, setLeftData] = useState<CompareSlotData | null>(null);
   const [rightData, setRightData] = useState<CompareSlotData | null>(null);
   const [loadingSide, setLoadingSide] = useState<'left' | 'right' | null>(null);
   const [error, setError] = useState<{ title: string; message: string; code: string } | null>(null);
+  const initializedRef = useRef<string>('');
 
-  const loadSlot = useCallback(async (side: 'left' | 'right', query: string) => {
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    setLoadingSide(side);
-    setError(null);
-    try {
-      const profile = await lookupSinglePlayer(trimmed);
-      let weapons: WeaponStats[] = [];
+  const syncQueryParams = useCallback(
+    (aId: number | null | undefined, bId: number | null | undefined) => {
+      const next = new URLSearchParams();
+      if (aId) next.set('a', String(aId));
+      if (bId) next.set('b', String(bId));
+      setSearchParams(next, { replace: true });
+    },
+    [setSearchParams]
+  );
+
+  const loadSlot = useCallback(
+    async (side: 'left' | 'right', query: string, updateUrl = true) => {
+      const trimmed = query.trim();
+      if (!trimmed) return;
+      setLoadingSide(side);
+      setError(null);
       try {
-        weapons = await fetchWeaponStats(profile.basic_info.user_id, 1);
-      } catch {
-        weapons = [];
+        const profile = await lookupSinglePlayer(trimmed);
+        let weapons: WeaponStats[] = [];
+        try {
+          weapons = await fetchWeaponStats(profile.basic_info.user_id, 1);
+        } catch {
+          weapons = [];
+        }
+        if (side === 'left') {
+          setLeftData({ profile, weapons });
+          setLeftInput(profile.basic_info.name);
+          if (updateUrl) {
+            syncQueryParams(profile.basic_info.user_id, rightData?.profile.basic_info.user_id);
+          }
+        } else {
+          setRightData({ profile, weapons });
+          setRightInput(profile.basic_info.name);
+          if (updateUrl) {
+            syncQueryParams(leftData?.profile.basic_info.user_id, profile.basic_info.user_id);
+          }
+        }
+      } catch (err) {
+        setError(getHumanErrorMessage(err));
+      } finally {
+        setLoadingSide(null);
       }
-      if (side === 'left') {
-        setLeftData({ profile, weapons });
-        setLeftInput(profile.basic_info.name);
-      } else {
-        setRightData({ profile, weapons });
-        setRightInput(profile.basic_info.name);
-      }
-    } catch (err) {
-      setError(getHumanErrorMessage(err));
-    } finally {
-      setLoadingSide(null);
-    }
-  }, []);
+    },
+    [leftData?.profile.basic_info.user_id, rightData?.profile.basic_info.user_id, syncQueryParams]
+  );
 
   useEffect(() => {
-    if (initialLeftQuery) {
-      setLeftInput(initialLeftQuery);
-      loadSlot('left', initialLeftQuery);
+    const key = `${initialA}|${initialB}`;
+    if (initializedRef.current === key) return;
+    initializedRef.current = key;
+    if (initialA) {
+      setLeftInput(initialA);
+      loadSlot('left', initialA, false);
     }
-  }, [initialLeftQuery, loadSlot]);
+    if (initialB) {
+      setRightInput(initialB);
+      loadSlot('right', initialB, false);
+    }
+  }, [initialA, initialB, loadSlot]);
 
   const handleLeftSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -115,6 +145,7 @@ export function CompareView({
     setRightData(prevLeft);
     setLeftInput(prevRightIn);
     setRightInput(prevLeftIn);
+    syncQueryParams(prevRight?.profile.basic_info.user_id, prevLeft?.profile.basic_info.user_id);
   };
 
   const comparisonRows = useMemo(() => {

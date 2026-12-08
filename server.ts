@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -13,6 +14,7 @@ import {
   predictions,
   profileSnapshots,
   registeredPlayers,
+  streamerProfiles,
   streamSessions,
   users,
   weaponSnapshots,
@@ -27,7 +29,9 @@ import {
   getPredictionsFeed,
   getStreamOverlayPayload,
   renderDynamicBadgeSvg,
+  type BotChannelContext,
 } from './src/db/community.ts';
+import { sanitizeBotTextReply } from './src/lib/botTextHelpers.ts';
 import {
   fileOwnershipDispute,
   getAdminOpsOverview,
@@ -39,6 +43,7 @@ import {
   verifyIgnClaim,
 } from './src/db/phase0.ts';
 import {
+  invalidateAuthUserCache,
   optionalAuth,
   requireAdmin,
   requireAuth,
@@ -46,6 +51,7 @@ import {
 } from './src/middleware/auth.ts';
 import {
   backfillAllMatchRatings,
+  getFullMatchDetail,
   getMatchRatingsDetail,
 } from './src/db/ratings.ts';
 import {
@@ -85,7 +91,121 @@ import {
   updateQueueSettings,
 } from './src/db/viewerQueue.ts';
 import { copsQueue } from './src/worker/copsQueue.ts';
-import { startLivePollerWorker } from './src/worker/livePoller.ts';
+import { getCachedLiveSummary, startLivePollerWorker } from './src/worker/livePoller.ts';
+import {
+  emitAlertEvent,
+  emitTestStudioAlert,
+  followPlayer,
+  getStreamerOverlayAlerts,
+  getUserAlertChannels,
+  getUserNotifications,
+  listMyFollows,
+  markNotificationsRead,
+  sendTestAlertChannelPing,
+  unfollowPlayer,
+  updateStreamerAlertSettings,
+  updateUserAlertChannels,
+} from './src/db/alerts.ts';
+import {
+  createShopItem,
+  deleteShopItem,
+  listMyRedemptions,
+  listPublicShopItems,
+  listStreamerShopItems,
+  redeemShopItem,
+  resolveShopRedemption,
+  updateShopItem,
+} from './src/db/shop.ts';
+import {
+  createChallenge,
+  getChallengeDetail,
+  joinChallenge,
+  listChallenges,
+  settleChallenge,
+} from './src/db/challenges.ts';
+import { claimPeriodicQuest, getPlayerPeriodicQuests } from './src/db/quests.ts';
+import type { AlertEventType } from './src/lib/phase2Helpers.ts';
+import {
+  cancelLiveDuel,
+  cancelWeaponMarathon,
+  createLiveDuel,
+  createStreamGauntlet,
+  createWeaponMarathon,
+  endStreamGauntlet,
+  getHypeConfig,
+  getHypeOverlayState,
+  getPublicDuelOverlay,
+  getPublicGauntletOverlay,
+  getPublicMarathonOverlay,
+  getRouletteConfigAndLatest,
+  getRouletteOverlayState,
+  listLiveDuels,
+  listMyGauntlets,
+  listMyMarathons,
+  placeDuelBet,
+  recordHypeBoost,
+  refreshWeaponMarathonProgress,
+  resolveRouletteSpinManual,
+  settleLiveDuel,
+  startLiveDuel,
+  startWeaponMarathon,
+  triggerRouletteSpin,
+  updateHypeConfig,
+  updateRouletteConfig,
+} from './src/db/liveEvents.ts';
+import { cachePassiveServerStatus, getMetaOverview } from './src/db/meta.ts';
+import {
+  createVaultEntry,
+  listAdminVaultEntries,
+  listVaultEntries,
+  moderateVaultEntry,
+  reportVaultEntry,
+  toggleVaultUpvote,
+} from './src/db/vault.ts';
+import {
+  backfillClansFromRegisteredPlayers,
+  getClanLeaderboard,
+  getClanScoutingReport,
+  indexPlayerClan,
+} from './src/db/clans.ts';
+import {
+  advanceTournamentStage,
+  createTournament,
+  getTournamentDetail,
+  listTournaments,
+  registerTournamentTeam,
+  submitTournamentPickem,
+  verifyTournamentMatch,
+} from './src/db/tournaments.ts';
+import {
+  generateSeasonRecap,
+  getSeasonRecap,
+  listSeasonRecaps,
+} from './src/db/seasons.ts';
+import {
+  deletePushSubscription,
+  getVapidConfig,
+  savePushSubscription,
+} from './src/db/webPush.ts';
+import {
+  buildPlayerHistoryExport,
+  getPublicClanApiPayload,
+  getPublicLeaderboardApiPayload,
+  getPublicPlayerApiPayload,
+} from './src/db/exportAndPublic.ts';
+import {
+  listAdminAuditLogs,
+  listDisputedTournamentMatches,
+  logAdminAction,
+  resetDisputedTournamentMatch,
+} from './src/db/moderation.ts';
+import {
+  generateRobotsTxt,
+  generateSitemapXml,
+  getCanonicalBaseUrl,
+  renderHtmlWithSeoMeta,
+} from './src/server/seoMeta.ts';
+import { IpRateLimiter } from './src/lib/phase3bHelpers.ts';
 import {
   fetchCopsApiJson,
   getCached,
@@ -202,6 +322,73 @@ async function forwardToCopsApi(
       Number.isFinite(retryAfter) ? retryAfter : undefined
     );
     return;
+  }
+
+  // Phase 3A: passive zero-extra-call hooks on successful C-Ops API proxy responses
+  if (result.data) {
+    if (endpointPath === '/status/servers') {
+      cachePassiveServerStatus(result.data);
+    } else if (endpointPath === '/profile') {
+      const profiles = Array.isArray(result.data) ? result.data : [result.data];
+      for (const p of profiles) {
+        if (!p || typeof p !== 'object') continue;
+        const prof = p as {
+          basic_info?: { user_id?: number; name?: string };
+          stats?: { ranked?: { mmr?: number; rank?: number } };
+          clan?: { basic_info?: { id?: number; tag?: string; name?: string } } | null;
+        };
+        if (prof.basic_info?.user_id && prof.basic_info.name && prof.clan !== undefined) {
+          void indexPlayerClan({
+            copsUserId: prof.basic_info.user_id,
+            username: prof.basic_info.name,
+            clanId: prof.clan?.basic_info?.id ?? null,
+            clanTag: prof.clan?.basic_info?.tag ?? null,
+            clanName: prof.clan?.basic_info?.name ?? null,
+            currentMmr: prof.stats?.ranked?.mmr ?? 0,
+            currentRank: prof.stats?.ranked?.rank ?? 0,
+          }).catch(() => {});
+        }
+      }
+    } else if (endpointPath === '/leaderboards') {
+      const lb = result.data as {
+        entries?: Array<{
+          user_id?: number;
+          name?: string;
+          basic_info?: { user_id?: number; name?: string };
+          ranked?: { mmr?: number; rank?: number };
+          clan?: {
+            id?: number;
+            tag?: string;
+            name?: string;
+            basic_info?: { id?: number; tag?: string; name?: string };
+          } | null;
+          value?: number;
+          score?: number;
+        }>;
+      };
+      if (Array.isArray(lb.entries)) {
+        const isMmrLb = options.query?.get('type') === 'mmr';
+        for (const entry of lb.entries) {
+          const uid = entry?.basic_info?.user_id ?? entry?.user_id;
+          const uname = entry?.basic_info?.name ?? entry?.name;
+          const cInfo = entry?.clan?.basic_info ?? entry?.clan;
+          if (uid && uname && cInfo?.tag) {
+            const mmr =
+              entry.ranked?.mmr ??
+              (isMmrLb ? (entry.score ?? entry.value ?? 0) : 0);
+            void indexPlayerClan({
+              copsUserId: uid,
+              username: uname,
+              clanId: cInfo.id ?? null,
+              clanTag: cInfo.tag,
+              clanName: cInfo.name ?? cInfo.tag,
+              currentMmr: typeof mmr === 'number' ? mmr : 0,
+              currentRank: entry.ranked?.rank ?? 0,
+            }).catch(() => {});
+          }
+        }
+      }
+    }
   }
 
   res.status(result.status).json(result.data ?? {});
@@ -336,80 +523,86 @@ async function startServer(): Promise<void> {
     await forwardToCopsApi(res, '/leaderboards', { query });
   });
 
-  app.post('/api/cops/autohost/create', async (req: Request, res: Response) => {
-    const body = req.body as Record<string, unknown> | undefined;
-    const serverId = parsePositiveInt(body?.server_id);
-    const mapId = parsePositiveInt(body?.map_id);
-    const gameModeId = parsePositiveInt(body?.game_mode_id);
-    const roomName = typeof body?.room_name === 'string' ? body.room_name.trim() : '';
-    const password = typeof body?.password === 'string' ? body.password : '';
+  if (process.env.ENABLE_AUTOHOST === 'true') {
+    app.post('/api/cops/autohost/create', async (req: Request, res: Response) => {
+      const body = req.body as Record<string, unknown> | undefined;
+      const serverId = parsePositiveInt(body?.server_id);
+      const mapId = parsePositiveInt(body?.map_id);
+      const gameModeId = parsePositiveInt(body?.game_mode_id);
+      const roomName = typeof body?.room_name === 'string' ? body.room_name.trim() : '';
+      const password = typeof body?.password === 'string' ? body.password : '';
 
-    if (!serverId || !mapId || !gameModeId) {
-      sendError(res, 400, 'bad_request', 'server_id, map_id, and game_mode_id must be positive integers.');
-      return;
-    }
-    if (!roomName || roomName.length > 32) {
-      sendError(res, 400, 'bad_request', 'room_name must be between 1 and 32 characters.');
-      return;
-    }
-    if (password.length > 32) {
-      sendError(res, 400, 'bad_request', 'password must be 32 characters or fewer.');
-      return;
-    }
+      if (!serverId || !mapId || !gameModeId) {
+        sendError(res, 400, 'bad_request', 'server_id, map_id, and game_mode_id must be positive integers.');
+        return;
+      }
+      if (!roomName || roomName.length > 32) {
+        sendError(res, 400, 'bad_request', 'room_name must be between 1 and 32 characters.');
+        return;
+      }
+      if (password.length > 32) {
+        sendError(res, 400, 'bad_request', 'password must be 32 characters or fewer.');
+        return;
+      }
 
-    const payload: Record<string, unknown> = {
-      server_id: serverId,
-      room_name: roomName,
-      map_id: mapId,
-      game_mode_id: gameModeId,
-    };
-    if (password.length > 0) {
-      payload.password = password;
-    }
+      const payload: Record<string, unknown> = {
+        server_id: serverId,
+        room_name: roomName,
+        map_id: mapId,
+        game_mode_id: gameModeId,
+      };
+      if (password.length > 0) {
+        payload.password = password;
+      }
 
-    await forwardToCopsApi(res, '/autohost/create', {
-      method: 'POST',
-      body: payload,
+      await forwardToCopsApi(res, '/autohost/create', {
+        method: 'POST',
+        body: payload,
+      });
     });
-  });
 
-  app.get('/api/cops/autohost/poll', async (req: Request, res: Response) => {
-    const rawIds = typeof req.query.ids === 'string' ? req.query.ids.trim() : '';
-    const idList = rawIds.split(',').map((s) => s.trim()).filter(Boolean);
-    if (idList.length === 0 || idList.length > 50 || idList.some((s) => !/^\d+$/.test(s))) {
-      sendError(res, 400, 'bad_request', 'ids must be 1 to 50 positive integers.');
-      return;
-    }
-    const query = new URLSearchParams({ ids: idList.join(',') });
-    await forwardToCopsApi(res, '/autohost/poll', { query });
-  });
-
-  app.post('/api/cops/autohost/control', async (req: Request, res: Response) => {
-    const body = req.body as Record<string, unknown> | undefined;
-    const id = parsePositiveInt(body?.id);
-    const command = typeof body?.command === 'string' ? body.command.trim() : '';
-    const userId = body?.user_id !== undefined && body?.user_id !== null ? parsePositiveInt(body.user_id) : null;
-
-    if (!id || !AUTOHOST_COMMANDS.has(command)) {
-      sendError(res, 400, 'bad_request', 'Provide a valid game id and control command.');
-      return;
-    }
-    if (USER_REQUIRED_COMMANDS.has(command) && !userId) {
-      sendError(res, 400, 'bad_request', `Command "${command}" requires a positive integer user_id.`);
-      return;
-    }
-
-    const payload: Record<string, unknown> = {
-      id,
-      command,
-      ...(userId ? { user_id: userId } : {}),
-    };
-
-    await forwardToCopsApi(res, '/autohost/control', {
-      method: 'POST',
-      body: payload,
+    app.get('/api/cops/autohost/poll', async (req: Request, res: Response) => {
+      const rawIds = typeof req.query.ids === 'string' ? req.query.ids.trim() : '';
+      const idList = rawIds.split(',').map((s) => s.trim()).filter(Boolean);
+      if (idList.length === 0 || idList.length > 50 || idList.some((s) => !/^\d+$/.test(s))) {
+        sendError(res, 400, 'bad_request', 'ids must be 1 to 50 positive integers.');
+        return;
+      }
+      const query = new URLSearchParams({ ids: idList.join(',') });
+      await forwardToCopsApi(res, '/autohost/poll', { query });
     });
-  });
+
+    app.post('/api/cops/autohost/control', async (req: Request, res: Response) => {
+      const body = req.body as Record<string, unknown> | undefined;
+      const id = parsePositiveInt(body?.id);
+      const command = typeof body?.command === 'string' ? body.command.trim() : '';
+      const userId = body?.user_id !== undefined && body?.user_id !== null ? parsePositiveInt(body.user_id) : null;
+
+      if (!id || !AUTOHOST_COMMANDS.has(command)) {
+        sendError(res, 400, 'bad_request', 'Provide a valid game id and control command.');
+        return;
+      }
+      if (USER_REQUIRED_COMMANDS.has(command) && !userId) {
+        sendError(res, 400, 'bad_request', `Command "${command}" requires a positive integer user_id.`);
+        return;
+      }
+
+      const payload: Record<string, unknown> = {
+        id,
+        command,
+        ...(userId ? { user_id: userId } : {}),
+      };
+
+      await forwardToCopsApi(res, '/autohost/control', {
+        method: 'POST',
+        body: payload,
+      });
+    });
+  } else {
+    app.use('/api/cops/autohost', (_req: Request, res: Response) => {
+      sendError(res, 404, 'not_found', 'Endpoint not enabled.');
+    });
+  }
 
   const VALID_REGIONS = new Set(['IN', 'GLOBAL', 'EU', 'NA', 'SEA', 'SA', 'ME', 'AS']);
   const VALID_METRICS = new Set(['mmr_gained', 'mmr', 'kills', 'wins', 'headshots', 'kd']);
@@ -542,6 +735,14 @@ async function startServer(): Promise<void> {
       }
 
       const syncSummary = await syncRegisteredPlayer(copsUserId);
+      await emitAlertEvent({
+        dedupeKey: `new_registration:${copsUserId}`,
+        eventType: 'new_registration',
+        copsUserId,
+        title: `NEW COMMUNITY PLAYER · ${username}`,
+        message: `${username} registered their Critical Ops profile on C-Ops Tracker!`,
+        payload: { copsUserId, username },
+      });
       res.status(201).json({ registered: true, sync: syncSummary });
     } catch (err) {
       console.error('POST /api/community/register failed:', err);
@@ -660,14 +861,20 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const cacheKey = `insights:${copsUserId}`;
+      const rawSection = typeof req.query.section === 'string' ? req.query.section.trim() : '';
+      const section =
+        rawSection === 'overview' || rawSection === 'arsenal' || rawSection === 'goals'
+          ? rawSection
+          : undefined;
+
+      const cacheKey = `insights:${copsUserId}:${section ?? 'full'}`;
       const cached = getCached(cacheKey);
       if (cached) {
         res.json(cached);
         return;
       }
 
-      const insights = await getPlayerInsights(copsUserId);
+      const insights = await getPlayerInsights(copsUserId, section);
       setCached(cacheKey, insights, 30_000);
       res.json(insights);
     } catch (err) {
@@ -920,6 +1127,26 @@ async function startServer(): Promise<void> {
         amount,
       });
 
+      // Feed streamer's Hype Meter if this prediction belongs to a streamer
+      try {
+        const sp = await db
+          .select({ id: streamerProfiles.id })
+          .from(streamerProfiles)
+          .where(eq(streamerProfiles.copsUserId, predRows[0].copsUserId))
+          .limit(1);
+        if (sp[0]) {
+          await recordHypeBoost({
+            streamerId: sp[0].id,
+            userKey: uid,
+            displayName: user.displayName,
+            points: 18,
+            source: 'prediction_bet',
+          });
+        }
+      } catch {
+        // Non-blocking hype boost
+      }
+
       res.status(201).json({ placed: true, remainingPoints: user.points - amount });
     } catch (err) {
       console.error('POST /api/predictions/:id/bet failed:', err);
@@ -1060,9 +1287,39 @@ async function startServer(): Promise<void> {
       }
 
       const lowerCmd = command.toLowerCase().split(/\s+/)[0];
-      const isQueueMutation = lowerCmd === '!join' || lowerCmd === '!leave' || lowerCmd === '!queue';
+      const isQueueMutation =
+        lowerCmd === '!join' ||
+        lowerCmd === '!leave' ||
+        lowerCmd === '!queue' ||
+        lowerCmd === '!shop' ||
+        lowerCmd === '!challenge' ||
+        lowerCmd === '!marathon' ||
+        lowerCmd === '!duel' ||
+        lowerCmd === '!spin' ||
+        lowerCmd === '!deathcount' ||
+        lowerCmd === '!hype' ||
+        lowerCmd === '!clutch' ||
+        lowerCmd === '!gg';
 
-      const cacheKey = `bot:${scope}:${command.toLowerCase()}`;
+      let channelContext: BotChannelContext | null = null;
+      if (req.user?.uid) {
+        const sRows = await db
+          .select()
+          .from(streamerProfiles)
+          .where(eq(streamerProfiles.userUid, req.user.uid))
+          .limit(1);
+        if (sRows[0]) {
+          channelContext = {
+            streamerId: sRows[0].id,
+            copsUserId: sRows[0].copsUserId,
+            streamerName: sRows[0].displayName,
+            streamerOwnerUid: sRows[0].userUid,
+            strictChatUserAuth: false,
+          };
+        }
+      }
+
+      const cacheKey = `bot:${channelContext?.streamerId ?? 'pub'}:${scope}:${command.toLowerCase()}`;
       if (!isQueueMutation) {
         const cached = getCached(cacheKey);
         if (cached) {
@@ -1071,7 +1328,12 @@ async function startServer(): Promise<void> {
         }
       }
 
-      const result = await executeChatBotCommand(command, scope, req.user?.uid ?? null);
+      const result = await executeChatBotCommand(
+        command,
+        scope,
+        req.user?.uid ?? null,
+        channelContext
+      );
       if (!isQueueMutation) {
         setCached(cacheKey, result, 30_000);
       }
@@ -1079,6 +1341,127 @@ async function startServer(): Promise<void> {
     } catch (err) {
       console.error('POST /api/bot/command failed:', err);
       sendError(res, 500, 'server_error', 'Unable to evaluate chat bot command.');
+    }
+  });
+
+  // Plain-text Chat Bot Endpoint for Nightbot / StreamElements / BotRix / Streamlabs $(urlfetch)
+  // Strictly PostgreSQL & in-memory cache (zero C-Ops API calls).
+  // Auth: streamer=<streamer_profiles.id> & token=<streamer_profiles.overlay_token> (timingSafeEqual).
+  // HTTP 401 ONLY for invalid/missing streamer+token; HTTP 200 text/plain for all normal responses & lookup errors.
+  const safeBotTokenEqual = (a: string, b: string): boolean => {
+    const bufA = Buffer.from(a);
+    const bufB = Buffer.from(b);
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  };
+
+  const cleanBotQueryParam = (raw: unknown, maxLen: number): string => {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim().slice(0, maxLen);
+    if (!trimmed) return '';
+    const lower = trimmed.toLowerCase();
+    // Ignore unexpanded chat-bot template variables or literal null/undefined placeholders
+    if (
+      lower === 'null' ||
+      lower === 'undefined' ||
+      /^\$\([^)]+\)$/.test(trimmed) ||
+      /^\$\{[^}]+\}$/.test(trimmed)
+    ) {
+      return '';
+    }
+    return trimmed;
+  };
+
+  app.get('/api/bot/text', async (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+
+    const platformRaw = typeof req.query.platform === 'string' ? req.query.platform.trim().toLowerCase() : 'twitch';
+    const platform =
+      platformRaw === 'youtube' || platformRaw === 'kick' || platformRaw === 'twitch'
+        ? platformRaw
+        : 'twitch';
+
+    try {
+      const streamerId = parsePositiveInt(req.query.streamer);
+      const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+
+      if (!streamerId || !token) {
+        res.status(401).send(sanitizeBotTextReply('Invalid streamer ID or bot token.', platform));
+        return;
+      }
+
+      const streamerRows = await db
+        .select()
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.id, streamerId))
+        .limit(1);
+      const streamer = streamerRows[0];
+      if (!streamer || !streamer.overlayToken || !safeBotTokenEqual(token, streamer.overlayToken)) {
+        res.status(401).send(sanitizeBotTextReply('Invalid streamer ID or bot token.', platform));
+        return;
+      }
+
+      const rawCmd = typeof req.query.cmd === 'string' ? req.query.cmd.trim().slice(0, 32) : '';
+      if (!rawCmd) {
+        res
+          .status(200)
+          .send(
+            sanitizeBotTextReply(
+              'Commands: !rank, !stats, !weapon, !lastmatch, !session, !join, !queue, !shop, !challenge, !marathon, !duel, !deathcount, !hype',
+              platform
+            )
+          );
+        return;
+      }
+
+      const normalizedCmd = rawCmd.startsWith('!') ? rawCmd.toLowerCase() : `!${rawCmd.toLowerCase()}`;
+      const queryArg = cleanBotQueryParam(req.query.q, 64);
+      const chatUser = cleanBotQueryParam(req.query.user, 64);
+      const scope: 'ranked' | 'all' = req.query.scope === 'all' ? 'all' : 'ranked';
+      const fullCommand = queryArg ? `${normalizedCmd} ${queryArg}` : normalizedCmd;
+
+      const isReadOnlyCacheable =
+        normalizedCmd === '!top' ||
+        normalizedCmd === '!rank' ||
+        normalizedCmd === '!stats' ||
+        normalizedCmd === '!weapon' ||
+        normalizedCmd === '!lastmatch' ||
+        normalizedCmd === '!session';
+
+      const cacheKey = `bottext:${streamer.id}:${platform}:${scope}:${fullCommand.toLowerCase()}`;
+      if (isReadOnlyCacheable) {
+        const cached = getCached<string>(cacheKey);
+        if (cached) {
+          res.status(200).send(cached);
+          return;
+        }
+      }
+
+      const channelContext: BotChannelContext = {
+        streamerId: streamer.id,
+        copsUserId: streamer.copsUserId,
+        streamerName: streamer.displayName,
+        streamerOwnerUid: streamer.userUid,
+        platform,
+        chatUser: chatUser || null,
+        strictChatUserAuth: true,
+      };
+
+      const result = await executeChatBotCommand(fullCommand, scope, null, channelContext);
+      const safeLine = sanitizeBotTextReply(result.reply, platform);
+
+      if (isReadOnlyCacheable) {
+        setCached(cacheKey, safeLine, 10_000);
+      }
+
+      res.status(200).send(safeLine);
+    } catch (err) {
+      console.error('GET /api/bot/text failed:', err);
+      // Always return HTTP 200 plain text on non-auth lookup errors so chat bots print a clean message
+      res
+        .status(200)
+        .send(sanitizeBotTextReply('Command temporarily unavailable. Try again in a moment.', platform));
     }
   });
 
@@ -1128,6 +1511,7 @@ async function startServer(): Promise<void> {
       const youtubeHandle = typeof body.youtubeHandle === 'string' ? body.youtubeHandle : null;
       const discordHandle = typeof body.discordHandle === 'string' ? body.discordHandle : null;
       const updated = await updateUserSocialHandles(uid, youtubeHandle, discordHandle);
+      invalidateAuthUserCache(uid);
       res.json({ user: updated });
     } catch (err) {
       console.error('PATCH /api/me/socials failed:', err);
@@ -1272,6 +1656,13 @@ async function startServer(): Promise<void> {
         decision,
         adminNote,
       });
+      await logAdminAction({
+        adminUid,
+        action: `dispute_${decision}`,
+        targetType: 'dispute',
+        targetId: disputeId,
+        note: adminNote,
+      });
       res.json(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to resolve ownership dispute.';
@@ -1282,6 +1673,33 @@ async function startServer(): Promise<void> {
   // ============================================================================
   // Phase 1.1: C-Ops Match Ratings & Admin Backfill
   // ============================================================================
+  appInstance.get('/api/matches/:matchId', async (req: Request, res: Response) => {
+    try {
+      const matchId = typeof req.params.matchId === 'string' ? req.params.matchId.trim() : '';
+      if (!/^[0-9a-fA-F-]{12,128}$/.test(matchId)) {
+        sendError(res, 400, 'bad_request', 'Invalid match ID.');
+        return;
+      }
+      const viewerId = req.query.viewer_id ? parsePositiveInt(req.query.viewer_id) : undefined;
+      const cacheKey = `match_detail:${matchId}:${viewerId ?? 0}`;
+      const cached = getCached(cacheKey);
+      if (cached) {
+        res.json(cached);
+        return;
+      }
+      const detail = await getFullMatchDetail(matchId, viewerId ?? undefined);
+      if (!detail) {
+        sendError(res, 404, 'match_not_found', 'Match not found in archive or live Critical Ops API.');
+        return;
+      }
+      setCached(cacheKey, detail, 60_000);
+      res.json(detail);
+    } catch (err) {
+      console.error('GET /api/matches/:matchId failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load match detail.');
+    }
+  });
+
   appInstance.get('/api/matches/:matchId/ratings', async (req: Request, res: Response) => {
     try {
       const matchId = typeof req.params.matchId === 'string' ? req.params.matchId.trim() : '';
@@ -1604,6 +2022,17 @@ async function startServer(): Promise<void> {
         isFeatured: body.isFeatured !== undefined ? Boolean(body.isFeatured) : undefined,
         resetReports: Boolean(body.resetReports),
       });
+      await logAdminAction({
+        adminUid: req.user!.uid,
+        action: 'streamer_moderate',
+        targetType: 'streamer',
+        targetId: id,
+        note: JSON.stringify({
+          isApproved: body.isApproved,
+          isFeatured: body.isFeatured,
+          resetReports: Boolean(body.resetReports),
+        }),
+      });
       res.json(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to update streamer.';
@@ -1827,25 +2256,1640 @@ async function startServer(): Promise<void> {
       sendError(res, 404, 'clipsync_export_failed', message);
     }
   });
+
+  // ============================================================================
+  // Phase 2: Shared Alerts, Follows, Channels, Notifications, OBS Alerts & Live Banner
+  // ============================================================================
+  appInstance.get('/api/live/summary', async (_req: Request, res: Response) => {
+    try {
+      const summary = await getCachedLiveSummary();
+      res.json(summary);
+    } catch (err) {
+      console.error('GET /api/live/summary failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load live summary.');
+    }
+  });
+
+  appInstance.get('/api/follows/mine', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const follows = await listMyFollows(req.user!.uid);
+      res.json({ follows });
+    } catch (err) {
+      console.error('GET /api/follows/mine failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load followed players.');
+    }
+  });
+
+  appInstance.post('/api/follows/:copsUserId', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const targetId = parsePositiveInt(req.params.copsUserId);
+      if (!targetId) {
+        sendError(res, 400, 'bad_request', 'Invalid player ID.');
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const follow = await followPlayer(req.user!.uid, targetId, {
+        notifyRankUp: body.notifyRankUp !== undefined ? Boolean(body.notifyRankUp) : undefined,
+        notifyPeak: body.notifyPeak !== undefined ? Boolean(body.notifyPeak) : undefined,
+        notifyStreak: body.notifyStreak !== undefined ? Boolean(body.notifyStreak) : undefined,
+        notifyLive: body.notifyLive !== undefined ? Boolean(body.notifyLive) : undefined,
+      });
+      res.status(201).json({ follow });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to follow player.';
+      sendError(res, 400, 'follow_failed', message);
+    }
+  });
+
+  appInstance.delete('/api/follows/:copsUserId', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const targetId = parsePositiveInt(req.params.copsUserId);
+      if (!targetId) {
+        sendError(res, 400, 'bad_request', 'Invalid player ID.');
+        return;
+      }
+      const result = await unfollowPlayer(req.user!.uid, targetId);
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to unfollow player.';
+      sendError(res, 400, 'unfollow_failed', message);
+    }
+  });
+
+  appInstance.get('/api/me/alert-channels', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const channels = await getUserAlertChannels(req.user!.uid);
+      res.json({ channels });
+    } catch (err) {
+      console.error('GET /api/me/alert-channels failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load alert channels.');
+    }
+  });
+
+  appInstance.patch('/api/me/alert-channels', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const channels = await updateUserAlertChannels(req.user!.uid, {
+        discordWebhookUrl:
+          body.discordWebhookUrl !== undefined ? String(body.discordWebhookUrl ?? '') : undefined,
+        telegramChatId:
+          body.telegramChatId !== undefined ? String(body.telegramChatId ?? '') : undefined,
+        generateTelegramCode: Boolean(body.generateTelegramCode),
+        whatsappPhone:
+          body.whatsappPhone !== undefined ? String(body.whatsappPhone ?? '') : undefined,
+        inAppEnabled: body.inAppEnabled !== undefined ? Boolean(body.inAppEnabled) : undefined,
+      });
+      res.json({ channels });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to update alert channels.';
+      sendError(res, status, 'alert_channels_failed', message);
+    }
+  });
+
+  appInstance.post('/api/me/alert-channels/test', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const result = await sendTestAlertChannelPing(req.user!.uid);
+      res.json({ result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to send test ping.';
+      sendError(res, 400, 'alert_test_failed', message);
+    }
+  });
+
+  appInstance.get('/api/notifications', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await getUserNotifications(req.user!.uid, 25);
+      res.json(data);
+    } catch (err) {
+      console.error('GET /api/notifications failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load notifications.');
+    }
+  });
+
+  appInstance.post('/api/notifications/read', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const ids = Array.isArray(body.ids)
+        ? body.ids.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0)
+        : undefined;
+      const result = await markNotificationsRead(req.user!.uid, ids);
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to mark notifications read.';
+      sendError(res, 400, 'notifications_read_failed', message);
+    }
+  });
+
+  appInstance.get('/api/overlay/alerts/:streamerId', async (req: Request, res: Response) => {
+    try {
+      const streamerId = parsePositiveInt(req.params.streamerId);
+      const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+      const afterIdRaw = Number(req.query.afterId ?? 0);
+      const afterId = Number.isFinite(afterIdRaw) && afterIdRaw > 0 ? Math.floor(afterIdRaw) : 0;
+      if (!streamerId) {
+        sendError(res, 400, 'bad_request', 'Invalid streamer ID.');
+        return;
+      }
+      const payload = await getStreamerOverlayAlerts(streamerId, token, afterId);
+      res.json(payload);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 403;
+      const message = err instanceof Error ? err.message : 'Unable to load overlay alerts.';
+      sendError(res, status, 'overlay_alerts_error', message);
+    }
+  });
+
+  appInstance.patch('/api/studio/alerts/settings', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const partial: Record<string, boolean> = {};
+      for (const key of [
+        'rank_up',
+        'new_peak_mmr',
+        'win_streak',
+        'big_match',
+        'post_match_recap',
+        'shop_redemption',
+        'queue_join',
+        'new_registration',
+      ]) {
+        if (body[key] !== undefined) partial[key] = Boolean(body[key]);
+      }
+      const alertSettings = await updateStreamerAlertSettings(req.user!.uid, partial);
+      res.json({ alertSettings });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to update alert settings.';
+      sendError(res, status, 'studio_alert_settings_failed', message);
+    }
+  });
+
+  appInstance.post('/api/studio/alerts/test', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const eventType = (
+        typeof body.eventType === 'string' ? body.eventType : 'big_match'
+      ) as AlertEventType;
+      const alert = await emitTestStudioAlert(req.user!.uid, eventType);
+      res.status(201).json({ alert });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to emit test alert.';
+      sendError(res, status, 'studio_alert_test_failed', message);
+    }
+  });
+
+  // ============================================================================
+  // Phase 2: Points Shop & Priority Queue Pass (Atomic Transactional)
+  // ============================================================================
+  appInstance.get('/api/shop/items', async (req: Request, res: Response) => {
+    try {
+      const streamerId = req.query.streamerId ? parsePositiveInt(req.query.streamerId) ?? undefined : undefined;
+      const items = await listPublicShopItems(streamerId);
+      res.json({ items });
+    } catch (err) {
+      console.error('GET /api/shop/items failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load Points Shop items.');
+    }
+  });
+
+  appInstance.get('/api/studio/shop', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await listStreamerShopItems(req.user!.uid);
+      res.json(data);
+    } catch (err) {
+      console.error('GET /api/studio/shop failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load streamer shop.');
+    }
+  });
+
+  appInstance.post('/api/studio/shop/items', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const item = await createShopItem(req.user!.uid, {
+        title: typeof body.title === 'string' ? body.title : '',
+        description: typeof body.description === 'string' ? body.description : '',
+        itemType: typeof body.itemType === 'string' ? body.itemType : 'custom',
+        costPoints: Number(body.costPoints ?? 250),
+        cooldownMinutes: body.cooldownMinutes !== undefined ? Number(body.cooldownMinutes) : 0,
+        maxPerStream: body.maxPerStream != null && body.maxPerStream !== '' ? Number(body.maxPerStream) : null,
+      });
+      res.status(201).json({ item });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to create shop item.';
+      sendError(res, status, 'shop_item_create_failed', message);
+    }
+  });
+
+  appInstance.patch('/api/studio/shop/items/:id', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid item ID.');
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const item = await updateShopItem(req.user!.uid, id, {
+        title: typeof body.title === 'string' ? body.title : undefined,
+        description: typeof body.description === 'string' ? body.description : undefined,
+        costPoints: body.costPoints !== undefined ? Number(body.costPoints) : undefined,
+        cooldownMinutes: body.cooldownMinutes !== undefined ? Number(body.cooldownMinutes) : undefined,
+        maxPerStream:
+          body.maxPerStream !== undefined
+            ? body.maxPerStream === null || body.maxPerStream === ''
+              ? null
+              : Number(body.maxPerStream)
+            : undefined,
+        isActive: body.isActive !== undefined ? Boolean(body.isActive) : undefined,
+      });
+      res.json({ item });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to update shop item.';
+      sendError(res, status, 'shop_item_update_failed', message);
+    }
+  });
+
+  appInstance.delete('/api/studio/shop/items/:id', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid item ID.');
+        return;
+      }
+      const result = await deleteShopItem(req.user!.uid, id);
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to delete shop item.';
+      sendError(res, status, 'shop_item_delete_failed', message);
+    }
+  });
+
+  appInstance.post('/api/shop/redeem/:itemId', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const itemId = parsePositiveInt(req.params.itemId);
+      if (!itemId) {
+        sendError(res, 400, 'bad_request', 'Invalid shop item ID.');
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const note = typeof body.note === 'string' ? body.note : '';
+      const result = await redeemShopItem(req.user!.uid, itemId, note);
+      invalidateAuthUserCache(req.user!.uid);
+      if (result?.redemption?.streamerId) {
+        void recordHypeBoost({
+          streamerId: result.redemption.streamerId,
+          userKey: req.user!.uid,
+          displayName: result.redemption.buyerIgn || 'Viewer',
+          points: 25,
+          source: 'shop_redemption',
+        }).catch(() => {});
+      }
+      res.status(201).json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to redeem reward.';
+      sendError(res, status, 'shop_redeem_failed', message);
+    }
+  });
+
+  appInstance.post('/api/shop/redemptions/:id/resolve', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      const action = (req.body as Record<string, unknown>)?.action;
+      if (!id || (action !== 'fulfilled' && action !== 'refunded')) {
+        sendError(res, 400, 'bad_request', 'Specify a valid redemption ID and action (fulfilled | refunded).');
+        return;
+      }
+      const redemption = await resolveShopRedemption(req.user!.uid, id, action);
+      invalidateAuthUserCache(redemption.buyerUid);
+      res.json({ redemption });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to resolve redemption.';
+      sendError(res, status, 'shop_resolve_failed', message);
+    }
+  });
+
+  appInstance.get('/api/shop/redemptions/mine', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const redemptions = await listMyRedemptions(req.user!.uid);
+      res.json({ redemptions });
+    } catch (err) {
+      console.error('GET /api/shop/redemptions/mine failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load your redemptions.');
+    }
+  });
+
+  // ============================================================================
+  // Phase 2: Beat the Streamer Weekly Challenges (Zero Extra API Calls)
+  // ============================================================================
+  appInstance.get('/api/challenges', optionalAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const challenges = await listChallenges(req.user?.uid ?? null);
+      res.json({ challenges });
+    } catch (err) {
+      console.error('GET /api/challenges failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load challenges.');
+    }
+  });
+
+  appInstance.get('/api/challenges/:id', optionalAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid challenge ID.');
+        return;
+      }
+      const challenge = await getChallengeDetail(id, req.user?.uid ?? null);
+      if (!challenge) {
+        sendError(res, 404, 'not_found', 'Challenge not found.');
+        return;
+      }
+      res.json({ challenge });
+    } catch (err) {
+      console.error('GET /api/challenges/:id failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load challenge.');
+    }
+  });
+
+  appInstance.post('/api/challenges', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const challenge = await createChallenge(req.user!.uid, {
+        title: typeof body.title === 'string' ? body.title : '',
+        description: typeof body.description === 'string' ? body.description : '',
+        metric: typeof body.metric === 'string' ? body.metric : 'avg_rating',
+        minMatches: body.minMatches !== undefined ? Number(body.minMatches) : 5,
+        rewardPoints: body.rewardPoints !== undefined ? Number(body.rewardPoints) : 500,
+        durationDays: body.durationDays !== undefined ? Number(body.durationDays) : 7,
+      });
+      res.status(201).json({ challenge });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to create challenge.';
+      sendError(res, status, 'challenge_create_failed', message);
+    }
+  });
+
+  appInstance.post('/api/challenges/:id/join', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid challenge ID.');
+        return;
+      }
+      const challenge = await joinChallenge(req.user!.uid, id);
+      res.json({ challenge });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to join challenge.';
+      sendError(res, status, 'challenge_join_failed', message);
+    }
+  });
+
+  appInstance.post('/api/challenges/:id/settle', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid challenge ID.');
+        return;
+      }
+      const challenge = await settleChallenge(req.user!.uid, id);
+      invalidateAuthUserCache(); // Refresh points cache for winning participants
+      res.json({ challenge });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to settle challenge.';
+      sendError(res, status, 'challenge_settle_failed', message);
+    }
+  });
+
+  // ============================================================================
+  // Phase 2: Weekly & Monthly Quests (Point Economy Loop)
+  // ============================================================================
+  appInstance.get('/api/quests/:copsUserId', async (req: Request, res: Response) => {
+    try {
+      const copsUserId = parsePositiveInt(req.params.copsUserId);
+      if (!copsUserId) {
+        sendError(res, 400, 'bad_request', 'Invalid player ID.');
+        return;
+      }
+      const data = await getPlayerPeriodicQuests(copsUserId);
+      res.json(data);
+    } catch (err) {
+      console.error('GET /api/quests/:copsUserId failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load periodic quests.');
+    }
+  });
+
+  appInstance.post('/api/quests/:id/claim', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid quest progress ID.');
+        return;
+      }
+      const result = await claimPeriodicQuest(req.user!.uid, id);
+      invalidateAuthUserCache(req.user!.uid);
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to claim quest reward.';
+      sendError(res, status, 'quest_claim_failed', message);
+    }
+  });
+
+  // ============================================================================
+  // Phase 3A: Global Queue Heatmap & Map/Weapon Meta Trends (PostgreSQL + 6h Cache)
+  // ============================================================================
+  appInstance.get('/api/meta/overview', async (req: Request, res: Response) => {
+    try {
+      const force = req.query.refresh === '1';
+      const data = await getMetaOverview(force);
+      res.json(data);
+    } catch (err) {
+      console.error('GET /api/meta/overview failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load meta analytics overview.');
+    }
+  });
+
+  // ============================================================================
+  // Phase 3A: Clip Submissions & Replay Vault
+  // ============================================================================
+  appInstance.get('/api/vault', optionalAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const typeRaw = typeof req.query.type === 'string' ? req.query.type : 'all';
+      const type = typeRaw === 'replay' || typeRaw === 'clip' ? typeRaw : 'all';
+      const sortRaw = typeof req.query.sort === 'string' ? req.query.sort : 'new';
+      const sort = sortRaw === 'top' ? 'top' : 'new';
+      const mapId = req.query.mapId ? parsePositiveInt(req.query.mapId) : null;
+      const tag = typeof req.query.tag === 'string' ? req.query.tag : undefined;
+      const matchId = typeof req.query.matchId === 'string' ? req.query.matchId : undefined;
+      const limit = req.query.limit ? parsePositiveInt(req.query.limit) ?? 50 : 50;
+
+      const entries = await listVaultEntries({
+        type,
+        mapId,
+        sort,
+        tag,
+        matchId,
+        viewerUid: req.user?.uid ?? null,
+        limit,
+      });
+      res.json({ entries });
+    } catch (err) {
+      console.error('GET /api/vault failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load Replay Vault entries.');
+    }
+  });
+
+  appInstance.post('/api/vault', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const entry = await createVaultEntry(req.user!.uid, {
+        entryType: body.entryType === 'clip' ? 'clip' : 'replay',
+        matchId: typeof body.matchId === 'string' ? body.matchId : null,
+        replayId: typeof body.replayId === 'string' ? body.replayId : null,
+        clipUrl: typeof body.clipUrl === 'string' ? body.clipUrl : null,
+        mapId: body.mapId ? parsePositiveInt(body.mapId) : null,
+        title: typeof body.title === 'string' ? body.title : '',
+        note: typeof body.note === 'string' ? body.note : '',
+        tags: typeof body.tags === 'string' ? body.tags : '',
+      });
+      res.status(201).json({ entry });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to submit vault entry.';
+      sendError(res, 400, 'vault_submit_failed', message);
+    }
+  });
+
+  appInstance.post('/api/vault/:id/upvote', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid vault entry ID.');
+        return;
+      }
+      const result = await toggleVaultUpvote(id, req.user!.uid);
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to toggle upvote.';
+      sendError(res, 400, 'vault_upvote_failed', message);
+    }
+  });
+
+  appInstance.post('/api/vault/:id/report', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid vault entry ID.');
+        return;
+      }
+      const result = await reportVaultEntry(id);
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to report vault entry.';
+      sendError(res, 400, 'vault_report_failed', message);
+    }
+  });
+
+  appInstance.get('/api/admin/vault', requireAdmin, async (_req: AuthRequest, res: Response) => {
+    try {
+      const entries = await listAdminVaultEntries();
+      res.json({ entries });
+    } catch (err) {
+      console.error('GET /api/admin/vault failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load vault moderation queue.');
+    }
+  });
+
+  appInstance.patch('/api/admin/vault/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid vault entry ID.');
+        return;
+      }
+      const body = req.body as Record<string, unknown>;
+      const entry = await moderateVaultEntry(id, {
+        isHidden: typeof body.isHidden === 'boolean' ? body.isHidden : undefined,
+        resetReports: body.resetReports === true,
+      });
+      await logAdminAction({
+        adminUid: req.user!.uid,
+        action: body.resetReports ? 'vault_reset_reports' : body.isHidden ? 'vault_hide' : 'vault_restore',
+        targetType: 'vault',
+        targetId: id,
+        note: entry.title,
+      });
+      res.json({ entry });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to moderate vault entry.';
+      sendError(res, 400, 'vault_moderate_failed', message);
+    }
+  });
+
+  // ============================================================================
+  // Phase 3A: Clans, Pre-Scrim Scouting & Clan vs. Clan Leaderboard
+  // ============================================================================
+  appInstance.get('/api/clans/leaderboard', async (req: Request, res: Response) => {
+    try {
+      const period = req.query.period === 'season' ? 'season' : 'weekly';
+      const cacheKey = `phase3a:clans:lb:${period}`;
+      const cached = getCached(cacheKey);
+      if (cached) {
+        res.json(cached);
+        return;
+      }
+      const clansList = await getClanLeaderboard(period);
+      const payload = { period, clans: clansList };
+      setCached(cacheKey, payload, 60_000);
+      res.json(payload);
+    } catch (err) {
+      console.error('GET /api/clans/leaderboard failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load clan standings.');
+    }
+  });
+
+  appInstance.get('/api/clans/:clanId', async (req: Request, res: Response) => {
+    try {
+      const clanId = String(req.params.clanId ?? '').trim();
+      if (!clanId) {
+        sendError(res, 400, 'bad_request', 'Clan ID or tag is required.');
+        return;
+      }
+      const report = await getClanScoutingReport(clanId);
+      if (!report) {
+        sendError(res, 404, 'not_found', 'Clan not found in the indexed roster.');
+        return;
+      }
+      res.json(report);
+    } catch (err) {
+      console.error('GET /api/clans/:clanId failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load clan scouting report.');
+    }
+  });
+
+  appInstance.post('/api/admin/clans/backfill', requireAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      const result = await backfillClansFromRegisteredPlayers();
+      invalidateCachePrefix('phase3a:clans:');
+      await logAdminAction({
+        adminUid: req.user!.uid,
+        action: 'clans_backfill',
+        targetType: 'clan',
+        targetId: 'all',
+        note: `clans=${result.clansIndexed}, members=${result.membersIndexed}`,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error('POST /api/admin/clans/backfill failed:', err);
+      sendError(res, 500, 'server_error', 'Clan index backfill failed.');
+    }
+  });
+
+  // ============================================================================
+  // Phase 3A: No-Autohost Tournaments & Pick'ems
+  // ============================================================================
+  appInstance.get('/api/tournaments', async (req: Request, res: Response) => {
+    try {
+      const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const list = await listTournaments(status);
+      res.json({ tournaments: list });
+    } catch (err) {
+      console.error('GET /api/tournaments failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load tournaments.');
+    }
+  });
+
+  appInstance.post('/api/tournaments', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const tournament = await createTournament(req.user!.uid, req.user!.role === 'admin', {
+        title: typeof body.title === 'string' ? body.title : '',
+        description: typeof body.description === 'string' ? body.description : '',
+        maxTeams: typeof body.maxTeams === 'number' ? body.maxTeams : Number(body.maxTeams ?? 8),
+        teamSize: typeof body.teamSize === 'number' ? body.teamSize : Number(body.teamSize ?? 5),
+        pickemRewardPoints:
+          typeof body.pickemRewardPoints === 'number'
+            ? body.pickemRewardPoints
+            : Number(body.pickemRewardPoints ?? 300),
+        startsAt: typeof body.startsAt === 'string' ? body.startsAt : undefined,
+      });
+      res.status(201).json({ tournament });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to create tournament.';
+      sendError(res, 400, 'tournament_create_failed', message);
+    }
+  });
+
+  appInstance.get('/api/tournaments/:slug', optionalAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const slug = String(req.params.slug ?? '').trim();
+      const detail = await getTournamentDetail(slug, req.user?.uid ?? null);
+      if (!detail) {
+        sendError(res, 404, 'not_found', 'Tournament not found.');
+        return;
+      }
+      res.json(detail);
+    } catch (err) {
+      console.error('GET /api/tournaments/:slug failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load tournament details.');
+    }
+  });
+
+  appInstance.post(
+    '/api/tournaments/:slug/teams',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const slug = String(req.params.slug ?? '').trim();
+        const body = req.body as Record<string, unknown>;
+        const rosterRaw = Array.isArray(body.rosterCopsIds) ? body.rosterCopsIds : [];
+        const rosterCopsIds = rosterRaw
+          .map((x) => Number(x))
+          .filter((n) => Number.isInteger(n) && n > 0);
+
+        const team = await registerTournamentTeam(slug, req.user!.uid, {
+          name: typeof body.name === 'string' ? body.name : '',
+          tag: typeof body.tag === 'string' ? body.tag : '',
+          rosterCopsIds,
+        });
+        res.status(201).json({ team });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to register team.';
+        sendError(res, 400, 'tournament_register_failed', message);
+      }
+    }
+  );
+
+  appInstance.post(
+    '/api/tournaments/:slug/advance-stage',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const slug = String(req.params.slug ?? '').trim();
+        const body = req.body as Record<string, unknown>;
+        const nextStatus =
+          body.nextStatus === 'in_progress' ? 'in_progress' : 'pickems_open';
+        const result = await advanceTournamentStage(
+          slug,
+          req.user!.uid,
+          req.user!.role === 'admin',
+          nextStatus
+        );
+        res.json(result);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to advance tournament stage.';
+        sendError(res, 400, 'tournament_stage_failed', message);
+      }
+    }
+  );
+
+  appInstance.post(
+    '/api/tournaments/:slug/pickem',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const slug = String(req.params.slug ?? '').trim();
+        const body = req.body as Record<string, unknown>;
+        const pickedWinnerTeamId = parsePositiveInt(body.pickedWinnerTeamId);
+        if (!pickedWinnerTeamId) {
+          sendError(res, 400, 'bad_request', 'Select a valid team for your Pick\'em.');
+          return;
+        }
+        const pickem = await submitTournamentPickem(slug, req.user!.uid, pickedWinnerTeamId);
+        res.json({ pickem });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to save Pick\'em.';
+        sendError(res, 400, 'tournament_pickem_failed', message);
+      }
+    }
+  );
+
+  appInstance.post(
+    '/api/tournaments/:slug/matches/:tmId/verify',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const slug = String(req.params.slug ?? '').trim();
+        const tmId = parsePositiveInt(req.params.tmId);
+        if (!tmId) {
+          sendError(res, 400, 'bad_request', 'Invalid bracket match ID.');
+          return;
+        }
+        const body = req.body as Record<string, unknown>;
+        const outcome = await verifyTournamentMatch({
+          slug,
+          tournamentMatchId: tmId,
+          actorUid: req.user!.uid,
+          isAdmin: req.user!.role === 'admin',
+          copsMatchId: typeof body.copsMatchId === 'string' ? body.copsMatchId : null,
+          organizerOverrideWinnerTeamId: body.organizerOverrideWinnerTeamId
+            ? parsePositiveInt(body.organizerOverrideWinnerTeamId)
+            : null,
+          scoreAOverride:
+            typeof body.scoreAOverride === 'number' ? body.scoreAOverride : null,
+          scoreBOverride:
+            typeof body.scoreBOverride === 'number' ? body.scoreBOverride : null,
+        });
+
+        if (outcome.awardedUids && outcome.awardedUids.length > 0) {
+          invalidateAuthUserCache();
+        }
+        res.json(outcome);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to verify bracket match.';
+        sendError(res, 400, 'tournament_verify_failed', message);
+      }
+    }
+  );
+
+  // ============================================================================
+  // Phase 3A: Season Finale Recaps
+  // ============================================================================
+  appInstance.get('/api/seasons', async (_req: Request, res: Response) => {
+    try {
+      const seasons = await listSeasonRecaps();
+      res.json({ seasons });
+    } catch (err) {
+      console.error('GET /api/seasons failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load season recaps.');
+    }
+  });
+
+  appInstance.get('/api/seasons/:seasonNumber', async (req: Request, res: Response) => {
+    try {
+      const seasonNumber = parsePositiveInt(req.params.seasonNumber);
+      if (!seasonNumber) {
+        sendError(res, 400, 'bad_request', 'Invalid season number.');
+        return;
+      }
+      const recap = await getSeasonRecap(seasonNumber);
+      if (!recap) {
+        sendError(res, 404, 'not_found', `Season ${seasonNumber} recap has not been generated yet.`);
+        return;
+      }
+      res.json({ recap });
+    } catch (err) {
+      console.error('GET /api/seasons/:seasonNumber failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load season recap.');
+    }
+  });
+
+  appInstance.post(
+    '/api/admin/seasons/:seasonNumber/generate-recap',
+    requireAdmin,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const seasonNumber = parsePositiveInt(req.params.seasonNumber);
+        if (!seasonNumber) {
+          sendError(res, 400, 'bad_request', 'Invalid season number.');
+          return;
+        }
+        const body = req.body as Record<string, unknown>;
+        const title = typeof body?.title === 'string' ? body.title : undefined;
+        const recap = await generateSeasonRecap(seasonNumber, req.user!.uid, title);
+        await logAdminAction({
+          adminUid: req.user!.uid,
+          action: 'season_generate_recap',
+          targetType: 'season',
+          targetId: seasonNumber,
+          note: recap.title,
+        });
+        res.json({ recap });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to generate season recap.';
+        sendError(res, 400, 'season_recap_failed', message);
+      }
+    }
+  );
+
+  // ============================================================================
+  // Phase 3B: Web Push Subscription API (Optional VAPID)
+  // ============================================================================
+  appInstance.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
+    const cfg = getVapidConfig();
+    res.json({
+      configured: cfg.configured,
+      publicKey: cfg.publicKey,
+    });
+  });
+
+  appInstance.post('/api/push/subscribe', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const cfg = getVapidConfig();
+      if (!cfg.configured) {
+        sendError(
+          res,
+          503,
+          'push_not_configured',
+          'Web Push is currently disabled on this server (VAPID keys are not configured).'
+        );
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const keys = (body.keys ?? {}) as Record<string, unknown>;
+      const saved = await savePushSubscription(req.user!.uid, {
+        endpoint: typeof body.endpoint === 'string' ? body.endpoint : '',
+        p256dh: typeof keys.p256dh === 'string' ? keys.p256dh : String(body.p256dh ?? ''),
+        auth: typeof keys.auth === 'string' ? keys.auth : String(body.auth ?? ''),
+        userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
+      });
+      res.status(201).json({ subscribed: true, id: saved.id });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to save Web Push subscription.';
+      sendError(res, status, 'push_subscribe_failed', message);
+    }
+  });
+
+  appInstance.delete('/api/push/unsubscribe', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const endpoint = typeof body.endpoint === 'string' ? body.endpoint : undefined;
+      const result = await deletePushSubscription(req.user!.uid, endpoint);
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to remove Web Push subscription.';
+      sendError(res, 400, 'push_unsubscribe_failed', message);
+    }
+  });
+
+  // ============================================================================
+  // Phase 3B: Player History Data Export (CSV / JSON, PostgreSQL-only)
+  // ============================================================================
+  appInstance.get(
+    '/api/export/player/:copsUserId',
+    optionalAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const copsUserId = parsePositiveInt(req.params.copsUserId);
+        if (!copsUserId) {
+          sendError(res, 400, 'bad_request', 'Invalid player ID.');
+          return;
+        }
+        const format = String(req.query.format ?? 'csv').toLowerCase() === 'json' ? 'json' : 'csv';
+        const exported = await buildPlayerHistoryExport(
+          copsUserId,
+          req.user?.uid ?? null,
+          req.user?.role === 'admin'
+        );
+
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        if (format === 'json') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="${exported.filenameBase}.json"`
+          );
+          res.send(JSON.stringify(exported.json, null, 2));
+        } else {
+          res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="${exported.filenameBase}.csv"`
+          );
+          res.send(exported.csv);
+        }
+      } catch (err) {
+        const status = (err as { statusCode?: number }).statusCode ?? 500;
+        const message = err instanceof Error ? err.message : 'Unable to export player history.';
+        sendError(res, status, 'export_failed', message);
+      }
+    }
+  );
+
+  // ============================================================================
+  // Phase 3B: Public Read-Only Cached API v1 (60 req/min per IP, CORS *, zero C-Ops API calls)
+  // ============================================================================
+  const publicApiLimiter = new IpRateLimiter(60, 60_000);
+
+  appInstance.use('/api/v1/public', (req: Request, res: Response, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    const forwarded = req.headers['x-forwarded-for'];
+    const clientIp =
+      typeof forwarded === 'string'
+        ? forwarded.split(',')[0].trim()
+        : req.ip || req.socket.remoteAddress || 'unknown';
+    const rl = publicApiLimiter.check(clientIp);
+    res.setHeader('X-RateLimit-Limit', String(rl.limit));
+    res.setHeader('X-RateLimit-Remaining', String(rl.remaining));
+    res.setHeader('X-RateLimit-Reset', String(Math.ceil(rl.resetAtMs / 1000)));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      sendError(
+        res,
+        429,
+        'rate_limited',
+        `Public API rate limit exceeded (${rl.limit} req/min). Retry in ${rl.retryAfterSec}s.`
+      );
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=120');
+    next();
+  });
+
+  appInstance.get('/api/v1/public/player/:copsUserId', async (req: Request, res: Response) => {
+    try {
+      const copsUserId = parsePositiveInt(req.params.copsUserId);
+      if (!copsUserId) {
+        sendError(res, 400, 'bad_request', 'Invalid player ID.');
+        return;
+      }
+      const data = await getPublicPlayerApiPayload(copsUserId);
+      if (!data) {
+        sendError(res, 404, 'not_found', 'Public player profile not found in archive.');
+        return;
+      }
+      res.json(data);
+    } catch (err) {
+      console.error('GET /api/v1/public/player/:id failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load public player profile.');
+    }
+  });
+
+  appInstance.get('/api/v1/public/clan/:clanId', async (req: Request, res: Response) => {
+    try {
+      const clanId = String(req.params.clanId ?? '').trim();
+      if (!clanId) {
+        sendError(res, 400, 'bad_request', 'Clan ID or tag is required.');
+        return;
+      }
+      const data = await getPublicClanApiPayload(clanId);
+      if (!data) {
+        sendError(res, 404, 'not_found', 'Clan not found in indexed archive.');
+        return;
+      }
+      res.json(data);
+    } catch (err) {
+      console.error('GET /api/v1/public/clan/:id failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load public clan data.');
+    }
+  });
+
+  appInstance.get('/api/v1/public/leaderboard', async (req: Request, res: Response) => {
+    try {
+      const region = typeof req.query.region === 'string' ? req.query.region : undefined;
+      const limit = req.query.limit ? Number(req.query.limit) : 25;
+      const data = await getPublicLeaderboardApiPayload(region, limit);
+      res.json(data);
+    } catch (err) {
+      console.error('GET /api/v1/public/leaderboard failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load public leaderboard.');
+    }
+  });
+
+  // ============================================================================
+  // Phase 3B: Unified Admin Moderation Queue (Disputed Matches + Audit Logs)
+  // ============================================================================
+  appInstance.get('/api/admin/audit-logs', requireAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      const limit = req.query.limit ? Number(req.query.limit) : 50;
+      const logs = await listAdminAuditLogs(limit);
+      res.json({ logs });
+    } catch (err) {
+      console.error('GET /api/admin/audit-logs failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load admin audit logs.');
+    }
+  });
+
+  appInstance.get(
+    '/api/admin/tournaments/disputed',
+    requireAdmin,
+    async (_req: AuthRequest, res: Response) => {
+      try {
+        const matchesList = await listDisputedTournamentMatches();
+        res.json({ matches: matchesList });
+      } catch (err) {
+        console.error('GET /api/admin/tournaments/disputed failed:', err);
+        sendError(res, 500, 'server_error', 'Unable to load disputed tournament matches.');
+      }
+    }
+  );
+
+  appInstance.post(
+    '/api/admin/tournaments/matches/:tmId/resolve',
+    requireAdmin,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const tmId = parsePositiveInt(req.params.tmId);
+        if (!tmId) {
+          sendError(res, 400, 'bad_request', 'Invalid tournament match ID.');
+          return;
+        }
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const action = body.action === 'reset' ? 'reset' : 'override';
+        const note = typeof body.note === 'string' ? body.note.trim() : '';
+
+        if (action === 'reset') {
+          const updated = await resetDisputedTournamentMatch(tmId);
+          await logAdminAction({
+            adminUid: req.user!.uid,
+            action: 'tournament_match_reset',
+            targetType: 'tournament_match',
+            targetId: tmId,
+            note,
+          });
+          res.json({ reset: true, match: updated });
+          return;
+        }
+
+        const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+        const winnerTeamId = parsePositiveInt(body.winnerTeamId);
+        if (!slug || !winnerTeamId) {
+          sendError(res, 400, 'bad_request', 'Provide tournament slug and winnerTeamId to override.');
+          return;
+        }
+        const outcome = await verifyTournamentMatch({
+          slug,
+          tournamentMatchId: tmId,
+          actorUid: req.user!.uid,
+          isAdmin: true,
+          organizerOverrideWinnerTeamId: winnerTeamId,
+          scoreAOverride: typeof body.scoreA === 'number' ? body.scoreA : null,
+          scoreBOverride: typeof body.scoreB === 'number' ? body.scoreB : null,
+        });
+        if (outcome.awardedUids && outcome.awardedUids.length > 0) {
+          invalidateAuthUserCache();
+        }
+        await logAdminAction({
+          adminUid: req.user!.uid,
+          action: 'tournament_match_override',
+          targetType: 'tournament_match',
+          targetId: tmId,
+          note: `slug=${slug} winnerTeamId=${winnerTeamId} ${note}`.trim(),
+        });
+        res.json(outcome);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to resolve disputed match.';
+        sendError(res, 400, 'admin_tournament_resolve_failed', message);
+      }
+    }
+  );
+
+  // ============================================================================
+  // Streamer Live Events & OBS Overlay Suite (6 Formats)
+  // ============================================================================
+
+  // 1. Weapon Marathon (Solo + 2-Player Race)
+  appInstance.get('/api/marathons/my', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const marathons = await listMyMarathons(req.user!.uid);
+      res.json({ marathons });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      sendError(res, status, 'marathons_load_failed', err instanceof Error ? err.message : 'Unable to load Weapon Marathons.');
+    }
+  });
+
+  appInstance.post('/api/marathons', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const marathon = await createWeaponMarathon(req.user!.uid, {
+        title: typeof body.title === 'string' ? body.title : '',
+        mode: body.mode === 'race' ? 'race' : 'solo',
+        gameType: Number(body.gameType) === 2 ? 2 : 1,
+        targets: Array.isArray(body.targets) ? body.targets : [],
+        opponentQuery: typeof body.opponentQuery === 'string' ? body.opponentQuery : undefined,
+      });
+      res.status(201).json({ marathon });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'marathon_create_failed', err instanceof Error ? err.message : 'Unable to create Weapon Marathon.');
+    }
+  });
+
+  appInstance.post('/api/marathons/:id/start', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid marathon ID.');
+        return;
+      }
+      const marathon = await startWeaponMarathon(req.user!.uid, id);
+      res.json({ marathon });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'marathon_start_failed', err instanceof Error ? err.message : 'Unable to start Weapon Marathon.');
+    }
+  });
+
+  appInstance.post('/api/marathons/:id/refresh', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid marathon ID.');
+        return;
+      }
+      const marathon = await refreshWeaponMarathonProgress(id, { fetchLive: true });
+      if (!marathon) {
+        sendError(res, 404, 'not_found', 'Active marathon not found.');
+        return;
+      }
+      res.json({ marathon });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'marathon_refresh_failed', err instanceof Error ? err.message : 'Unable to refresh Weapon Marathon.');
+    }
+  });
+
+  appInstance.post('/api/marathons/:id/cancel', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid marathon ID.');
+        return;
+      }
+      const result = await cancelWeaponMarathon(req.user!.uid, id);
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'marathon_cancel_failed', err instanceof Error ? err.message : 'Unable to cancel Weapon Marathon.');
+    }
+  });
+
+  appInstance.get('/api/overlay/marathon/:slug', async (req: Request, res: Response) => {
+    try {
+      const slug = String(req.params.slug ?? '').trim();
+      if (!slug) {
+        sendError(res, 400, 'bad_request', 'Missing marathon slug.');
+        return;
+      }
+      const marathon = await getPublicMarathonOverlay(slug);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ marathon });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 404;
+      sendError(res, status, 'marathon_overlay_failed', err instanceof Error ? err.message : 'Marathon overlay not found.');
+    }
+  });
+
+  // 2. Live Duels + Viewer Betting
+  appInstance.get('/api/duels', optionalAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const duels = await listLiveDuels(req.user?.uid ?? null);
+      res.json({ duels });
+    } catch (err) {
+      console.error('GET /api/duels failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load Live Duels.');
+    }
+  });
+
+  appInstance.post('/api/duels', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const duel = await createLiveDuel(req.user!.uid, {
+        title: typeof body.title === 'string' ? body.title : '',
+        metric: (typeof body.metric === 'string' ? body.metric : 'kills') as
+          | 'kills'
+          | 'headshots'
+          | 'mmr_gained'
+          | 'avg_rating',
+        windowType: body.windowType === 'match_count' ? 'match_count' : 'timed',
+        durationMinutes: body.durationMinutes !== undefined ? Number(body.durationMinutes) : 60,
+        matchLimit: body.matchLimit !== undefined ? Number(body.matchLimit) : 5,
+        opponentQuery: typeof body.opponentQuery === 'string' ? body.opponentQuery : '',
+      });
+      res.status(201).json({ duel });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'duel_create_failed', err instanceof Error ? err.message : 'Unable to create Live Duel.');
+    }
+  });
+
+  appInstance.post('/api/duels/:id/start', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid duel ID.');
+        return;
+      }
+      const duel = await startLiveDuel(req.user!.uid, id);
+      res.json({ duel });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'duel_start_failed', err instanceof Error ? err.message : 'Unable to start Live Duel.');
+    }
+  });
+
+  appInstance.post('/api/duels/:id/settle', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid duel ID.');
+        return;
+      }
+      const duel = await settleLiveDuel(id, req.user!.uid);
+      invalidateAuthUserCache();
+      res.json({ duel });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'duel_settle_failed', err instanceof Error ? err.message : 'Unable to settle Live Duel.');
+    }
+  });
+
+  appInstance.post('/api/duels/:id/cancel', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid duel ID.');
+        return;
+      }
+      const result = await cancelLiveDuel(req.user!.uid, id);
+      invalidateAuthUserCache();
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'duel_cancel_failed', err instanceof Error ? err.message : 'Unable to cancel Live Duel.');
+    }
+  });
+
+  appInstance.post('/api/duels/:id/bet', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const pickedSide = body.pickedSide === 'b' ? 'b' : body.pickedSide === 'a' ? 'a' : null;
+      const amount = Number(body.amount ?? 0);
+      if (!id || !pickedSide) {
+        sendError(res, 400, 'bad_request', 'Provide a valid duel ID and side ("a" or "b").');
+        return;
+      }
+      const result = await placeDuelBet(id, req.user!.uid, pickedSide, amount);
+      invalidateAuthUserCache(req.user!.uid);
+      res.status(201).json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'duel_bet_failed', err instanceof Error ? err.message : 'Unable to place duel bet.');
+    }
+  });
+
+  appInstance.get('/api/overlay/duel/:slug', async (req: Request, res: Response) => {
+    try {
+      const slug = String(req.params.slug ?? '').trim();
+      if (!slug) {
+        sendError(res, 400, 'bad_request', 'Missing duel slug.');
+        return;
+      }
+      const duel = await getPublicDuelOverlay(slug);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ duel });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 404;
+      sendError(res, status, 'duel_overlay_failed', err instanceof Error ? err.message : 'Live Duel overlay not found.');
+    }
+  });
+
+  // 3. Chat Roulette Loadout Wheel + Auto-Proof
+  appInstance.get('/api/roulette/:streamerId', async (req: Request, res: Response) => {
+    try {
+      const streamerId = parsePositiveInt(req.params.streamerId);
+      if (!streamerId) {
+        sendError(res, 400, 'bad_request', 'Invalid streamer ID.');
+        return;
+      }
+      const data = await getRouletteConfigAndLatest(streamerId);
+      res.json(data);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'roulette_load_failed', err instanceof Error ? err.message : 'Unable to load Chat Roulette.');
+    }
+  });
+
+  appInstance.put('/api/studio/roulette/config', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const data = await updateRouletteConfig(req.user!.uid, {
+        options: Array.isArray(body.options) ? body.options : [],
+        spinCostPoints: body.spinCostPoints !== undefined ? Number(body.spinCostPoints) : 200,
+      });
+      res.json(data);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'roulette_config_failed', err instanceof Error ? err.message : 'Unable to save Chat Roulette wheel.');
+    }
+  });
+
+  appInstance.post('/api/roulette/:streamerId/spin', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const streamerId = parsePositiveInt(req.params.streamerId);
+      if (!streamerId) {
+        sendError(res, 400, 'bad_request', 'Invalid streamer ID.');
+        return;
+      }
+      const result = await triggerRouletteSpin({
+        streamerId,
+        callerUid: req.user!.uid,
+      });
+      invalidateAuthUserCache(req.user!.uid);
+      res.status(201).json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'roulette_spin_failed', err instanceof Error ? err.message : 'Unable to spin Chat Roulette.');
+    }
+  });
+
+  appInstance.post('/api/studio/roulette/resolve/:spinId', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const spinId = parsePositiveInt(req.params.spinId);
+      const statusVal = (req.body as Record<string, unknown>)?.status;
+      if (!spinId || (statusVal !== 'passed' && statusVal !== 'failed' && statusVal !== 'dismissed')) {
+        sendError(res, 400, 'bad_request', 'Specify spinId and status ("passed" | "failed" | "dismissed").');
+        return;
+      }
+      const result = await resolveRouletteSpinManual(req.user!.uid, spinId, statusVal);
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'roulette_resolve_failed', err instanceof Error ? err.message : 'Unable to resolve spin.');
+    }
+  });
+
+  appInstance.get('/api/overlay/roulette/:streamerId', async (req: Request, res: Response) => {
+    try {
+      const streamerId = parsePositiveInt(req.params.streamerId);
+      const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+      if (!streamerId) {
+        sendError(res, 400, 'bad_request', 'Invalid streamer ID.');
+        return;
+      }
+      const data = await getRouletteOverlayState(streamerId, token);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(data);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 403;
+      sendError(res, status, 'roulette_overlay_failed', err instanceof Error ? err.message : 'Unable to load Roulette overlay.');
+    }
+  });
+
+  // 4. High-Stakes Gauntlet & Session Death-Tax Counter
+  appInstance.get('/api/gauntlets/my', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const gauntlets = await listMyGauntlets(req.user!.uid);
+      res.json({ gauntlets });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      sendError(res, status, 'gauntlets_load_failed', err instanceof Error ? err.message : 'Unable to load gauntlets.');
+    }
+  });
+
+  appInstance.post('/api/gauntlets', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const gauntlet = await createStreamGauntlet(req.user!.uid, {
+        gauntletType: (typeof body.gauntletType === 'string' ? body.gauntletType : 'win_streak') as
+          | 'win_streak'
+          | 'rating_streak'
+          | 'death_tax',
+        title: typeof body.title === 'string' ? body.title : '',
+        targetCount: body.targetCount !== undefined ? Number(body.targetCount) : 5,
+        minRating: body.minRating !== undefined ? Number(body.minRating) : 1.15,
+        taxLabel: typeof body.taxLabel === 'string' ? body.taxLabel : 'Push-ups',
+        taxPerDeath: body.taxPerDeath !== undefined ? Number(body.taxPerDeath) : 2,
+      });
+      res.status(201).json({ gauntlet });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'gauntlet_create_failed', err instanceof Error ? err.message : 'Unable to create gauntlet.');
+    }
+  });
+
+  appInstance.post('/api/gauntlets/:id/end', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        sendError(res, 400, 'bad_request', 'Invalid gauntlet ID.');
+        return;
+      }
+      const result = await endStreamGauntlet(req.user!.uid, id);
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'gauntlet_end_failed', err instanceof Error ? err.message : 'Unable to end gauntlet.');
+    }
+  });
+
+  appInstance.get('/api/overlay/gauntlet/:slug', async (req: Request, res: Response) => {
+    try {
+      const slug = String(req.params.slug ?? '').trim();
+      if (!slug) {
+        sendError(res, 400, 'bad_request', 'Missing gauntlet slug.');
+        return;
+      }
+      const gauntlet = await getPublicGauntletOverlay(slug);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ gauntlet });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 404;
+      sendError(res, status, 'gauntlet_overlay_failed', err instanceof Error ? err.message : 'Gauntlet overlay not found.');
+    }
+  });
+
+  // 6. Live Chat Hype Meter
+  appInstance.get('/api/studio/hype', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const profile = await getMyStreamerProfile(req.user!.uid);
+      if (!profile) {
+        sendError(res, 404, 'not_found', 'Create a Streamer Profile first.');
+        return;
+      }
+      const config = await getHypeConfig(profile.id);
+      const overlay = await getHypeOverlayState(profile.id, profile.overlayToken);
+      res.json({ config, state: overlay });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'hype_load_failed', err instanceof Error ? err.message : 'Unable to load Hype Meter config.');
+    }
+  });
+
+  appInstance.put('/api/studio/hype', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const config = await updateHypeConfig(req.user!.uid, {
+        threshold: body.threshold !== undefined ? Number(body.threshold) : undefined,
+        unlockChallengeText:
+          typeof body.unlockChallengeText === 'string' ? body.unlockChallengeText : undefined,
+      });
+      res.json({ config });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'hype_update_failed', err instanceof Error ? err.message : 'Unable to save Hype Meter settings.');
+    }
+  });
+
+  appInstance.post('/api/studio/hype/test', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const profile = await getMyStreamerProfile(req.user!.uid);
+      if (!profile) {
+        sendError(res, 404, 'not_found', 'Create a Streamer Profile first.');
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const boostPoints = Math.max(5, Math.min(200, Math.round(Number(body.points) || 35)));
+      const result = await recordHypeBoost({
+        streamerId: profile.id,
+        userKey: `test:${req.user!.uid}:${Date.now()}`,
+        displayName: profile.displayName,
+        points: boostPoints,
+        source: 'studio_test',
+      });
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      sendError(res, status, 'hype_test_failed', err instanceof Error ? err.message : 'Unable to trigger test hype.');
+    }
+  });
+
+  appInstance.get('/api/overlay/hype/:streamerId', async (req: Request, res: Response) => {
+    try {
+      const streamerId = parsePositiveInt(req.params.streamerId);
+      const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+      if (!streamerId) {
+        sendError(res, 400, 'bad_request', 'Invalid streamer ID.');
+        return;
+      }
+      const state = await getHypeOverlayState(streamerId, token);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(state);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 403;
+      sendError(res, status, 'hype_overlay_failed', err instanceof Error ? err.message : 'Unable to load Hype Meter overlay.');
+    }
+  });
 }
 
   mountCommunityRoutes(app);
 
-  const isProd = process.env.NODE_ENV === 'production';
+  // Dynamic /robots.txt and /sitemap.xml (PostgreSQL-only, cached)
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(generateRobotsTxt(baseUrl));
+  });
+
+  app.get('/sitemap.xml', async (req: Request, res: Response) => {
+    try {
+      const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
+      const xml = await generateSitemapXml(baseUrl);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      console.error('GET /sitemap.xml failed:', err);
+      res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
+    }
+  });
+
+  // Return JSON 404 for any unmatched /api/* route before SPA fallback
+  app.all('/api/*', (_req: Request, res: Response) => {
+    sendError(res, 404, 'not_found', 'API endpoint not found.');
+  });
+
+  // Route-scoped security & iframe embedding headers
+  app.use((req: Request, res: Response, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (req.path.startsWith('/embed') || req.path.startsWith('/overlay')) {
+      res.setHeader('Content-Security-Policy', 'frame-ancestors *');
+    } else if (
+      req.path.startsWith('/account') ||
+      req.path.startsWith('/studio') ||
+      req.path.startsWith('/admin')
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    }
+    next();
+  });
+
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    (process.env.NODE_ENV !== 'development' &&
+      process.env.npm_lifecycle_event !== 'dev' &&
+      !process.execArgv.some((arg) => arg.includes('tsx')));
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+
+    app.get('*', async (req: Request, res: Response, next) => {
+      try {
+        const indexPath = path.resolve(__dirname, 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
+        const seoHtml = await renderHtmlWithSeoMeta(transformed, req.path, baseUrl);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(seoHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', async (req: Request, res: Response) => {
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
+        const rawHtml = fs.readFileSync(indexHtml, 'utf-8');
+        const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
+        const seoHtml = await renderHtmlWithSeoMeta(rawHtml, req.path, baseUrl);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(seoHtml);
       } else {
         res.status(404).send('Build output not found.');
       }
@@ -1856,6 +3900,7 @@ async function startServer(): Promise<void> {
     console.log(`C-Ops Tracker running on http://0.0.0.0:${PORT}`);
     startAdaptiveSyncWorker();
     startLivePollerWorker();
+    void backfillClansFromRegisteredPlayers().catch(() => {});
   });
 }
 

@@ -1,33 +1,83 @@
+import { ShieldAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { AccountProfileView } from './components/AccountProfileView';
 import { AdminOpsView } from './components/AdminOpsView';
+import { AlertsOverlayView } from './components/AlertsOverlayView';
+import { ChallengesArenaView } from './components/ChallengesArenaView';
+import { ClanDetailView } from './components/ClanDetailView';
 import { CommunityHubView } from './components/CommunityHubView';
+import { CommunityLayout } from './components/CommunityLayout';
 import { CompareView } from './components/CompareView';
-import { CustomRoomsView } from './components/CustomRoomsView';
+import { DevelopersView } from './components/DevelopersView';
+import { EmbedClanView, EmbedLeaderboardView, EmbedPlayerView } from './components/EmbedViews';
+import { GlobalLiveBanner } from './components/GlobalLiveBanner';
+import { LeaderboardsLayout } from './components/LeaderboardsLayout';
 import { LeaderboardsView } from './components/LeaderboardsView';
 import { LiveShowcaseView } from './components/LiveShowcaseView';
+import { MatchDetailView } from './components/MatchDetailView';
+import { MetaView } from './components/MetaView';
 import { Navbar } from './components/Navbar';
+import { NotFoundView } from './components/NotFoundView';
 import { ObsOverlayView } from './components/ObsOverlayView';
 import { OverviewView } from './components/OverviewView';
-import { PlayerProfileView } from './components/PlayerProfileView';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
+import { PredictionsArenaView } from './components/PredictionsArenaView';
 import { QueueOverlayView } from './components/QueueOverlayView';
+import { RegionalLeaderboardView } from './components/RegionalLeaderboardView';
+import { SeasonRecapView } from './components/SeasonRecapView';
+import { ServerStatusView } from './components/ServerStatusView';
+import { ShopArenaView } from './components/ShopArenaView';
 import { SquadView } from './components/SquadView';
-import { StreamerStudioView } from './components/StreamerStudioView';
+import { StandingCheckerView } from './components/StandingCheckerView';
+import { TournamentDetailView } from './components/TournamentDetailView';
+import { TournamentsView } from './components/TournamentsView';
+import { VaultView } from './components/VaultView';
+import { DuelOverlayView } from './components/overlays/DuelOverlayView';
+import { GauntletOverlayView } from './components/overlays/GauntletOverlayView';
+import { HypeOverlayView } from './components/overlays/HypeOverlayView';
+import { MarathonOverlayView } from './components/overlays/MarathonOverlayView';
+import { RouletteOverlayView } from './components/overlays/RouletteOverlayView';
+import { PlayerProfileLayout } from './components/profile/PlayerProfileLayout';
+import { ProfileArsenalTab } from './components/profile/ProfileArsenalTab';
+import { ProfileGoalsTab } from './components/profile/ProfileGoalsTab';
+import { ProfileMatchesTab } from './components/profile/ProfileMatchesTab';
+import { ProfileOverviewTab } from './components/profile/ProfileOverviewTab';
+import { StudioEngagementTab } from './components/studio/StudioEngagementTab';
+import { StudioLayout } from './components/studio/StudioLayout';
+import { StudioOverlaysTab } from './components/studio/StudioOverlaysTab';
+import { StudioProfileTab } from './components/studio/StudioProfileTab';
+import { StudioQueueTab } from './components/studio/StudioQueueTab';
+import { StudioVodsTab } from './components/studio/StudioVodsTab';
 import { AuthProvider, useAuth } from './lib/AuthContext';
 import {
-  CopsApiError,
   checkApiHealth,
   fetchLeaderboard,
   fetchServerStatus,
   getHumanErrorMessage,
   lookupSinglePlayer,
-  pollAutohostRooms,
   subscribeRateLimit,
 } from './lib/copsApi';
-import type { UiLang } from './lib/i18n';
+import { fetchLiveDirectory, type LiveStreamerItem } from './lib/hubApi';
+import {
+  I18nContext,
+  SUPPORTED_LOCALES,
+  applyDocumentLocale,
+  normalizeUiLang,
+  t as translateKey,
+  type UiLang,
+} from './lib/i18n';
 import type {
-  AppView,
-  AutohostGame,
   LeaderboardEntry,
   Profile,
   RateLimitInfo,
@@ -36,7 +86,6 @@ import type {
 } from './lib/types';
 
 const STORAGE_RECENT_PLAYERS = 'cops_tracker_recent_players_v1';
-const STORAGE_TRACKED_ROOMS = 'cops_tracker_rooms_v1';
 const STORAGE_UI_LANG = 'cops_tracker_lang_v1';
 
 function loadStoredJson<T>(key: string, fallback: T): T {
@@ -49,87 +98,170 @@ function loadStoredJson<T>(key: string, fallback: T): T {
   }
 }
 
-function parseQueueOverlayRoute(): { streamerId: number; token: string } | null {
-  const match = window.location.pathname.match(/^\/overlay\/queue\/(\d+)$/);
-  if (!match) return null;
-  const streamerId = Number(match[1]);
-  if (!Number.isSafeInteger(streamerId) || streamerId <= 0) return null;
-  const params = new URLSearchParams(window.location.search);
-  return { streamerId, token: params.get('token') ?? '' };
-}
-
-function parseOverlayRoute(): { copsUserId: number; transparent: boolean } | null {
-  const match = window.location.pathname.match(/^\/overlay\/(\d+)$/);
-  if (!match) return null;
-  const id = Number(match[1]);
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
-  const params = new URLSearchParams(window.location.search);
-  return { copsUserId: id, transparent: params.get('transparent') === '1' };
-}
-
-function parseBioRoutePlayerId(): number | null {
-  const match = window.location.pathname.match(/^\/p\/(\d+)$/);
-  if (!match) return null;
-  const id = Number(match[1]);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
-function parseInitialRoute(): { view: AppView; squadSlug: string | null } {
-  const path = window.location.pathname;
-  if (path === '/live') return { view: 'live', squadSlug: null };
-  if (path === '/account') return { view: 'account', squadSlug: null };
-  const squadMatch = path.match(/^\/squad\/([a-zA-Z0-9_-]+)$/);
-  if (squadMatch) {
-    return { view: 'squad', squadSlug: decodeURIComponent(squadMatch[1]) };
+/** Isolated OBS Player Stats Overlay (zero shell chrome or AuthProvider) */
+function ObsOverlayRoute() {
+  const { copsUserId } = useParams<{ copsUserId: string }>();
+  const [searchParams] = useSearchParams();
+  const id = Number(copsUserId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid player overlay ID.</div>;
   }
-  return { view: 'overview', squadSlug: null };
+  return <ObsOverlayView copsUserId={id} transparent={searchParams.get('transparent') === '1'} />;
 }
 
-function AppContent() {
+/** Isolated OBS Viewer Queue Overlay (zero shell chrome or AuthProvider) */
+function QueueOverlayRoute() {
+  const { streamerId } = useParams<{ streamerId: string }>();
+  const [searchParams] = useSearchParams();
+  const id = Number(streamerId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid queue overlay ID.</div>;
+  }
+  return <QueueOverlayView streamerId={id} overlayToken={searchParams.get('token') ?? ''} />;
+}
+
+/** Isolated OBS Alert Widget Overlay (zero shell chrome or AuthProvider) */
+function AlertsOverlayRoute() {
+  const { streamerId } = useParams<{ streamerId: string }>();
+  const [searchParams] = useSearchParams();
+  const id = Number(streamerId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid alert overlay ID.</div>;
+  }
+  return <AlertsOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
+}
+
+function MarathonOverlayRoute() {
+  const { slug } = useParams<{ slug: string }>();
+  if (!slug) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid marathon slug.</div>;
+  }
+  return <MarathonOverlayView slug={slug} />;
+}
+
+function DuelOverlayRoute() {
+  const { slug } = useParams<{ slug: string }>();
+  if (!slug) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid duel slug.</div>;
+  }
+  return <DuelOverlayView slug={slug} />;
+}
+
+function RouletteOverlayRoute() {
+  const { streamerId } = useParams<{ streamerId: string }>();
+  const [searchParams] = useSearchParams();
+  const id = Number(streamerId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid roulette overlay ID.</div>;
+  }
+  return <RouletteOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
+}
+
+function GauntletOverlayRoute() {
+  const { slug } = useParams<{ slug: string }>();
+  if (!slug) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid gauntlet slug.</div>;
+  }
+  return <GauntletOverlayView slug={slug} />;
+}
+
+function HypeOverlayRoute() {
+  const { streamerId } = useParams<{ streamerId: string }>();
+  const [searchParams] = useSearchParams();
+  const id = Number(streamerId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return <div className="p-4 font-mono text-xs text-red-400">Invalid hype overlay ID.</div>;
+  }
+  return <HypeOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
+}
+
+function AdminGuard({ onNotify }: { onNotify: (msg: string) => void }) {
+  const { account, authLoading, firebaseUser, signInWithGoogle } = useAuth();
+
+  if (authLoading) {
+    return (
+      <div className="h-48 animate-pulse rounded-xl border border-white/[0.08] bg-[#121720]" />
+    );
+  }
+
+  if (!firebaseUser) {
+    return (
+      <div className="mx-auto max-w-md rounded-xl border border-white/[0.08] bg-[#121720] p-8 text-center space-y-4">
+        <ShieldAlert className="mx-auto h-9 w-9 text-amber-400" />
+        <h1 className="font-display text-2xl font-bold text-white">Admin Sign-In Required</h1>
+        <p className="text-xs text-slate-400">
+          Sign in with an authorized administrator account to access Ops Admin telemetry.
+        </p>
+        <button
+          type="button"
+          onClick={signInWithGoogle}
+          className="rounded-md bg-amber-500 px-4 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 cursor-pointer"
+        >
+          Sign In with Google
+        </button>
+      </div>
+    );
+  }
+
+  if (!account?.isAdmin) {
+    return (
+      <div className="mx-auto max-w-md rounded-xl border border-red-500/25 bg-[#121720] p-8 text-center space-y-3">
+        <ShieldAlert className="mx-auto h-9 w-9 text-red-400" />
+        <h1 className="font-display text-2xl font-bold text-white">Restricted Console</h1>
+        <p className="text-xs text-slate-400">
+          Your account does not have administrator permissions for the Ops Admin console.
+        </p>
+        <Link
+          to="/"
+          className="inline-flex rounded-md border border-white/15 bg-[#0A0D12] px-4 py-2 text-xs font-semibold text-white hover:border-amber-500/40"
+        >
+          Return Home
+        </Link>
+      </div>
+    );
+  }
+
+  return <AdminOpsView onNotify={onNotify} />;
+}
+
+function AppShell() {
   const { account } = useAuth();
-  const initialRoute = parseInitialRoute();
-  const [activeView, setActiveView] = useState<AppView>(initialRoute.view);
-  const [activeSquadSlug, setActiveSquadSlug] = useState<string | null>(initialRoute.squadSlug);
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [lang, setLang] = useState<UiLang>(() =>
-    loadStoredJson<UiLang>(STORAGE_UI_LANG, 'en')
+    normalizeUiLang(loadStoredJson<string>(STORAGE_UI_LANG, 'en'))
   );
 
   // Global API configuration & quota state
   const [apiConfigured, setApiConfigured] = useState<boolean | null>(null);
   const [rateLimit, setRateLimit] = useState<RateLimitInfo | null>(null);
 
-  // Overview / Shared Server Directory & Top Players
+  // Shared Server Directory, Top Players & Live Streamers
   const [servers, setServers] = useState<ServerStatusMap>({});
   const [serversLoading, setServersLoading] = useState<boolean>(false);
-  const [serversError, setServersError] = useState<{ title: string; message: string; code: string } | null>(null);
+  const [serversLastCheckedAt, setServersLastCheckedAt] = useState<number | null>(null);
 
   const [topPlayers, setTopPlayers] = useState<LeaderboardEntry[]>([]);
   const [topPlayersLoading, setTopPlayersLoading] = useState<boolean>(false);
-  const [topPlayersError, setTopPlayersError] = useState<{ title: string; message: string; code: string } | null>(null);
+  const [topPlayersError, setTopPlayersError] = useState<{
+    title: string;
+    message: string;
+    code: string;
+  } | null>(null);
 
-  // Active Player Profile state
-  const [activeProfile, setActiveProfile] = useState<Profile | null>(null);
-  const [profileLoading, setProfileLoading] = useState<boolean>(false);
-  const [profileError, setProfileError] = useState<{ title: string; message: string; code: string } | null>(null);
+  const [liveStreamers, setLiveStreamers] = useState<LiveStreamerItem[]>([]);
+
+  // Quick-search & recent players state
+  const [searching, setSearching] = useState<boolean>(false);
+  const [searchError, setSearchError] = useState<{
+    title: string;
+    message: string;
+    code: string;
+  } | null>(null);
   const [recentPlayers, setRecentPlayers] = useState<RecentPlayer[]>(() =>
     loadStoredJson<RecentPlayer[]>(STORAGE_RECENT_PLAYERS, [])
   );
-
-  // Compare prefill
-  const [compareLeftQuery, setCompareLeftQuery] = useState<string | null>(null);
-
-  // Custom Rooms & Batched 5s Autohost Polling state
-  const [preselectedServerId, setPreselectedServerId] = useState<number | null>(null);
-  const [trackedRoomIds, setTrackedRoomIds] = useState<number[]>(() =>
-    loadStoredJson<number[]>(STORAGE_TRACKED_ROOMS, [])
-  );
-  const [hostedGames, setHostedGames] = useState<Record<number, AutohostGame>>({});
-  const [expiredRoomIds, setExpiredRoomIds] = useState<number[]>([]);
-  const [pollingEnabled, setPollingEnabled] = useState<boolean>(true);
-  const [isPollingNow, setIsPollingNow] = useState<boolean>(false);
-  const [lastPolledAt, setLastPolledAt] = useState<number | null>(null);
-  const [pollError, setPollError] = useState<{ title: string; message: string; code: string } | null>(null);
-  const retryAfterUntilRef = useRef<number>(0);
 
   // Transient toast message
   const [toast, setToast] = useState<string | null>(null);
@@ -145,11 +277,23 @@ function AppContent() {
     }, 3400);
   }, []);
 
+  // Scroll to top on top-level route transitions
+  const prevTopSegmentRef = useRef<string>('');
+  useEffect(() => {
+    const topSeg = location.pathname.split('/')[1] ?? '';
+    if (prevTopSegmentRef.current !== topSeg) {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      prevTopSegmentRef.current = topSeg;
+    }
+    setSearchError(null);
+  }, [location.pathname]);
+
   useEffect(() => {
     return subscribeRateLimit((info) => setRateLimit(info));
   }, []);
 
   useEffect(() => {
+    applyDocumentLocale(lang);
     try {
       localStorage.setItem(STORAGE_UI_LANG, JSON.stringify(lang));
     } catch {
@@ -165,22 +309,14 @@ function AppContent() {
     }
   }, [recentPlayers]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_TRACKED_ROOMS, JSON.stringify(trackedRoomIds.slice(0, 50)));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [trackedRoomIds]);
-
   const loadServers = useCallback(async () => {
     setServersLoading(true);
-    setServersError(null);
     try {
       const data = await fetchServerStatus();
       setServers(data ?? {});
-    } catch (err) {
-      setServersError(getHumanErrorMessage(err));
+      setServersLastCheckedAt(Date.now());
+    } catch {
+      // Non-fatal
     } finally {
       setServersLoading(false);
     }
@@ -199,21 +335,32 @@ function AppContent() {
     }
   }, []);
 
+  const loadLiveStreamers = useCallback(async () => {
+    try {
+      const data = await fetchLiveDirectory();
+      setLiveStreamers(data.live ?? []);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
   const refreshOverview = useCallback(async () => {
     try {
       const health = await checkApiHealth();
       setApiConfigured(health.configured);
       if (health.configured) {
-        await Promise.all([loadServers(), loadTopPlayers()]);
+        await Promise.all([loadServers(), loadTopPlayers(), loadLiveStreamers()]);
       }
     } catch {
       setApiConfigured(false);
     }
-  }, [loadServers, loadTopPlayers]);
+  }, [loadServers, loadTopPlayers, loadLiveStreamers]);
 
   useEffect(() => {
     refreshOverview();
-  }, [refreshOverview]);
+    const liveTimer = window.setInterval(loadLiveStreamers, 90_000);
+    return () => window.clearInterval(liveTimer);
+  }, [refreshOverview, loadLiveStreamers]);
 
   const recordRecentPlayer = useCallback((profile: Profile) => {
     const entry: RecentPlayer = {
@@ -229,348 +376,341 @@ function AppContent() {
     );
   }, []);
 
-  const handleSearchPlayer = useCallback(
+  const handleQuickSearch = useCallback(
     async (query: string) => {
-      setProfileLoading(true);
-      setProfileError(null);
-      try {
-        const prof = await lookupSinglePlayer(query);
-        setActiveProfile(prof);
-        recordRecentPlayer(prof);
-        setActiveView('profile');
-      } catch (err) {
-        setProfileError(getHumanErrorMessage(err));
-      } finally {
-        setProfileLoading(false);
-      }
-    },
-    [recordRecentPlayer]
-  );
-
-  // Support deep-link bio route /p/:copsUserId
-  useEffect(() => {
-    const bioId = parseBioRoutePlayerId();
-    if (bioId) {
-      handleSearchPlayer(String(bioId));
-    }
-  }, [handleSearchPlayer]);
-
-  const navigateTo = useCallback((view: AppView, squadSlug?: string) => {
-    setActiveView(view);
-    if (view === 'squad' && squadSlug) {
-      setActiveSquadSlug(squadSlug);
-      window.history.pushState({}, '', `/squad/${encodeURIComponent(squadSlug)}`);
-      return;
-    }
-    if (view === 'live') {
-      window.history.pushState({}, '', '/live');
-    } else if (view === 'account') {
-      window.history.pushState({}, '', '/account');
-    } else if (window.location.pathname !== '/') {
-      window.history.pushState({}, '', '/');
-    }
-  }, []);
-
-  useEffect(() => {
-    const onPopState = () => {
-      const bioId = parseBioRoutePlayerId();
-      if (bioId) {
-        handleSearchPlayer(String(bioId));
+      const trimmed = query.trim();
+      if (!trimmed) return;
+      setSearchError(null);
+      if (/^\d+$/.test(trimmed)) {
+        navigate(`/p/${trimmed}`);
         return;
       }
-      const next = parseInitialRoute();
-      setActiveView(next.view);
-      setActiveSquadSlug(next.squadSlug);
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [handleSearchPlayer]);
-
-  const handleOpenSquad = useCallback(
-    (slug: string) => {
-      navigateTo('squad', slug);
+      setSearching(true);
+      try {
+        const prof = await lookupSinglePlayer(trimmed);
+        recordRecentPlayer(prof);
+        navigate(`/p/${prof.basic_info.user_id}`);
+      } catch (err) {
+        const human = getHumanErrorMessage(err);
+        setSearchError(human);
+        notify(human.message);
+      } finally {
+        setSearching(false);
+      }
     },
-    [navigateTo]
+    [navigate, recordRecentPlayer, notify]
   );
 
   const handleSelectPlayerId = useCallback(
     (userId: number) => {
-      handleSearchPlayer(String(userId));
+      navigate(`/p/${userId}`);
     },
-    [handleSearchPlayer]
+    [navigate]
   );
 
   const handleCompareQuery = useCallback(
     (query: string) => {
-      setCompareLeftQuery(query);
-      navigateTo('compare');
+      navigate(`/compare?a=${encodeURIComponent(query)}`);
     },
-    [navigateTo]
+    [navigate]
   );
 
-  const handleHostOnServer = useCallback(
-    (srvId: number) => {
-      setPreselectedServerId(srvId);
-      navigateTo('rooms');
+  const handleOpenSquad = useCallback(
+    (slug: string) => {
+      navigate(`/squad/${encodeURIComponent(slug)}`);
     },
-    [navigateTo]
+    [navigate]
   );
 
-  // Batched Autohost room polling
-  const runAutohostPoll = useCallback(async () => {
-    if (trackedRoomIds.length === 0) return;
-    if (Date.now() < retryAfterUntilRef.current) return;
-
-    setIsPollingNow(true);
-    try {
-      const games = await pollAutohostRooms(trackedRoomIds);
-      const returnedIds = new Set(games.map((g) => g.id));
-      setHostedGames((prev) => {
-        const next = { ...prev };
-        for (const g of games) {
-          next[g.id] = g;
-        }
-        return next;
-      });
-      setExpiredRoomIds(trackedRoomIds.filter((id) => !returnedIds.has(id)));
-      setLastPolledAt(Date.now());
-      setPollError(null);
-    } catch (err) {
-      if (err instanceof CopsApiError && err.code === 'rate_limited' && err.retryAfter) {
-        retryAfterUntilRef.current = Date.now() + err.retryAfter * 1000;
-      }
-      setPollError(getHumanErrorMessage(err));
-    } finally {
-      setIsPollingNow(false);
-    }
-  }, [trackedRoomIds]);
-
-  useEffect(() => {
-    if (!pollingEnabled || trackedRoomIds.length === 0 || apiConfigured === false) {
-      return;
-    }
-
-    runAutohostPoll();
-
-    const interval = window.setInterval(() => {
-      const hasActiveRoom = trackedRoomIds.some((id) => {
-        const g = hostedGames[id];
-        if (!g) return !expiredRoomIds.includes(id);
-        return g.status === 'open' && !expiredRoomIds.includes(id);
-      });
-      if (hasActiveRoom) {
-        runAutohostPoll();
-      }
-    }, 5000);
-
-    return () => window.clearInterval(interval);
-  }, [pollingEnabled, trackedRoomIds, apiConfigured, runAutohostPoll, hostedGames, expiredRoomIds]);
-
-  const handleAddTrackedRoom = useCallback((room: AutohostGame) => {
-    setHostedGames((prev) => ({ ...prev, [room.id]: room }));
-    setExpiredRoomIds((prev) => prev.filter((id) => id !== room.id));
-    setTrackedRoomIds((prev) => [room.id, ...prev.filter((id) => id !== room.id)]);
-  }, []);
-
-  const handleTrackRoomById = useCallback((id: number) => {
-    setExpiredRoomIds((prev) => prev.filter((x) => x !== id));
-    setTrackedRoomIds((prev) => [id, ...prev.filter((x) => x !== id)]);
-  }, []);
-
-  const handleRemoveTrackedRoom = useCallback((id: number) => {
-    setTrackedRoomIds((prev) => prev.filter((x) => x !== id));
-    setExpiredRoomIds((prev) => prev.filter((x) => x !== id));
-    setHostedGames((prev) => {
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-  }, []);
-
-  const openRoomsCount = trackedRoomIds.filter((id) => {
-    const g = hostedGames[id];
-    return g ? g.status === 'open' && !expiredRoomIds.includes(id) : !expiredRoomIds.includes(id);
-  }).length;
+  const i18nValue = {
+    lang,
+    dir: (lang === 'ar' ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
+    setLang,
+    t: (key: string, vars?: Record<string, string | number>) => translateKey(lang, key, vars),
+  };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0A0D12] text-[#EDF2F7]">
-      <Navbar activeView={activeView} lang={lang} onNavigate={(v) => navigateTo(v)} />
+    <I18nContext.Provider value={i18nValue}>
+      <div className="flex min-h-screen flex-col bg-[#0A0D12] text-[#EDF2F7]">
+        <Navbar
+          lang={lang}
+          onChangeLang={setLang}
+          liveCount={liveStreamers.length}
+          recentPlayers={recentPlayers}
+          onQuickSearch={handleQuickSearch}
+          searching={searching}
+        />
 
-      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-8 sm:px-6 lg:px-8">
-        {activeView === 'overview' && (
-          <OverviewView
-            apiConfigured={apiConfigured}
-            servers={servers}
-            serversLoading={serversLoading}
-            serversError={serversError}
-            topPlayers={topPlayers}
-            topPlayersLoading={topPlayersLoading}
-            topPlayersError={topPlayersError}
-            activeRoomsCount={openRoomsCount}
-            rateLimit={rateLimit}
-            recentPlayers={recentPlayers}
-            searchError={profileError}
-            searching={profileLoading}
-            onSearchPlayer={handleSearchPlayer}
-            onSelectPlayerId={handleSelectPlayerId}
-            onComparePlayer={handleCompareQuery}
-            onOpenLeaderboards={() => navigateTo('leaderboards')}
-            onHostOnServer={handleHostOnServer}
-            onRefreshOverview={refreshOverview}
+        <PWAInstallBanner />
+        <GlobalLiveBanner />
+
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-6 sm:px-6 lg:px-8">
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <OverviewView
+                apiConfigured={apiConfigured}
+                servers={servers}
+                serversLoading={serversLoading}
+                topPlayers={topPlayers}
+                topPlayersLoading={topPlayersLoading}
+                topPlayersError={topPlayersError}
+                liveStreamers={liveStreamers}
+                rateLimit={rateLimit}
+                recentPlayers={recentPlayers}
+                searchError={searchError}
+                searching={searching}
+                onSearchPlayer={handleQuickSearch}
+                onSelectPlayerId={handleSelectPlayerId}
+                onRefreshOverview={refreshOverview}
+              />
+            }
           />
-        )}
 
-        {activeView === 'profile' && (
-          <PlayerProfileView
-            profile={activeProfile}
-            loading={profileLoading}
-            error={profileError}
-            recentPlayers={recentPlayers}
-            onSearchPlayer={handleSearchPlayer}
-            onSelectPlayerId={handleSelectPlayerId}
-            onCompareWith={(prof) => handleCompareQuery(String(prof.basic_info.user_id))}
-            onOpenAccount={() => navigateTo('account')}
-            onNotify={notify}
+          {/* Modular 4-Tab Player Profile */}
+          <Route
+            path="/p/:copsUserId"
+            element={
+              <PlayerProfileLayout onRecordRecent={recordRecentPlayer} onNotify={notify} />
+            }
+          >
+            <Route index element={<ProfileOverviewTab />} />
+            <Route path="matches" element={<ProfileMatchesTab />} />
+            <Route path="arsenal" element={<ProfileArsenalTab />} />
+            <Route path="goals" element={<ProfileGoalsTab />} />
+          </Route>
+
+          {/* Dedicated Shareable Match Detail */}
+          <Route path="/match/:matchId" element={<MatchDetailView onNotify={notify} />} />
+
+          {/* Leaderboards Hub */}
+          <Route path="/leaderboards" element={<LeaderboardsLayout lang={lang} />}>
+            <Route index element={<Navigate to="global" replace />} />
+            <Route
+              path="global"
+              element={
+                <LeaderboardsView
+                  section="global"
+                  onSelectPlayerId={handleSelectPlayerId}
+                  onComparePlayer={handleCompareQuery}
+                />
+              }
+            />
+            <Route
+              path="community"
+              element={
+                <CommunityHubView
+                  lang={lang}
+                  forcedTab="leaderboard"
+                  hideHeader
+                  onSelectPlayerId={handleSelectPlayerId}
+                  onComparePlayer={handleCompareQuery}
+                  onOpenAccount={() => navigate('/account')}
+                  onOpenSquad={handleOpenSquad}
+                  onNotify={notify}
+                />
+              }
+            />
+            <Route
+              path="hall-of-fame"
+              element={
+                <CommunityHubView
+                  lang={lang}
+                  forcedTab="hall_of_fame"
+                  hideHeader
+                  onSelectPlayerId={handleSelectPlayerId}
+                  onComparePlayer={handleCompareQuery}
+                  onOpenAccount={() => navigate('/account')}
+                  onOpenSquad={handleOpenSquad}
+                  onNotify={notify}
+                />
+              }
+            />
+            <Route
+              path="clans"
+              element={
+                <LeaderboardsView
+                  section="clans"
+                  onSelectPlayerId={handleSelectPlayerId}
+                  onComparePlayer={handleCompareQuery}
+                />
+              }
+            />
+            <Route path="india" element={<RegionalLeaderboardView regionSlug="india" />} />
+            <Route path="sea" element={<RegionalLeaderboardView regionSlug="sea" />} />
+            <Route path="eu" element={<RegionalLeaderboardView regionSlug="eu" />} />
+            <Route path="na" element={<RegionalLeaderboardView regionSlug="na" />} />
+          </Route>
+
+          {/* Live Streamer Showcase */}
+          <Route
+            path="/live"
+            element={
+              <LiveShowcaseView
+                onSelectPlayerId={handleSelectPlayerId}
+                onOpenAccount={() => navigate('/account')}
+                onOpenStreamerStudio={() => navigate('/studio/profile')}
+                onNotify={notify}
+              />
+            }
           />
-        )}
 
-        {activeView === 'community' && (
-          <CommunityHubView
-            lang={lang}
-            onSelectPlayerId={handleSelectPlayerId}
-            onComparePlayer={handleCompareQuery}
-            onOpenAccount={() => navigateTo('account')}
-            onOpenSquad={handleOpenSquad}
-            onNotify={notify}
+          {/* Community Hub */}
+          <Route path="/community" element={<CommunityLayout lang={lang} />}>
+            <Route index element={<Navigate to="squads" replace />} />
+            <Route
+              path="squads"
+              element={
+                <CommunityHubView
+                  lang={lang}
+                  forcedTab="squads"
+                  hideHeader
+                  onSelectPlayerId={handleSelectPlayerId}
+                  onComparePlayer={handleCompareQuery}
+                  onOpenAccount={() => navigate('/account')}
+                  onOpenSquad={handleOpenSquad}
+                  onNotify={notify}
+                />
+              }
+            />
+            <Route
+              path="lfg"
+              element={
+                <CommunityHubView
+                  lang={lang}
+                  forcedTab="lfg"
+                  hideHeader
+                  onSelectPlayerId={handleSelectPlayerId}
+                  onComparePlayer={handleCompareQuery}
+                  onOpenAccount={() => navigate('/account')}
+                  onOpenSquad={handleOpenSquad}
+                  onNotify={notify}
+                />
+              }
+            />
+            <Route path="predictions" element={<PredictionsArenaView onNotify={notify} />} />
+            <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
+            <Route path="challenges" element={<ChallengesArenaView onNotify={notify} />} />
+            <Route path="vault" element={<VaultView />} />
+          </Route>
+
+          {/* Phase 3A & 3B: Queue Heatmap & Meta, Clan Scouting, Tournaments, Season Recaps, Developers */}
+          <Route path="/meta" element={<MetaView />} />
+          <Route path="/clan/:clanId" element={<ClanDetailView />} />
+          <Route path="/tournaments" element={<TournamentsView />} />
+          <Route path="/tournaments/:slug" element={<TournamentDetailView />} />
+          <Route path="/seasons/:seasonNumber" element={<SeasonRecapView />} />
+          <Route path="/developers" element={<DevelopersView />} />
+
+          {/* Shareable Squad Detail */}
+          <Route
+            path="/squad/:slug"
+            element={
+              <SquadView
+                onBack={() => navigate('/community/squads')}
+                onSelectPlayerId={handleSelectPlayerId}
+                onNotify={notify}
+              />
+            }
           />
-        )}
 
-        {activeView === 'live' && (
-          <LiveShowcaseView
-            onSelectPlayerId={handleSelectPlayerId}
-            onOpenAccount={() => navigateTo('account')}
-            onOpenStreamerStudio={() => navigateTo('streamer')}
-            onNotify={notify}
+          {/* Tools: Compare, Standing Checker, Live Server Status */}
+          <Route
+            path="/compare"
+            element={
+              <CompareView
+                recentPlayers={recentPlayers}
+                onSelectPlayerId={handleSelectPlayerId}
+              />
+            }
           />
-        )}
-
-        {activeView === 'squad' && activeSquadSlug && (
-          <SquadView
-            slug={activeSquadSlug}
-            onBack={() => navigateTo('community')}
-            onSelectPlayerId={handleSelectPlayerId}
-            onNotify={notify}
+          <Route path="/tools/standing" element={<StandingCheckerView />} />
+          <Route
+            path="/servers"
+            element={
+              <ServerStatusView
+                servers={servers}
+                serversLoading={serversLoading}
+                lastCheckedAt={serversLastCheckedAt}
+                onRefreshServers={loadServers}
+              />
+            }
           />
-        )}
+          <Route path="/rooms" element={<Navigate to="/servers" replace />} />
 
-        {activeView === 'account' && (
-          <AccountProfileView
-            onSelectPlayerId={handleSelectPlayerId}
-            onOpenAdmin={account?.isAdmin ? () => navigateTo('admin') : undefined}
-            onNotify={notify}
+          {/* Modular 5-Tab Streamer Studio */}
+          <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
+            <Route index element={<Navigate to="profile" replace />} />
+            <Route path="profile" element={<StudioProfileTab />} />
+            <Route path="queue" element={<StudioQueueTab />} />
+            <Route path="overlays" element={<StudioOverlaysTab />} />
+            <Route path="vods" element={<StudioVodsTab />} />
+            <Route path="engagement" element={<StudioEngagementTab />} />
+          </Route>
+
+          {/* Account & IGN Verification */}
+          <Route
+            path="/account"
+            element={
+              <AccountProfileView
+                onSelectPlayerId={handleSelectPlayerId}
+                onOpenAdmin={account?.isAdmin ? () => navigate('/admin') : undefined}
+                onNotify={notify}
+              />
+            }
           />
-        )}
 
-        {activeView === 'leaderboards' && (
-          <LeaderboardsView
-            onSelectPlayerId={handleSelectPlayerId}
-            onComparePlayer={handleCompareQuery}
-          />
-        )}
+          {/* Ops Admin Console */}
+          <Route path="/admin" element={<AdminGuard onNotify={notify} />} />
 
-        {activeView === 'compare' && (
-          <CompareView
-            initialLeftQuery={compareLeftQuery}
-            recentPlayers={recentPlayers}
-            onSelectPlayerId={handleSelectPlayerId}
-          />
-        )}
-
-        {activeView === 'streamer' && (
-          <StreamerStudioView
-            lang={lang}
-            onNotify={notify}
-            onOpenCommunity={() => navigateTo('community')}
-            onOpenAccount={() => navigateTo('account')}
-          />
-        )}
-
-        {activeView === 'rooms' && (
-          <CustomRoomsView
-            servers={servers}
-            serversLoading={serversLoading}
-            preselectedServerId={preselectedServerId}
-            trackedRoomIds={trackedRoomIds}
-            hostedGames={hostedGames}
-            expiredRoomIds={expiredRoomIds}
-            pollingEnabled={pollingEnabled}
-            isPollingNow={isPollingNow}
-            lastPolledAt={lastPolledAt}
-            pollError={pollError}
-            onTogglePolling={() => setPollingEnabled((prev) => !prev)}
-            onPollNow={runAutohostPoll}
-            onAddTrackedRoom={handleAddTrackedRoom}
-            onTrackRoomById={handleTrackRoomById}
-            onRemoveTrackedRoom={handleRemoveTrackedRoom}
-            onSelectPlayerId={handleSelectPlayerId}
-            onNotify={notify}
-            onRefreshServers={loadServers}
-          />
-        )}
-
-        {activeView === 'admin' && <AdminOpsView onNotify={notify} />}
+          {/* 404 Catch-All */}
+          <Route path="*" element={<NotFoundView />} />
+        </Routes>
       </main>
 
-      <footer className="border-t border-white/[0.06] bg-[#080A0E] py-6">
+      {/* Slim Global Footer (padded above Mobile Bottom Bar) */}
+      <footer className="border-t border-white/[0.06] bg-[#080A0E] pt-6 pb-24 md:pb-6">
         <div className="mx-auto flex max-w-[1360px] flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <p>
-            C-Ops Tracker · Community stats hub & streamer toolkit powered by the Critical Ops Public API v2.
-          </p>
+          <p>{translateKey(lang, 'footer_tagline')}</p>
           <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setActiveView('compare')}
-              className="text-slate-400 hover:text-amber-400 cursor-pointer"
-            >
-              Compare Players
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('rooms')}
-              className="text-slate-400 hover:text-amber-400 cursor-pointer"
-            >
-              Custom Rooms
-            </button>
+            <Link to="/servers" className="text-slate-400 hover:text-amber-400">
+              {translateKey(lang, 'footer_servers')}
+            </Link>
+            <Link to="/developers" className="text-slate-400 hover:text-amber-400">
+              {translateKey(lang, 'footer_developers')}
+            </Link>
             {account?.isAdmin && (
-              <button
-                type="button"
-                onClick={() => setActiveView('admin')}
-                className={`cursor-pointer ${
-                  activeView === 'admin'
+              <Link
+                to="/admin"
+                className={
+                  location.pathname === '/admin'
                     ? 'font-semibold text-amber-400'
                     : 'text-slate-400 hover:text-amber-400'
-                }`}
+                }
               >
-                Ops Admin
-              </button>
+                {translateKey(lang, 'nav_admin')}
+              </Link>
             )}
-            <span aria-hidden="true" className="text-slate-700">|</span>
-            <div className="inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setLang('en')}
-                className={`cursor-pointer ${lang === 'en' ? 'font-semibold text-amber-400' : 'text-slate-400 hover:text-white'}`}
-              >
-                EN
-              </button>
-              <span className="text-slate-700">/</span>
-              <button
-                type="button"
-                onClick={() => setLang('hi')}
-                className={`cursor-pointer ${lang === 'hi' ? 'font-semibold text-amber-400' : 'text-slate-400 hover:text-white'}`}
-              >
-                हिन्दी
-              </button>
+            <span aria-hidden="true" className="text-slate-700">
+              |
+            </span>
+            <div className="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="Language selector">
+              {SUPPORTED_LOCALES.map((loc, idx) => (
+                <span key={loc.code} className="inline-flex items-center gap-1.5">
+                  {idx > 0 && <span className="text-slate-700">/</span>}
+                  <button
+                    type="button"
+                    onClick={() => setLang(loc.code)}
+                    title={loc.label}
+                    className={`cursor-pointer ${
+                      lang === loc.code ? 'font-semibold text-amber-400' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {loc.shortLabel}
+                  </button>
+                </span>
+              ))}
             </div>
           </div>
         </div>
@@ -580,39 +720,45 @@ function AppContent() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-lg border border-amber-500/35 bg-[#121720] px-4 py-3 text-xs font-medium text-white shadow-xl"
+          className="fixed bottom-20 right-5 z-50 max-w-sm rounded-lg border border-amber-500/35 bg-[#121720] px-4 py-3 text-xs font-medium text-white shadow-xl md:bottom-5"
         >
           {toast}
         </div>
       )}
-    </div>
+      </div>
+    </I18nContext.Provider>
   );
 }
 
 export default function App() {
-  const queueOverlay = parseQueueOverlayRoute();
-  if (queueOverlay) {
-    return (
-      <QueueOverlayView
-        streamerId={queueOverlay.streamerId}
-        overlayToken={queueOverlay.token}
-      />
-    );
-  }
-
-  const overlayRoute = parseOverlayRoute();
-  if (overlayRoute) {
-    return (
-      <ObsOverlayView
-        copsUserId={overlayRoute.copsUserId}
-        transparent={overlayRoute.transparent}
-      />
-    );
-  }
-
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <BrowserRouter>
+      <Routes>
+        {/* Standalone OBS Overlays — completely isolated from AuthProvider, Navbar, Footer & Mobile Bar */}
+        <Route path="/overlay/alerts/:streamerId" element={<AlertsOverlayRoute />} />
+        <Route path="/overlay/queue/:streamerId" element={<QueueOverlayRoute />} />
+        <Route path="/overlay/marathon/:slug" element={<MarathonOverlayRoute />} />
+        <Route path="/overlay/duel/:slug" element={<DuelOverlayRoute />} />
+        <Route path="/overlay/roulette/:streamerId" element={<RouletteOverlayRoute />} />
+        <Route path="/overlay/gauntlet/:slug" element={<GauntletOverlayRoute />} />
+        <Route path="/overlay/hype/:streamerId" element={<HypeOverlayRoute />} />
+        <Route path="/overlay/:copsUserId" element={<ObsOverlayRoute />} />
+
+        {/* Standalone Embeddable Iframe Widgets — zero Navbar/Footer/AuthProvider */}
+        <Route path="/embed/player/:copsUserId" element={<EmbedPlayerView />} />
+        <Route path="/embed/clan/:clanId" element={<EmbedClanView />} />
+        <Route path="/embed/leaderboard" element={<EmbedLeaderboardView />} />
+
+        {/* Main Application Shell */}
+        <Route
+          path="*"
+          element={
+            <AuthProvider>
+              <AppShell />
+            </AuthProvider>
+          }
+        />
+      </Routes>
+    </BrowserRouter>
   );
 }

@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   LEADERBOARD_RANK_FILTERS,
   LEADERBOARD_TYPE_OPTIONS,
@@ -24,25 +25,50 @@ import {
   fetchLeaderboard,
   getHumanErrorMessage,
 } from '../lib/copsApi';
+import { fetchClanStandings, type ClanLeaderboardItem } from '../lib/hubApi';
 import type { LeaderboardEntry, LeaderboardType } from '../lib/types';
 import { ApiBanner } from './ApiBanner';
 import { RankEmblem } from './RankEmblem';
 
 interface LeaderboardsViewProps {
+  section?: 'global' | 'clans';
   onSelectPlayerId: (userId: number) => void;
   onComparePlayer: (query: string) => void;
 }
 
 export function LeaderboardsView({
+  section,
   onSelectPlayerId,
   onComparePlayer,
 }: LeaderboardsViewProps) {
-  const [subTab, setSubTab] = useState<'players' | 'clans'>('players');
+  const [internalSubTab, setInternalSubTab] = useState<'players' | 'clans'>('players');
+  const subTab: 'players' | 'clans' =
+    section === 'clans' ? 'clans' : section === 'global' ? 'players' : internalSubTab;
   const [lbType, setLbType] = useState<LeaderboardType>('mmr');
   const [rankFilter, setRankFilter] = useState<string>('');
   const [page, setPage] = useState<number>(1);
+  const [clanPeriod, setClanPeriod] = useState<'weekly' | 'season'>('weekly');
+  const [dbClans, setDbClans] = useState<ClanLeaderboardItem[]>([]);
+  const [dbClansLoading, setDbClansLoading] = useState(false);
 
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+
+  useEffect(() => {
+    if (subTab !== 'clans') return;
+    let cancelled = false;
+    setDbClansLoading(true);
+    fetchClanStandings(clanPeriod)
+      .then((res) => {
+        if (!cancelled) setDbClans(res.clans);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setDbClansLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subTab, clanPeriod]);
   const [leaderboardSize, setLeaderboardSize] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<{ title: string; message: string; code: string } | null>(null);
@@ -112,61 +138,82 @@ export function LeaderboardsView({
   const totalPages = Math.max(1, Math.ceil(leaderboardSize / 10));
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className={section ? 'space-y-5' : 'space-y-6 pb-16'}>
       {/* Header & Controls */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Ranked Leaderboards & Clan Standings
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
+      {!section ? (
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              Ranked Leaderboards &amp; Clan Standings
+            </h1>
+            <p className="mt-1 text-sm text-slate-400">
+              Live seasonal standings from Critical Ops ·{' '}
+              <span className="font-mono text-slate-200 tabular-nums">
+                {formatNumber(leaderboardSize)}
+              </span>{' '}
+              ranked players in current filter
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121720] p-1">
+              <button
+                type="button"
+                onClick={() => setInternalSubTab('players')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  subTab === 'players'
+                    ? 'bg-amber-500 text-[#0A0D12]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                Players
+              </button>
+              <button
+                type="button"
+                onClick={() => setInternalSubTab('clans')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  subTab === 'clans'
+                    ? 'bg-amber-500 text-[#0A0D12]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Clans ({clanStandings.length})
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={loadLeaderboard}
+              disabled={loading}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#121720] px-3 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-white cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-400">
             Live seasonal standings from Critical Ops ·{' '}
             <span className="font-mono text-slate-200 tabular-nums">
               {formatNumber(leaderboardSize)}
             </span>{' '}
             ranked players in current filter
           </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121720] p-1">
-            <button
-              type="button"
-              onClick={() => setSubTab('players')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                subTab === 'players'
-                  ? 'bg-amber-500 text-[#0A0D12]'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Trophy className="h-3.5 w-3.5" />
-              Players
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('clans')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                subTab === 'clans'
-                  ? 'bg-amber-500 text-[#0A0D12]'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Clans ({clanStandings.length})
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={loadLeaderboard}
             disabled={loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#121720] px-3 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-white cursor-pointer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#121720] px-3 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-white cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
-      </div>
+      )}
 
       {/* Filter Bar */}
       <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#121720] p-4">
@@ -291,12 +338,21 @@ export function LeaderboardsView({
                         </td>
                         <td className="px-3 py-3 text-xs text-slate-300">
                           {entry.clan?.basic_info ? (
-                            <span>
+                            <Link
+                              to={`/clan/${encodeURIComponent(
+                                entry.clan.basic_info.id
+                                  ? String(entry.clan.basic_info.id)
+                                  : entry.clan.basic_info.tag
+                              )}`}
+                              className="hover:underline"
+                            >
                               <span className="font-mono text-amber-400/90">
                                 [{entry.clan.basic_info.tag}]
                               </span>{' '}
-                              <span className="text-slate-400">{entry.clan.basic_info.name}</span>
-                            </span>
+                              <span className="text-slate-400 hover:text-slate-200">
+                                {entry.clan.basic_info.name}
+                              </span>
+                            </Link>
                           ) : (
                             <span className="text-slate-600">—</span>
                           )}
@@ -386,9 +442,129 @@ export function LeaderboardsView({
         </div>
       )}
 
-      {/* Live Clan Standings (Aggregated from Leaderboard Entries) */}
+      {/* Clan vs. Clan Standings (PostgreSQL Indexed Rosters + Live Leaderboard Presence) */}
       {subTab === 'clans' && (
-        <div className="space-y-4">
+        <div className="space-y-6">
+          {/* Indexed PostgreSQL Clan vs. Clan Standings */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#121720] overflow-hidden">
+            <div className="flex flex-col gap-3 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-white">
+                  Clan vs. Clan Standings &amp; Pre-Scrim Index
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Powered by indexed clan rosters in PostgreSQL. Click any clan to open its Pre-Scrim Scouting Report.
+                </p>
+              </div>
+              <div className="inline-flex rounded-lg border border-white/10 bg-[#0A0D12] p-0.5 text-xs shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setClanPeriod('weekly')}
+                  className={`px-3 py-1.5 rounded-md font-semibold whitespace-nowrap cursor-pointer ${
+                    clanPeriod === 'weekly'
+                      ? 'bg-amber-500 text-[#0A0D12]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Weekly Clan vs. Clan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setClanPeriod('season')}
+                  className={`px-3 py-1.5 rounded-md font-semibold whitespace-nowrap cursor-pointer ${
+                    clanPeriod === 'season'
+                      ? 'bg-amber-500 text-[#0A0D12]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Season Avg MMR
+                </button>
+              </div>
+            </div>
+
+            {dbClansLoading ? (
+              <div className="p-8 text-center text-xs text-slate-400">Loading indexed clan standings...</div>
+            ) : dbClans.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                No indexed clans yet. Browse global leaderboards or search players to automatically build the clan index.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#0D1118] text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/[0.06]">
+                    <tr>
+                      <th className="py-3 pl-4 pr-2">#</th>
+                      <th className="px-3 py-3">Clan</th>
+                      <th className="px-3 py-3 text-right">Members</th>
+                      <th className="px-3 py-3 text-right">Avg MMR</th>
+                      <th className="px-3 py-3 text-right">C-Ops Rating</th>
+                      <th className="px-3 py-3 text-right">
+                        {clanPeriod === 'weekly' ? '7d MMR Δ' : 'Season W–L'}
+                      </th>
+                      <th className="py-3 pl-3 pr-4 text-right">Scouting</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {dbClans.map((c, idx) => (
+                      <tr key={c.clanId} className="hover:bg-white/[0.03] transition-colors">
+                        <td className="py-3 pl-4 pr-2 font-mono text-slate-500 tabular-nums">
+                          #{idx + 1}
+                        </td>
+                        <td className="px-3 py-3">
+                          <Link
+                            to={`/clan/${encodeURIComponent(c.clanId)}`}
+                            className="font-semibold text-white hover:text-amber-400"
+                          >
+                            <span className="font-mono text-amber-400 mr-1.5">[{c.tag}]</span>
+                            {c.name}
+                          </Link>
+                          <span className="ml-2 text-[11px] text-slate-500">{c.region}</span>
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono text-slate-300 tabular-nums">
+                          {c.memberCount}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono font-bold text-white tabular-nums">
+                          {formatNumber(c.avgMmr)}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono text-slate-200 tabular-nums">
+                          {c.avgCopsRating !== null ? c.avgCopsRating.toFixed(2) : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums">
+                          {clanPeriod === 'weekly' ? (
+                            <span
+                              className={
+                                c.weeklyMmrGained > 0
+                                  ? 'text-emerald-400 font-semibold'
+                                  : c.weeklyMmrGained < 0
+                                    ? 'text-red-400'
+                                    : 'text-slate-400'
+                              }
+                            >
+                              {c.weeklyMmrGained > 0 ? `+${c.weeklyMmrGained}` : c.weeklyMmrGained} ({c.weeklyWins}W)
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">
+                              {formatNumber(c.seasonWins)}W–{formatNumber(c.seasonLosses)}L
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pl-3 pr-4 text-right">
+                          <Link
+                            to={`/clan/${encodeURIComponent(c.clanId)}`}
+                            className="inline-flex items-center rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20 whitespace-nowrap"
+                          >
+                            Scout →
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Live Leaderboard Presence Scanner */}
           <div className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#121720] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <p className="text-sm font-semibold text-white">
@@ -396,7 +572,7 @@ export function LeaderboardsView({
               </p>
               <p className="text-xs text-slate-400">
                 Aggregated from {clanPoolEntries.length} ranked players across {clanPagesScanned}{' '}
-                scanned page{clanPagesScanned === 1 ? '' : 's'}. Scan deeper to expand clan rosters.
+                scanned page{clanPagesScanned === 1 ? '' : 's'}. Scan deeper to automatically index more clan rosters.
               </p>
             </div>
             <button

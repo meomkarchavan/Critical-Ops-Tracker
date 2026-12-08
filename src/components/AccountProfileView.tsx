@@ -1,31 +1,60 @@
 import {
+  Bell,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   Link2,
   LogOut,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UserCheck,
+  UserMinus,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/AuthContext';
 import { formatNumber, getRankLabel } from '../lib/constants';
 import {
   deletePlayerArchive,
+  fetchMyAlertChannels,
   fetchMyClaimsAndDisputes,
+  fetchMyFollows,
+  fetchVapidPublicKey,
   startIgnClaimApi,
   submitOwnershipDispute,
+  subscribeWebPushApi,
   syncCommunityPlayer,
+  testMyAlertChannels,
+  triggerPlayerHistoryDownload,
+  unfollowPlayerApi,
+  unsubscribeWebPushApi,
+  updateMyAlertChannels,
   updateMySocials,
   updatePlayerVisibility,
   verifyIgnClaimApi,
+  type FollowedPlayerItem,
   type IgnClaimItem,
   type OwnershipDisputeItem,
+  type UserAlertChannelsResponse,
 } from '../lib/hubApi';
+import { useI18n } from '../lib/i18n';
 import { RankEmblem } from './RankEmblem';
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
 
 interface AccountProfileViewProps {
   onSelectPlayerId: (userId: number) => void;
@@ -51,6 +80,7 @@ export function AccountProfileView({
 }: AccountProfileViewProps) {
   const { firebaseUser, account, myPlayers, signInWithGoogle, signOut, getIdToken, refreshAccount } =
     useAuth();
+  const { t } = useI18n();
 
   const [ytHandle, setYtHandle] = useState('');
   const [dcHandle, setDcHandle] = useState('');
@@ -71,20 +101,75 @@ export function AccountProfileView({
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
 
   const [busyPlayerId, setBusyPlayerId] = useState<number | null>(null);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  // Phase 2 & 3B: Following, Alert Channels & Web Push state
+  const [follows, setFollows] = useState<FollowedPlayerItem[]>([]);
+  const [channels, setChannels] = useState<UserAlertChannelsResponse['channels'] | null>(null);
+  const [discordWebhookInput, setDiscordWebhookInput] = useState('');
+  const [telegramChatInput, setTelegramChatInput] = useState('');
+  const [whatsappInput, setWhatsappInput] = useState('');
+  const [inAppEnabled, setInAppEnabled] = useState(true);
+  const [channelsSaving, setChannelsSaving] = useState(false);
+  const [testingChannels, setTestingChannels] = useState(false);
+
+  const [pushSupported, setPushSupported] = useState(false);
+  const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => {
     setYtHandle(account?.youtubeHandle ?? '');
     setDcHandle(account?.discordHandle ?? '');
   }, [account?.youtubeHandle, account?.discordHandle]);
 
+  useEffect(() => {
+    const supported =
+      typeof window !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window &&
+      'Notification' in window;
+    setPushSupported(supported);
+    if (!supported) return;
+
+    let active = true;
+    fetchVapidPublicKey()
+      .then((res) => {
+        if (active && res.configured && res.publicKey) {
+          setVapidPublicKey(res.publicKey);
+        }
+      })
+      .catch(() => {});
+
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => {
+        if (active) setPushSubscribed(Boolean(sub));
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadClaimsAndDisputes = useCallback(async () => {
     const token = await getIdToken();
     if (!token) return;
     try {
-      const res = await fetchMyClaimsAndDisputes(token);
+      const [res, followRes, chRes] = await Promise.all([
+        fetchMyClaimsAndDisputes(token),
+        fetchMyFollows(token),
+        fetchMyAlertChannels(token),
+      ]);
       setMyClaims(res.claims);
       setMyDisputes(res.disputes);
+      setFollows(followRes.follows);
+      setChannels(chRes.channels);
+      setTelegramChatInput(chRes.channels.telegramChatId ?? '');
+      setWhatsappInput(chRes.channels.whatsappPhone ?? '');
+      setInAppEnabled(chRes.channels.inAppEnabled);
     } catch {
       // Non-fatal
     }
@@ -95,6 +180,160 @@ export function AccountProfileView({
       loadClaimsAndDisputes();
     }
   }, [firebaseUser, loadClaimsAndDisputes]);
+
+  const handleSaveAlertChannels = async (e: FormEvent) => {
+    e.preventDefault();
+    const token = await getIdToken();
+    if (!token) return;
+    setChannelsSaving(true);
+    try {
+      const payload: Parameters<typeof updateMyAlertChannels>[1] = {
+        telegramChatId: telegramChatInput,
+        whatsappPhone: whatsappInput,
+        inAppEnabled,
+      };
+      if (discordWebhookInput.trim()) {
+        payload.discordWebhookUrl = discordWebhookInput.trim();
+      }
+      const res = await updateMyAlertChannels(token, payload);
+      setChannels(res.channels);
+      setDiscordWebhookInput('');
+      onNotify('Saved your alert delivery channels.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to save alert channels.');
+    } finally {
+      setChannelsSaving(false);
+    }
+  };
+
+  const handleClearDiscordWebhook = async () => {
+    const token = await getIdToken();
+    if (!token) return;
+    setChannelsSaving(true);
+    try {
+      const res = await updateMyAlertChannels(token, { discordWebhookUrl: '' });
+      setChannels(res.channels);
+      onNotify('Removed saved Discord webhook.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to remove Discord webhook.');
+    } finally {
+      setChannelsSaving(false);
+    }
+  };
+
+  const handleGenerateTelegramCode = async () => {
+    const token = await getIdToken();
+    if (!token) return;
+    setChannelsSaving(true);
+    try {
+      const res = await updateMyAlertChannels(token, { generateTelegramCode: true });
+      setChannels(res.channels);
+      onNotify(`Generated Telegram link code: ${res.channels.telegramLinkCode}`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to generate code.');
+    } finally {
+      setChannelsSaving(false);
+    }
+  };
+
+  const handleSendTestPing = async () => {
+    const token = await getIdToken();
+    if (!token) return;
+    setTestingChannels(true);
+    try {
+      const { result } = await testMyAlertChannels(token);
+      const parts = [
+        result.inApp ? 'In-App ✓' : null,
+        result.discord === true ? 'Discord ✓' : result.discord === false ? 'Discord failed' : null,
+        result.telegram === true ? 'Telegram ✓' : result.telegram === false ? 'Telegram failed' : null,
+        result.whatsapp === true ? 'WhatsApp ✓' : result.whatsapp === false ? 'WhatsApp failed' : null,
+      ].filter(Boolean);
+      onNotify(`Test ping finished: ${parts.join(' · ') || 'No channels configured'}`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Test ping failed.');
+    } finally {
+      setTestingChannels(false);
+    }
+  };
+
+  const handleToggleWebPush = async () => {
+    const token = await getIdToken();
+    if (!token) return;
+    if (!pushSupported) {
+      onNotify('Web Push is not supported in this browser.');
+      return;
+    }
+    setPushBusy(true);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (existing || pushSubscribed) {
+        const endpoint = existing?.endpoint;
+        if (existing) {
+          await existing.unsubscribe().catch(() => {});
+        }
+        await unsubscribeWebPushApi(token, endpoint);
+        setPushSubscribed(false);
+        await loadClaimsAndDisputes();
+        onNotify('Disabled browser push notifications.');
+      } else {
+        if (!vapidPublicKey) {
+          onNotify('Server VAPID keys are not configured yet.');
+          return;
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          onNotify('Notification permission was not granted.');
+          return;
+        }
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+        });
+        const json = sub.toJSON();
+        if (!sub.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+          throw new Error('Browser returned an incomplete push subscription.');
+        }
+        await subscribeWebPushApi(token, {
+          endpoint: sub.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+        });
+        setPushSubscribed(true);
+        await loadClaimsAndDisputes();
+        onNotify('Enabled browser & phone push alerts!');
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to update Web Push subscription.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleExportPlayer = async (copsUserId: number, format: 'csv' | 'json') => {
+    const key = `${copsUserId}:${format}`;
+    setExportingKey(key);
+    try {
+      const token = await getIdToken();
+      await triggerPlayerHistoryDownload(copsUserId, format, token);
+      onNotify(`Exported match history as ${format.toUpperCase()}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  const handleUnfollow = async (targetId: number, username: string) => {
+    const token = await getIdToken();
+    if (!token) return;
+    try {
+      await unfollowPlayerApi(token, targetId);
+      setFollows((prev) => prev.filter((f) => f.targetCopsUserId !== targetId));
+      onNotify(`Unfollowed ${username}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to unfollow.');
+    }
+  };
 
   const handleSaveSocials = async (e: FormEvent) => {
     e.preventDefault();
@@ -256,7 +495,7 @@ export function AccountProfileView({
       {/* Account Header */}
       <section className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#121720] p-6 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-semibold text-amber-400">Account Settings & Verification</p>
+          <p className="text-xs font-semibold text-amber-400">{t('account_title')}</p>
           <h1 className="mt-1 font-display text-3xl font-bold text-white">
             {account?.displayName ?? firebaseUser.displayName ?? 'Player Account'}
           </h1>
@@ -366,6 +605,26 @@ export function AccountProfileView({
                   >
                     {p.isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                     {p.isHidden ? 'Show on Board' : 'Hide from Board'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={exportingKey === `${p.copsUserId}:csv`}
+                    onClick={() => handleExportPlayer(p.copsUserId, 'csv')}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 hover:text-amber-400 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {t('profile_export_csv')}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={exportingKey === `${p.copsUserId}:json`}
+                    onClick={() => handleExportPlayer(p.copsUserId, 'json')}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 hover:text-amber-400 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {t('profile_export_json')}
                   </button>
 
                   {confirmDeleteId === p.copsUserId ? (
@@ -636,6 +895,217 @@ export function AccountProfileView({
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Phase 2: Following & Alert Channels */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-6 lg:col-span-7 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-amber-400" />
+                <h2 className="font-display text-2xl font-bold text-white">
+                  {t('account_alert_channels')}
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Receive instant alerts when players you follow rank up, hit new peak MMR, go on a win streak, or go live on /live.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={testingChannels}
+              onClick={handleSendTestPing}
+              className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {testingChannels ? 'Sending...' : 'Send Test Ping'}
+            </button>
+          </div>
+
+          {/* Phase 3B: Browser / Phone Push Alerts Card */}
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-amber-500/20 bg-[#0A0D12] p-3.5 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5">
+              <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <div>
+                <p className="text-xs font-semibold text-white">{t('account_push_title')}</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {!pushSupported
+                    ? 'This browser does not support Web Push notifications.'
+                    : !vapidPublicKey && !channels?.serverCapabilities.webPushConfigured
+                      ? 'Optional · Requires server VAPID_PUBLIC_KEY & VAPID_PRIVATE_KEY.'
+                      : pushSubscribed || (channels?.webPushSubscriptionCount ?? 0) > 0
+                        ? `Active on ${Math.max(1, channels?.webPushSubscriptionCount ?? 0)} device(s). Alerts fire even when the tab is closed.`
+                        : 'Get instant rank-up, peak MMR, and live creator alerts on Android, desktop, or installed iOS PWA.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={
+                pushBusy ||
+                !pushSupported ||
+                (!pushSubscribed && !vapidPublicKey && !channels?.serverCapabilities.webPushConfigured)
+              }
+              onClick={handleToggleWebPush}
+              className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer ${
+                pushSubscribed
+                  ? 'border border-red-500/35 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                  : 'bg-amber-500 text-[#0A0D12] hover:bg-amber-400'
+              }`}
+            >
+              {pushBusy
+                ? 'Updating...'
+                : pushSubscribed
+                  ? t('account_push_disable')
+                  : t('account_push_enable')}
+            </button>
+          </div>
+
+          <form onSubmit={handleSaveAlertChannels} className="space-y-4">
+            <label className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#0A0D12] px-3.5 py-2.5 text-xs text-slate-200 cursor-pointer">
+              <span>In-App Navbar Notification Bell</span>
+              <input
+                type="checkbox"
+                checked={inAppEnabled}
+                onChange={(e) => setInAppEnabled(e.target.checked)}
+                className="h-4 w-4 accent-amber-500"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-medium text-slate-300">Discord Webhook URL</label>
+                {channels?.hasDiscordWebhook && (
+                  <button
+                    type="button"
+                    onClick={handleClearDiscordWebhook}
+                    className="text-[11px] text-red-400 hover:underline cursor-pointer"
+                  >
+                    Remove saved webhook
+                  </button>
+                )}
+              </div>
+              {channels?.discordWebhookMasked && (
+                <p className="font-mono text-[11px] text-emerald-400">
+                  Saved: {channels.discordWebhookMasked}
+                </p>
+              )}
+              <input
+                type="url"
+                value={discordWebhookInput}
+                onChange={(e) => setDiscordWebhookInput(e.target.value)}
+                placeholder="https://discord.com/api/webhooks/..."
+                className="h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 text-xs text-white focus:border-amber-500 focus:outline-none"
+              />
+              <p className="text-[11px] text-slate-500">
+                Strictly validated Discord webhook URLs only. Your token is masked after saving.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-medium text-slate-300">Telegram Chat ID</label>
+                <span className="font-mono text-[10px] text-slate-500">
+                  {channels?.serverCapabilities.telegramConfigured
+                    ? 'Bot Ready'
+                    : 'Optional · Requires server TELEGRAM_BOT_TOKEN'}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={telegramChatInput}
+                  onChange={(e) => setTelegramChatInput(e.target.value)}
+                  placeholder="e.g. 123456789"
+                  className="h-9 flex-1 rounded-md border border-white/10 bg-[#0A0D12] px-3 font-mono text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateTelegramCode}
+                  disabled={channelsSaving}
+                  className="rounded-md border border-white/15 bg-white/[0.04] px-3 text-xs font-medium text-slate-200 hover:border-amber-500/40 whitespace-nowrap cursor-pointer"
+                >
+                  Generate Code
+                </button>
+              </div>
+              {channels?.telegramLinkCode && (
+                <p className="font-mono text-[11px] text-amber-400">
+                  Link Code: {channels.telegramLinkCode}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-medium text-slate-300">WhatsApp Phone (E.164)</label>
+                <span className="font-mono text-[10px] text-slate-500">
+                  {channels?.serverCapabilities.whatsappConfigured
+                    ? 'Enabled'
+                    : 'Optional · Admin-Enabled'}
+                </span>
+              </div>
+              <input
+                type="text"
+                value={whatsappInput}
+                onChange={(e) => setWhatsappInput(e.target.value)}
+                placeholder="+919876543210"
+                className="h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 font-mono text-xs text-white focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={channelsSaving}
+              className="rounded-md bg-amber-500 px-4 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+            >
+              {channelsSaving ? 'Saving Channels...' : 'Save Alert Channels'}
+            </button>
+          </form>
+        </div>
+
+        <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-6 lg:col-span-5 space-y-3">
+          <h3 className="font-display text-2xl font-bold text-white">
+            Followed Players ({follows.length})
+          </h3>
+          <p className="text-xs text-slate-400">
+            Click Follow Alerts on any player profile or /live streamer card to track their rank-ups, peak MMR, streaks, and live sessions.
+          </p>
+
+          {follows.length === 0 ? (
+            <p className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-xs text-slate-400">
+              You aren&apos;t following any players yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {follows.map((f) => (
+                <div key={f.id} className="flex items-center justify-between gap-2 py-2.5">
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayerId(f.targetCopsUserId)}
+                      className="truncate text-xs font-semibold text-white hover:text-amber-400 cursor-pointer"
+                    >
+                      {f.clanTag ? `[${f.clanTag}] ` : ''}
+                      {f.username}
+                    </button>
+                    <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      {getRankLabel(f.currentRank)} · {formatNumber(f.currentMmr)} MMR
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleUnfollow(f.targetCopsUserId, f.username)}
+                    className="inline-flex items-center gap-1 rounded border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:border-red-500/40 hover:text-red-300 cursor-pointer shrink-0"
+                  >
+                    <UserMinus className="h-3 w-3" />
+                    Unfollow
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>

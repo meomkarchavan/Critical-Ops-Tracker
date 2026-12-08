@@ -1,8 +1,10 @@
-import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   matchPlayers,
   matches,
+  playerMatchRatings,
+  playerStreaks,
   predictionBets,
   predictions,
   profileSnapshots,
@@ -14,8 +16,16 @@ import {
   users,
   weaponSnapshots,
 } from '../db/schema.ts';
+import { emitAlertEvent } from '../db/alerts.ts';
 import { computeAndPersistMatchRatings, refreshPlayerRatingSummary } from '../db/ratings.ts';
 import { refreshPlayerStreaksAndMilestones } from '../db/goals.ts';
+import { syncPlayerPeriodicQuests } from '../db/quests.ts';
+import { indexPlayerClan } from '../db/clans.ts';
+import {
+  evaluateLiveEventsAfterSync,
+  type SyncedMatchRecapContext,
+} from '../db/liveEvents.ts';
+import { MAPS_BY_ID, getRankLabel } from '../lib/constants.ts';
 import { copsQueue, type QueuePriority } from './copsQueue.ts';
 
 export const copsRateState = copsQueue.rateLimit;
@@ -95,7 +105,7 @@ interface RawProfile {
     }>;
   };
   clan?: {
-    basic_info?: { name: string; tag: string };
+    basic_info?: { id?: number; name: string; tag: string };
   } | null;
 }
 
@@ -217,6 +227,15 @@ export async function resolveAndBackfillUsernames(
           if (pr?.basic_info?.user_id && pr.basic_info.name) {
             nameMap.set(pr.basic_info.user_id, pr.basic_info.name);
             newlyResolved.set(pr.basic_info.user_id, pr.basic_info.name);
+            void indexPlayerClan({
+              copsUserId: pr.basic_info.user_id,
+              username: pr.basic_info.name,
+              clanId: pr.clan?.basic_info?.id ?? null,
+              clanTag: pr.clan?.basic_info?.tag ?? null,
+              clanName: pr.clan?.basic_info?.name ?? null,
+              currentMmr: pr.stats?.ranked?.mmr ?? 0,
+              currentRank: pr.stats?.ranked?.rank ?? 0,
+            }).catch(() => {});
           }
         }
       } catch {
@@ -260,6 +279,22 @@ export async function syncRegisteredPlayer(copsUserId: number): Promise<SyncResu
   if (!existing) {
     throw new Error('Player is not registered for community tracking.');
   }
+
+  // Capture pre-sync baselines for Phase 2 alert event detection (zero extra C-Ops API calls)
+  const prevRank = existing.currentRank;
+  const [peakRows, prevStreakRows] = await Promise.all([
+    db
+      .select({ maxMmr: sql<number>`COALESCE(MAX(${profileSnapshots.mmr}), 0)` })
+      .from(profileSnapshots)
+      .where(eq(profileSnapshots.copsUserId, copsUserId)),
+    db
+      .select({ winStreak: playerStreaks.winStreak })
+      .from(playerStreaks)
+      .where(eq(playerStreaks.copsUserId, copsUserId))
+      .limit(1),
+  ]);
+  const prevPeakMmr = Math.max(Number(peakRows[0]?.maxMmr ?? 0), existing.currentMmr);
+  const prevWinStreak = prevStreakRows[0]?.winStreak ?? 0;
 
   // 1. Fetch fresh profile
   const profilesRes = await fetchCopsApiJson<RawProfile[] | RawProfile>(
@@ -352,6 +387,15 @@ export async function syncRegisteredPlayer(copsUserId: number): Promise<SyncResu
   let newMatchesSaved = 0;
   let possibleGap = existing.possibleGap;
   let newestMatchAt = existing.lastMatchAt ?? 0;
+  const newlySavedMatches: Array<
+    SyncedMatchRecapContext & {
+      adr: number;
+      mapId: number;
+      scoreTeam0: number;
+      scoreTeam1: number;
+      team: number;
+    }
+  > = [];
 
   try {
     const historyRes = await fetchCopsApiJson<RawMatchHistory[] | { matches?: RawMatchHistory[] }>(
@@ -443,6 +487,58 @@ export async function syncRegisteredPlayer(copsUserId: number): Promise<SyncResu
 
           try {
             await computeAndPersistMatchRatings(m.id);
+
+            // Emit big_match alert if the synced player dropped 25+ kills or 1.45+ C-Ops Rating
+            const meInMatch = m.players.find((p) => p.user_id === copsUserId);
+            if (meInMatch) {
+              const rRows = await db
+                .select({
+                  finalRating: playerMatchRatings.finalRating,
+                  adr: playerMatchRatings.adr,
+                })
+                .from(playerMatchRatings)
+                .where(
+                  and(
+                    eq(playerMatchRatings.matchId, m.id),
+                    eq(playerMatchRatings.copsUserId, copsUserId)
+                  )
+                )
+                .limit(1);
+              const myRating = rRows[0]?.finalRating ?? 0;
+              const myAdr = rRows[0]?.adr ?? 0;
+              newlySavedMatches.push({
+                matchId: m.id,
+                gameType: m.game_type,
+                endedAt: m.ended_at,
+                won: meInMatch.team === m.winning_team,
+                kills: meInMatch.kills,
+                deaths: meInMatch.deaths,
+                assists: meInMatch.assists,
+                finalRating: rRows[0] ? myRating : null,
+                adr: myAdr,
+                mapId: m.map_id,
+                scoreTeam0: m.scores?.[0] ?? 0,
+                scoreTeam1: m.scores?.[1] ?? 0,
+                team: meInMatch.team,
+              });
+              if (meInMatch.kills >= 25 || myRating >= 1.45) {
+                const mapName = MAPS_BY_ID[m.map_id] ?? `Map #${m.map_id}`;
+                await emitAlertEvent({
+                  dedupeKey: `big_match:${m.id}:${copsUserId}`,
+                  eventType: 'big_match',
+                  copsUserId,
+                  title: `BIG MATCH POP-OFF · ${profile.basic_info.name}`,
+                  message: `Dropped ${meInMatch.kills}/${meInMatch.deaths}/${meInMatch.assists} (${myRating.toFixed(2)} Rating) on ${mapName}!`,
+                  payload: {
+                    matchId: m.id,
+                    kills: meInMatch.kills,
+                    deaths: meInMatch.deaths,
+                    rating: Number(myRating.toFixed(2)),
+                    mapName,
+                  },
+                });
+              }
+            }
           } catch (ratingErr) {
             console.warn(`Rating computation deferred for match ${m.id}:`, ratingErr);
           }
@@ -495,10 +591,17 @@ export async function syncRegisteredPlayer(copsUserId: number): Promise<SyncResu
   const syncPriority =
     ageSec <= 3600 ? 'active' : ageSec <= 86400 ? 'normal' : 'idle';
 
+  const resolvedClanId = profile.clan?.basic_info?.id
+    ? String(profile.clan.basic_info.id)
+    : profile.clan?.basic_info?.tag
+      ? `tag:${profile.clan.basic_info.tag.trim().toUpperCase()}`
+      : null;
+
   await db
     .update(registeredPlayers)
     .set({
       username: profile.basic_info.name,
+      clanId: resolvedClanId,
       clanTag: profile.clan?.basic_info?.tag ?? null,
       clanName: profile.clan?.basic_info?.name ?? null,
       currentSeasonNumber: latestSeason,
@@ -533,16 +636,139 @@ export async function syncRegisteredPlayer(copsUserId: number): Promise<SyncResu
     })
     .where(eq(registeredPlayers.copsUserId, copsUserId));
 
-  // 6. Refresh C-Ops Rating summary, Consistency Score, Streaks & Milestones
+  // 6. Refresh C-Ops Rating summary, Consistency Score, Streaks & Milestones + Phase 2 Quests & Alerts + Phase 3A Clan Index
   try {
+    void indexPlayerClan({
+      copsUserId,
+      username: profile.basic_info.name,
+      clanId: profile.clan?.basic_info?.id ?? resolvedClanId,
+      clanTag: profile.clan?.basic_info?.tag ?? null,
+      clanName: profile.clan?.basic_info?.name ?? null,
+      currentMmr: ranked.mmr,
+      currentRank: ranked.rank,
+      region: existing.regionTag,
+    }).catch(() => {});
     await refreshPlayerRatingSummary(copsUserId);
     await refreshPlayerStreaksAndMilestones(copsUserId);
+    await syncPlayerPeriodicQuests(copsUserId);
+
+    // Emit rank_up, new_peak_mmr, and win_streak alerts from existing sync data
+    if (prevRank > 0 && ranked.rank > prevRank) {
+      await emitAlertEvent({
+        dedupeKey: `rank_up:${copsUserId}:${ranked.rank}:S${latestSeason}`,
+        eventType: 'rank_up',
+        copsUserId,
+        title: `RANK UP · ${profile.basic_info.name}`,
+        message: `Promoted from ${getRankLabel(prevRank)} to ${getRankLabel(ranked.rank)} (${ranked.mmr.toLocaleString()} MMR)!`,
+        payload: { prevRank, newRank: ranked.rank, mmr: ranked.mmr, season: latestSeason },
+      });
+    }
+
+    if (prevPeakMmr > 0 && ranked.mmr > prevPeakMmr) {
+      await emitAlertEvent({
+        dedupeKey: `new_peak_mmr:${copsUserId}:${ranked.mmr}:S${latestSeason}`,
+        eventType: 'new_peak_mmr',
+        copsUserId,
+        title: `NEW PEAK MMR · ${profile.basic_info.name}`,
+        message: `Hit a new peak of ${ranked.mmr.toLocaleString()} MMR (+${ranked.mmr - prevPeakMmr} over prior best)!`,
+        payload: { prevPeakMmr, newPeakMmr: ranked.mmr, season: latestSeason },
+      });
+    }
+
+    const updatedStreakRows = await db
+      .select({ winStreak: playerStreaks.winStreak })
+      .from(playerStreaks)
+      .where(eq(playerStreaks.copsUserId, copsUserId))
+      .limit(1);
+    const newStreak = updatedStreakRows[0]?.winStreak ?? 0;
+    if (
+      newStreak >= 5 &&
+      newStreak > prevWinStreak &&
+      (newStreak === 5 || newStreak === 7 || newStreak >= 10)
+    ) {
+      await emitAlertEvent({
+        dedupeKey: `win_streak:${copsUserId}:${newStreak}:${today}`,
+        eventType: 'win_streak',
+        copsUserId,
+        title: `${newStreak} WIN STREAK · ${profile.basic_info.name}`,
+        message: `On fire with ${newStreak} consecutive wins in Critical Ops!`,
+        payload: { winStreak: newStreak },
+      });
+    }
+    // Broadcast Post-Match Recap Pop-In when a live streamer completes a new match
+    if (newlySavedMatches.length > 0) {
+      const liveStreamerRows = await db
+        .select({
+          streamerId: streamerProfiles.id,
+          displayName: streamerProfiles.displayName,
+        })
+        .from(streamerProfiles)
+        .innerJoin(streamerLiveState, eq(streamerLiveState.streamerId, streamerProfiles.id))
+        .where(
+          and(
+            eq(streamerProfiles.copsUserId, copsUserId),
+            eq(streamerLiveState.isLive, true)
+          )
+        )
+        .limit(1);
+
+      const liveStreamer = liveStreamerRows[0];
+      if (liveStreamer) {
+        const latestMatch = [...newlySavedMatches].sort((a, b) => b.endedAt - a.endedAt)[0];
+        const mInfoRows = await db
+          .select({ lobbyAvgMmr: matches.lobbyAvgMmr })
+          .from(matches)
+          .where(eq(matches.id, latestMatch.matchId))
+          .limit(1);
+        const mapName = MAPS_BY_ID[latestMatch.mapId] ?? `Map #${latestMatch.mapId}`;
+        const myScore = latestMatch.team === 0 ? latestMatch.scoreTeam0 : latestMatch.scoreTeam1;
+        const oppScore = latestMatch.team === 0 ? latestMatch.scoreTeam1 : latestMatch.scoreTeam0;
+        const mmrDelta = latestMatch.gameType === 1 ? ranked.mmr - existing.currentMmr : 0;
+        const lobbyAvgMmr = mInfoRows[0]?.lobbyAvgMmr ?? ranked.mmr;
+        const copsRating = Number((latestMatch.finalRating ?? 1).toFixed(2));
+        const adr = Math.round(latestMatch.adr || 0);
+
+        await emitAlertEvent({
+          dedupeKey: `post_match_recap:${latestMatch.matchId}:${copsUserId}`,
+          eventType: 'post_match_recap',
+          copsUserId,
+          streamerId: liveStreamer.streamerId,
+          title: `${latestMatch.won ? 'MATCH WIN' : 'MATCH LOSS'} · ${mapName} (${myScore}–${oppScore})`,
+          message: `${copsRating.toFixed(2)} Rating · ${latestMatch.kills}/${latestMatch.deaths}/${latestMatch.assists} · ${adr} ADR · ${mmrDelta >= 0 ? '+' : ''}${mmrDelta} MMR`,
+          payload: {
+            matchId: latestMatch.matchId,
+            mapName,
+            score: `${myScore}–${oppScore}`,
+            won: latestMatch.won,
+            kills: latestMatch.kills,
+            deaths: latestMatch.deaths,
+            assists: latestMatch.assists,
+            adr,
+            copsRating,
+            lobbyAvgMmr,
+            mmrDelta,
+          },
+        });
+      }
+    }
   } catch (aggErr) {
     console.warn(`Post-sync ratings/streaks refresh skipped for ${copsUserId}:`, aggErr);
   }
 
   // 7. Auto-resolve open viewer predictions if a newer match concluded
   await autoResolvePredictionsForPlayer(copsUserId);
+
+  // 8. Evaluate active Live Events (Marathons, Duels, Chat Roulette, Gauntlets/Death-Tax)
+  try {
+    await evaluateLiveEventsAfterSync({
+      copsUserId,
+      rankedWeapons,
+      casualWeapons,
+      newlySavedMatches,
+    });
+  } catch (liveEvtErr) {
+    console.warn(`Live events evaluation deferred for ${copsUserId}:`, liveEvtErr);
+  }
 
   invalidateCachePrefix('community:');
   invalidateCachePrefix('squad:');
@@ -695,10 +921,17 @@ export async function syncDueSquadsBatch(): Promise<boolean> {
       );
       const ranked = profile.stats.ranked;
 
+      const batchClanId = profile.clan?.basic_info?.id
+        ? String(profile.clan.basic_info.id)
+        : profile.clan?.basic_info?.tag
+          ? `tag:${profile.clan.basic_info.tag.trim().toUpperCase()}`
+          : null;
+
       await db
         .update(registeredPlayers)
         .set({
           username: profile.basic_info.name,
+          clanId: batchClanId,
           clanTag: profile.clan?.basic_info?.tag ?? null,
           clanName: profile.clan?.basic_info?.name ?? null,
           currentSeasonNumber: latestSeason,
@@ -725,6 +958,16 @@ export async function syncDueSquadsBatch(): Promise<boolean> {
           lastSyncedAt: new Date(),
         })
         .where(eq(registeredPlayers.copsUserId, uid));
+
+      void indexPlayerClan({
+        copsUserId: uid,
+        username: profile.basic_info.name,
+        clanId: profile.clan?.basic_info?.id ?? batchClanId,
+        clanTag: profile.clan?.basic_info?.tag ?? null,
+        clanName: profile.clan?.basic_info?.name ?? null,
+        currentMmr: ranked.mmr,
+        currentRank: ranked.rank,
+      }).catch(() => {});
 
       const lastSnapRows = await db
         .select()

@@ -7,6 +7,75 @@ import {
   streamerProfiles,
 } from '../db/schema.ts';
 import { invalidateCachePrefix } from './syncEngine.ts';
+import { emitAlertEvent } from '../db/alerts.ts';
+
+export interface LiveSummaryPayload {
+  liveCount: number;
+  featured: {
+    streamerId: number;
+    copsUserId: number;
+    displayName: string;
+    platform: string;
+    streamTitle: string | null;
+    viewerCount: number;
+  } | null;
+  updatedAt: number;
+}
+
+let liveSummaryCache: LiveSummaryPayload | null = null;
+
+export function invalidateLiveSummaryCache(): void {
+  liveSummaryCache = null;
+}
+
+export async function refreshLiveSummaryCache(): Promise<LiveSummaryPayload> {
+  const liveRows = await db
+    .select({
+      streamerId: streamerProfiles.id,
+      copsUserId: streamerProfiles.copsUserId,
+      displayName: streamerProfiles.displayName,
+      isFeatured: streamerProfiles.isFeatured,
+      platform: streamerLiveState.platform,
+      streamTitle: streamerLiveState.streamTitle,
+      viewerCount: streamerLiveState.viewerCount,
+      startedAt: streamerLiveState.startedAt,
+    })
+    .from(streamerLiveState)
+    .innerJoin(streamerProfiles, eq(streamerLiveState.streamerId, streamerProfiles.id))
+    .where(and(eq(streamerLiveState.isLive, true), eq(streamerProfiles.isApproved, true)));
+
+  liveRows.sort((a, b) => {
+    if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+    if (b.viewerCount !== a.viewerCount) return b.viewerCount - a.viewerCount;
+    const aMs = a.startedAt ? new Date(a.startedAt).getTime() : 0;
+    const bMs = b.startedAt ? new Date(b.startedAt).getTime() : 0;
+    return bMs - aMs;
+  });
+
+  const top = liveRows[0] ?? null;
+  liveSummaryCache = {
+    liveCount: liveRows.length,
+    featured: top
+      ? {
+          streamerId: top.streamerId,
+          copsUserId: top.copsUserId,
+          displayName: top.displayName,
+          platform: top.platform,
+          streamTitle: top.streamTitle,
+          viewerCount: top.viewerCount,
+        }
+      : null,
+    updatedAt: Date.now(),
+  };
+  return liveSummaryCache;
+}
+
+export async function getCachedLiveSummary(): Promise<LiveSummaryPayload> {
+  if (liveSummaryCache && Date.now() - liveSummaryCache.updatedAt < 60_000) {
+    return liveSummaryCache;
+  }
+  return refreshLiveSummaryCache();
+}
 
 interface LiveDetection {
   isLive: boolean;
@@ -408,6 +477,27 @@ export async function runLivePollerTick(): Promise<void> {
         });
       }
 
+      if (!prev?.isLive) {
+        const startSec = detected.startedAt
+          ? Math.floor(detected.startedAt.getTime() / 1000)
+          : nowSec;
+        await emitAlertEvent({
+          dedupeKey: `streamer_live:${streamer.id}:${Math.floor(startSec / 1800)}`,
+          eventType: 'streamer_live',
+          copsUserId: streamer.copsUserId,
+          streamerId: streamer.id,
+          title: `LIVE NOW · ${streamer.displayName}`,
+          message: detected.streamTitle
+            ? `${detected.streamTitle} (${detected.platform.toUpperCase()})`
+            : `${streamer.displayName} just went live on ${detected.platform.toUpperCase()}!`,
+          payload: {
+            streamerId: streamer.id,
+            platform: detected.platform,
+            streamUrl: detected.streamUrl,
+          },
+        });
+      }
+
       anyChanged = true;
       continue;
     }
@@ -458,6 +548,7 @@ export async function runLivePollerTick(): Promise<void> {
   if (anyChanged) {
     invalidateCachePrefix('live:');
   }
+  await refreshLiveSummaryCache();
 }
 
 let livePollerStarted = false;

@@ -1,10 +1,7 @@
 import {
-  Check,
   CheckCircle2,
   ExternalLink,
   Plus,
-  Search,
-  ShieldAlert,
   ShieldCheck,
   Trophy,
   UserPlus,
@@ -19,7 +16,6 @@ import {
   getRankAccentClass,
   getRankLabel,
 } from '../lib/constants';
-import { getHumanErrorMessage, lookupSinglePlayer } from '../lib/copsApi';
 import {
   createLfgPost,
   createSquadApi,
@@ -35,19 +31,20 @@ import {
   type SquadSummaryItem,
 } from '../lib/hubApi';
 import { t, type UiLang } from '../lib/i18n';
-import type { Profile } from '../lib/types';
 import { RankEmblem } from './RankEmblem';
+
+export type HubTab = 'leaderboard' | 'squads' | 'hall_of_fame' | 'lfg';
 
 interface CommunityHubViewProps {
   lang: UiLang;
+  forcedTab?: HubTab;
+  hideHeader?: boolean;
   onSelectPlayerId: (userId: number) => void;
   onComparePlayer: (query: string) => void;
   onOpenAccount: () => void;
   onOpenSquad: (slug: string) => void;
   onNotify: (msg: string) => void;
 }
-
-type HubTab = 'leaderboard' | 'squads' | 'hall_of_fame' | 'lfg' | 'ban_checker';
 
 const REGIONS = [
   { code: 'ALL', label: 'All Regions' },
@@ -72,6 +69,8 @@ const METRICS = [
 
 export function CommunityHubView({
   lang,
+  forcedTab,
+  hideHeader = false,
   onSelectPlayerId,
   onComparePlayer,
   onOpenAccount,
@@ -79,7 +78,8 @@ export function CommunityHubView({
   onNotify,
 }: CommunityHubViewProps) {
   const { firebaseUser, myPlayers, signInWithGoogle, getIdToken } = useAuth();
-  const [activeTab, setActiveTab] = useState<HubTab>('leaderboard');
+  const [internalTab, setInternalTab] = useState<HubTab>(forcedTab ?? 'leaderboard');
+  const activeTab: HubTab = forcedTab ?? internalTab;
 
   const verifiedPlayers = myPlayers.filter((p) => p.isVerified);
 
@@ -116,12 +116,6 @@ export function CommunityHubView({
   const [lfgNote, setLfgNote] = useState('');
   const [lfgSubmitting, setLfgSubmitting] = useState(false);
 
-  // Ban Checker state
-  const [banQuery, setBanQuery] = useState('');
-  const [banChecking, setBanChecking] = useState(false);
-  const [banProfile, setBanProfile] = useState<Profile | null>(null);
-  const [banError, setBanError] = useState<string | null>(null);
-
   const loadBoard = useCallback(async () => {
     setBoardLoading(true);
     try {
@@ -140,8 +134,10 @@ export function CommunityHubView({
   }, [period, metric, regionFilter, rankFilter]);
 
   useEffect(() => {
-    loadBoard();
-  }, [loadBoard]);
+    if (activeTab === 'leaderboard') {
+      loadBoard();
+    }
+  }, [activeTab, loadBoard]);
 
   const loadMySquads = useCallback(async () => {
     const token = await getIdToken();
@@ -269,109 +265,92 @@ export function CommunityHubView({
     }
   };
 
-  const handleBanCheck = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!banQuery.trim()) return;
-    setBanChecking(true);
-    setBanError(null);
-    setBanProfile(null);
-    try {
-      const prof = await lookupSinglePlayer(banQuery.trim());
-      setBanProfile(prof);
-    } catch (err) {
-      setBanError(getHumanErrorMessage(err).message);
-    } finally {
-      setBanChecking(false);
-    }
-  };
-
   return (
-    <div className="space-y-8 pb-16">
-      {/* Header & Unified Verification Status Banner */}
-      <section className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-        <div className="space-y-3">
-          <h1 className="font-display text-4xl font-bold tracking-tight text-white">
-            {t(lang, 'community_title')}
-          </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
-            Verified Critical Ops players automatically archive matches &amp; MMR snapshots in
-            PostgreSQL, compete on regional leaderboards, and form private Squads.
-          </p>
+    <div className={hideHeader ? 'space-y-6' : 'space-y-8 pb-16'}>
+      {!hideHeader && (
+        <section className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <div className="space-y-3">
+            <h1 className="font-display text-4xl font-bold tracking-tight text-white">
+              {t(lang, 'community_title')}
+            </h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
+              Verified Critical Ops players automatically archive matches &amp; MMR snapshots in
+              PostgreSQL, compete on regional leaderboards, and form private Squads.
+            </p>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {(
-              [
-                ['leaderboard', 'Community Leaderboard'],
-                ['squads', 'Squads'],
-                ['hall_of_fame', t(lang, 'hall_of_fame')],
-                ['lfg', t(lang, 'lfg_board')],
-                ['ban_checker', t(lang, 'ban_checker')],
-              ] as Array<[HubTab, string]>
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setActiveTab(key)}
-                className={`rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  activeTab === key
-                    ? 'bg-amber-500 text-[#0A0D12]'
-                    : 'border border-white/10 bg-[#121720] text-slate-300 hover:border-white/25 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {(
+                [
+                  ['leaderboard', 'Community Leaderboard'],
+                  ['squads', 'Squads'],
+                  ['hall_of_fame', t(lang, 'hall_of_fame')],
+                  ['lfg', t(lang, 'lfg_board')],
+                ] as Array<[HubTab, string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setInternalTab(key)}
+                  className={`rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    activeTab === key
+                      ? 'bg-amber-500 text-[#0A0D12]'
+                      : 'border border-white/10 bg-[#121720] text-slate-300 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
 
-        {/* Compact Verification CTA Card (replaces redundant Register Your IGN form) */}
-        <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-4 lg:w-[340px] shrink-0">
-          {verifiedPlayers.length > 0 ? (
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Verified & Archiving
-                </p>
-                <p className="mt-0.5 text-sm font-semibold text-white">
-                  {verifiedPlayers[0].username}
-                </p>
-                <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                  {board ? `${formatNumber(board.totalTrackedPlayers)} community players` : ''}
-                </p>
+          <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-4 lg:w-[340px] shrink-0">
+            {verifiedPlayers.length > 0 ? (
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Verified &amp; Archiving
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-white">
+                    {verifiedPlayers[0].username}
+                  </p>
+                  <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                    {board ? `${formatNumber(board.totalTrackedPlayers)} community players` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenAccount}
+                  className="rounded-md border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 hover:text-amber-400 cursor-pointer"
+                >
+                  Account
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onOpenAccount}
-                className="rounded-md border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 hover:text-amber-400 cursor-pointer"
-              >
-                Account
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-white">Claim & Verify Your IGN</p>
-                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                  {board ? `${formatNumber(board.totalTrackedPlayers)} tracked` : ''}
-                </span>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-white">Claim &amp; Verify Your IGN</p>
+                  <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                    {board ? `${formatNumber(board.totalTrackedPlayers)} tracked` : ''}
+                  </span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  Verify your Critical Ops IGN in your Account page to automatically archive matches,
+                  unlock C-Ops Rating, and join Squads.
+                </p>
+                <button
+                  type="button"
+                  onClick={firebaseUser ? onOpenAccount : signInWithGoogle}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-amber-500 px-3.5 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 cursor-pointer"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {firebaseUser ? 'Verify IGN in Account' : 'Sign In & Verify IGN'}
+                </button>
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-400">
-                Verify your Critical Ops IGN in your Account page to automatically archive matches,
-                unlock C-Ops Rating, and join Squads.
-              </p>
-              <button
-                type="button"
-                onClick={firebaseUser ? onOpenAccount : signInWithGoogle}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-amber-500 px-3.5 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 cursor-pointer"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                {firebaseUser ? 'Verify IGN in Account' : 'Sign In & Verify IGN'}
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* TAB 1: COMMUNITY LEADERBOARD */}
       {activeTab === 'leaderboard' && (
@@ -1065,88 +1044,6 @@ export function CommunityHubView({
         </section>
       )}
 
-      {/* TAB 6: PUBLIC ACCOUNT STANDING (BAN) CHECKER */}
-      {activeTab === 'ban_checker' && (
-        <section className="mx-auto max-w-2xl rounded-xl border border-white/[0.08] bg-[#121720] p-6">
-          <h2 className="font-display text-2xl font-bold text-white">
-            Public Account Standing Checker
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Verify whether a Critical Ops account has an active restriction reported by the official
-            Critical Ops Public API. Displays neutral official status only.
-          </p>
-
-          <form onSubmit={handleBanCheck} className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={banQuery}
-                onChange={(e) => setBanQuery(e.target.value)}
-                placeholder="Enter exact Critical Ops IGN or User ID..."
-                className="h-10 w-full rounded-md border border-white/10 bg-[#0A0D12] pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={banChecking || !banQuery.trim()}
-              className="h-10 rounded-md bg-amber-500 px-5 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
-            >
-              {banChecking ? 'Checking...' : 'Check Status'}
-            </button>
-          </form>
-
-          {banError && <p className="mt-3 text-xs text-red-400">{banError}</p>}
-
-          {banProfile && (
-            <div className="mt-5 rounded-lg border border-white/[0.08] bg-[#0A0D12] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => onSelectPlayerId(banProfile.basic_info.user_id)}
-                    className="font-display text-2xl font-bold text-white hover:text-amber-400 cursor-pointer"
-                  >
-                    {banProfile.clan?.basic_info?.tag
-                      ? `[${banProfile.clan.basic_info.tag}] `
-                      : ''}
-                    {banProfile.basic_info.name}
-                  </button>
-                  <p className="font-mono text-xs text-slate-400">
-                    ID {banProfile.basic_info.user_id} · Level{' '}
-                    {banProfile.basic_info.player_level.level}
-                  </p>
-                </div>
-
-                {banProfile.ban ? (
-                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-red-400">
-                    <ShieldAlert className="h-4 w-4" />
-                    <span>
-                      Restriction Active · Type {banProfile.ban.type} ·{' '}
-                      {banProfile.ban.days_left > 0
-                        ? `${banProfile.ban.days_left}d remaining`
-                        : 'Permanent'}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400">
-                    <ShieldCheck className="h-4 w-4" />
-                    <span>No Active Ban Reported</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-3 flex items-center gap-3 border-t border-white/[0.06] pt-3 text-xs text-slate-400">
-                <Check className="h-3.5 w-3.5 text-slate-500" />
-                <span>
-                  Friend invites: {banProfile.blocked_friend_requests ? 'Blocked' : 'Open'} · Clan
-                  invites: {banProfile.blocked_clan_requests ? 'Blocked' : 'Open'}
-                </span>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
     </div>
   );
 }

@@ -13,6 +13,8 @@ import { getRankLabel } from '../lib/constants.ts';
 import { canAccessRoomCode, selectNextQueuePlayers } from '../lib/queueFairness.ts';
 import { decryptRoomCode, encryptRoomCode } from '../lib/roomCrypto.ts';
 import { invalidateCachePrefix } from '../worker/syncEngine.ts';
+import { emitAlertEvent } from './alerts.ts';
+import { consumeUnusedPriorityPass } from './shop.ts';
 
 const ALLOWED_QUEUE_STATUSES = new Set(['open', 'paused', 'closed']);
 
@@ -384,15 +386,34 @@ export async function joinViewerQueue(queueId: number, userUid: string) {
     0
   );
 
+  const priorityBonus = await consumeUnusedPriorityPass(queue.streamerId, userUid);
+
   await db.insert(viewerQueueEntries).values({
     queueId: queue.id,
     userUid,
     copsUserId: verified.copsUserId,
     ign: verified.username,
     status: 'waiting',
-    priorityScore: 0,
+    priorityScore: priorityBonus,
     gamesPlayedToday,
     cooldownUntilRound,
+  });
+
+  await emitAlertEvent({
+    dedupeKey: `queue_join:${queue.id}:${userUid}:${Math.floor(Date.now() / 15000)}`,
+    eventType: 'queue_join',
+    copsUserId: verified.copsUserId,
+    streamerId: queue.streamerId,
+    title: priorityBonus > 0 ? `PRIORITY QUEUE JOIN · ${verified.username}` : `VIEWER QUEUE JOIN · ${verified.username}`,
+    message:
+      priorityBonus > 0
+        ? `${verified.username} (${getRankLabel(verified.currentRank)}) joined the viewer queue with a Priority Pass!`
+        : `${verified.username} (${getRankLabel(verified.currentRank)}) joined the viewer queue!`,
+    payload: {
+      queueId: queue.id,
+      copsUserId: verified.copsUserId,
+      priorityBonus,
+    },
   });
 
   invalidateCachePrefix('live:');
@@ -544,15 +565,35 @@ export async function updateQueueEntryByOwner(
 // ============================================================================
 // Chat Bot Viewer Queue Commands (!join, !leave, !queue) — 100% PostgreSQL
 // ============================================================================
+export interface BotChannelContext {
+  streamerId: number;
+  copsUserId: number;
+  streamerName: string;
+  streamerOwnerUid: string;
+  platform?: string;
+  chatUser?: string | null;
+  /** When true (GET /api/bot/text), !join/!leave only trust chatUser matched to a verified account */
+  strictChatUserAuth?: boolean;
+}
+
 export async function handleBotQueueCommand(
   cmd: '!join' | '!leave' | '!queue',
   arg: string,
-  callerUid?: string | null
+  callerUid?: string | null,
+  channelContext?: BotChannelContext | null
 ): Promise<string> {
   const tokens = arg.trim().split(/\s+/).filter(Boolean);
 
-  // Locate target streamer (matching first token or defaulting to first open queue)
+  // Locate target streamer (channel-bound first when channelContext is present)
   const findTargetStreamer = async (hint?: string) => {
+    if (channelContext && (!hint || channelContext.strictChatUserAuth)) {
+      const bound = await db
+        .select()
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.id, channelContext.streamerId))
+        .limit(1);
+      if (bound[0]) return bound[0];
+    }
     if (hint) {
       const clean = hint.replace(/^@/, '');
       const matched = await db
@@ -586,18 +627,55 @@ export async function handleBotQueueCommand(
   };
 
   if (cmd === '!queue') {
-    const streamer = await findTargetStreamer(tokens[0]);
+    const streamer = await findTargetStreamer(channelContext ? undefined : tokens[0]);
     if (!streamer) {
       return 'No active streamer viewer queues found right now. Visit /live to browse streamers.';
     }
     const state = await getPublicQueueState(streamer.id, null);
     const statusLabel = state.queue.status.toUpperCase();
     const playingList = state.nowPlaying.map((p) => p.ign).join(', ') || 'None';
-    const nextList = state.waiting.slice(0, 5).map((p) => `#${p.position} ${p.ign}`).join(' · ') || 'Queue is empty';
-    return `${streamer.displayName} Viewer Queue [${statusLabel}] · Now Playing: ${playingList} · Up Next (${state.totalWaiting} waiting): ${nextList}`;
+    const nextList =
+      state.waiting
+        .slice(0, 5)
+        .map((p) => `#${p.position} ${p.ign}`)
+        .join(' · ') || 'Queue is empty';
+    return `${streamer.displayName} Queue [${statusLabel}] · Playing: ${playingList} · Up Next (${state.totalWaiting}): ${nextList}`;
   }
 
-  // Resolve verified viewer UID from authenticated caller OR verified IGN/social handle argument
+  // Strict chat-bot mode (GET /api/bot/text): bind to authenticated streamerId and ONLY match verified chatUser
+  if (channelContext?.strictChatUserAuth && !callerUid) {
+    const streamer = await findTargetStreamer();
+    if (!streamer) {
+      return 'Viewer queue unavailable right now. Visit /live to join.';
+    }
+
+    const rawChatUser = (channelContext.chatUser ?? '').trim();
+    const targetUid = rawChatUser ? await resolveVerifiedUidByChatUser(rawChatUser) : null;
+    if (!targetUid) {
+      const who = rawChatUser ? `@${rawChatUser.replace(/^@/, '')}` : 'Viewer';
+      return `${who}: Link & verify your C-Ops IGN once at /live (add your handle in Account) to use ${cmd} in chat.`;
+    }
+
+    const queue = await ensureQueueForStreamer(streamer.id);
+    if (cmd === '!join') {
+      try {
+        const state = await joinViewerQueue(queue.id, targetUid);
+        const pos = state.callerAccess.myPosition;
+        const myEntry = state.callerAccess.myEntry;
+        if (myEntry && (myEntry.status === 'selected' || myEntry.status === 'playing')) {
+          return `${myEntry.ign} is SELECTED for ${streamer.displayName}'s lobby! Open /live while signed in for the private room code.`;
+        }
+        return `${myEntry?.ign ?? 'Player'} joined ${streamer.displayName}'s queue at #${pos ?? state.totalWaiting}! Room code stays private on /live.`;
+      } catch (err) {
+        return err instanceof Error ? err.message : 'Unable to join Viewer Queue.';
+      }
+    }
+
+    await leaveViewerQueue(queue.id, targetUid);
+    return `Removed from ${streamer.displayName}'s Viewer Queue.`;
+  }
+
+  // Standard / authenticated Studio Tester mode (POST /api/bot/command)
   let targetUid = callerUid ?? null;
   let streamerHint: string | undefined;
 
@@ -607,7 +685,6 @@ export async function handleBotQueueCommand(
       targetUid = await resolveVerifiedUidByHandleOrIgn(tokens.slice(1).join(' '));
     }
   } else if (tokens.length === 1) {
-    // Check if the single argument is a streamer or a viewer handle/IGN
     const maybeUid = !targetUid ? await resolveVerifiedUidByHandleOrIgn(tokens[0]) : null;
     if (maybeUid) {
       targetUid = maybeUid;
@@ -644,6 +721,53 @@ export async function handleBotQueueCommand(
   // !leave
   await leaveViewerQueue(queue.id, targetUid);
   return `Removed from ${streamer.displayName}'s Viewer Queue.`;
+}
+
+async function resolveVerifiedUidByChatUser(chatUser: string): Promise<string | null> {
+  const clean = chatUser.trim().replace(/^@/, '');
+  if (!clean) return null;
+
+  // 1. Exact match on linked YouTube or Discord handle (preferred & safest)
+  const handleUsers = await db
+    .select({ uid: users.uid })
+    .from(users)
+    .where(
+      or(
+        ilike(users.youtubeHandle, clean),
+        ilike(users.youtubeHandle, `@${clean}`),
+        ilike(users.discordHandle, clean)
+      )
+    )
+    .limit(2);
+  if (handleUsers.length === 1) {
+    const verified = await getVerifiedPlayerForUid(handleUsers[0].uid);
+    if (verified) return handleUsers[0].uid;
+  }
+
+  // 2. Exact match on verified registered IGN
+  const regRows = await db
+    .select({ ownerUid: registeredPlayers.ownerUid })
+    .from(registeredPlayers)
+    .where(and(ilike(registeredPlayers.username, clean), eq(registeredPlayers.isVerified, true)))
+    .limit(2);
+  if (regRows.length === 1 && regRows[0]?.ownerUid) {
+    return regRows[0].ownerUid;
+  }
+
+  // 3. Unique exact match on account displayName (skip generic default 'Player')
+  if (clean.toLowerCase() !== 'player') {
+    const displayUsers = await db
+      .select({ uid: users.uid })
+      .from(users)
+      .where(ilike(users.displayName, clean))
+      .limit(2);
+    if (displayUsers.length === 1) {
+      const verified = await getVerifiedPlayerForUid(displayUsers[0].uid);
+      if (verified) return displayUsers[0].uid;
+    }
+  }
+
+  return null;
 }
 
 async function resolveVerifiedUidByHandleOrIgn(identifier: string): Promise<string | null> {

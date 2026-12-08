@@ -1,8 +1,5 @@
 import type {
   ApiErrorDetail,
-  AutohostControlRequest,
-  AutohostCreateRequest,
-  AutohostGame,
   ClanStanding,
   LeaderboardEntry,
   LeaderboardResponse,
@@ -216,33 +213,6 @@ export async function fetchLeaderboard(
   return apiFetch<LeaderboardResponse>(`/api/cops/leaderboards?${params.toString()}`);
 }
 
-export async function createAutohostRoom(
-  req: AutohostCreateRequest
-): Promise<AutohostGame> {
-  const data = await apiFetch<{ autohost: AutohostGame }>('/api/cops/autohost/create', {
-    method: 'POST',
-    body: JSON.stringify(req),
-  });
-  return data.autohost;
-}
-
-export async function pollAutohostRooms(ids: number[]): Promise<AutohostGame[]> {
-  const clean = Array.from(new Set(ids.filter((id) => Number.isInteger(id) && id > 0))).slice(0, 50);
-  if (clean.length === 0) return [];
-  const params = new URLSearchParams({ ids: clean.join(',') });
-  const data = await apiFetch<{ autohosts: AutohostGame[] }>(
-    `/api/cops/autohost/poll?${params.toString()}`
-  );
-  return data.autohosts ?? [];
-}
-
-export async function controlAutohostRoom(req: AutohostControlRequest): Promise<void> {
-  await apiFetch<unknown>('/api/cops/autohost/control', {
-    method: 'POST',
-    body: JSON.stringify(req),
-  });
-}
-
 export function aggregateClansFromLeaderboard(entries: LeaderboardEntry[]): ClanStanding[] {
   const byClan = new Map<
     number,
@@ -325,7 +295,7 @@ export function getHumanErrorMessage(err: unknown): {
         return {
           title: 'API Token Not Configured',
           message:
-            'Add your Critical Ops Public API token as COPS_API_KEY in AI Studio Secrets to connect live player stats, leaderboards, and custom room hosting.',
+            'Add your Critical Ops Public API token as COPS_API_KEY in AI Studio Secrets to connect live player stats, leaderboards, and server status.',
           code: err.code,
         };
       case 'invalid_token':
@@ -339,9 +309,9 @@ export function getHumanErrorMessage(err: unknown): {
         };
       case 'insufficient_permissions':
         return {
-          title: 'Autohost Permission Required',
+          title: 'Insufficient API Permissions',
           message:
-            'This Critical Ops API token does not have the partner Autohost scope enabled. Player stats, leaderboards, and server status remain fully available.',
+            'This Critical Ops API token does not have permission for the requested endpoint. Player stats, leaderboards, and server status remain available.',
           code: err.code,
         };
       case 'rate_limited':
@@ -362,7 +332,7 @@ export function getHumanErrorMessage(err: unknown): {
         return {
           title: 'Game Server Unavailable',
           message:
-            'The selected Critical Ops game server is currently full, restarting, or not accepting new hosted rooms. Try another online regional server.',
+            'The Critical Ops game server service is temporarily unavailable or restarting. Try again shortly.',
           code: err.code,
         };
       default:

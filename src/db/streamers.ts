@@ -22,6 +22,9 @@ import {
   formatHms,
 } from '../lib/vodClipSync.ts';
 import { invalidateCachePrefix } from '../worker/syncEngine.ts';
+import { invalidateLiveSummaryCache } from '../worker/livePoller.ts';
+import { parseAlertSettings } from '../lib/phase2Helpers.ts';
+import { emitAlertEvent } from './alerts.ts';
 
 const ALLOWED_PLATFORMS = new Set(['twitch', 'youtube', 'kick', 'custom']);
 const ALLOWED_REGIONS = new Set(['IN', 'SG', 'EU', 'NA', 'SA', 'ME', 'AS', 'OC']);
@@ -95,6 +98,7 @@ export async function getMyStreamerProfile(userUid: string) {
   return {
     ...profile,
     languages: parsedLangs,
+    alertSettings: parseAlertSettings(profile.alertSettingsJson),
     liveState: liveRows[0] ?? null,
     queue: queueRows[0]
       ? {
@@ -401,6 +405,20 @@ export async function setManualLiveState(
         })
         .where(eq(streamSessions.id, openSessions[0].id));
     }
+
+    await emitAlertEvent({
+      dedupeKey: `streamer_live:${profile.id}:${Math.floor(nowSec / 1800)}`,
+      eventType: 'streamer_live',
+      copsUserId: profile.copsUserId,
+      streamerId: profile.id,
+      title: `LIVE NOW · ${profile.displayName}`,
+      message: `${title} (${platform.toUpperCase()})`,
+      payload: {
+        streamerId: profile.id,
+        platform,
+        streamUrl: validatedUrl,
+      },
+    });
   } else {
     await db
       .update(streamerLiveState)
@@ -422,6 +440,7 @@ export async function setManualLiveState(
   }
 
   invalidateCachePrefix('live:');
+  invalidateLiveSummaryCache();
   return getMyStreamerProfile(userUid);
 }
 

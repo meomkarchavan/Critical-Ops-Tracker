@@ -1,29 +1,56 @@
 import {
+  Bell,
+  BellRing,
   Check,
   Clock,
+  Coins,
   Copy,
+  Dices,
   ExternalLink,
   Eye,
   Flag,
+  Flame,
   Lock,
   Radio,
   RefreshCw,
   ShieldCheck,
+  ShoppingBag,
   Star,
+  Swords,
   Tv,
   Users,
+  Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { formatNumber } from '../lib/constants';
 import {
+  fetchChallenges,
   fetchLiveDirectory,
+  fetchLiveDuels,
+  fetchMyFollows,
+  fetchPredictionsFeed,
+  fetchPublicShopItems,
   fetchQueueRoomCode,
+  fetchRouletteConfig,
   fetchStreamerQueue,
+  followPlayerApi,
+  joinChallengeApi,
   joinViewerQueueApi,
   leaveViewerQueueApi,
+  placeDuelBetApi,
+  placePredictionBet,
+  redeemShopItemApi,
   reportStreamerApi,
+  triggerRouletteSpinApi,
+  unfollowPlayerApi,
+  type LiveDuelDto,
   type LiveStreamerItem,
+  type PredictionItem,
+  type PublicShopItem,
+  type RouletteConfigResponse,
+  type StreamerChallengeDetail,
   type ViewerQueueStateResponse,
 } from '../lib/hubApi';
 import { RankEmblem } from './RankEmblem';
@@ -89,7 +116,7 @@ export function LiveShowcaseView({
   onOpenStreamerStudio,
   onNotify,
 }: LiveShowcaseViewProps) {
-  const { firebaseUser, myPlayers, getIdToken, signInWithGoogle } = useAuth();
+  const { firebaseUser, account, myPlayers, getIdToken, signInWithGoogle, refreshAccount } = useAuth();
   const hasVerifiedIgn = useMemo(() => myPlayers.some((p) => p.isVerified), [myPlayers]);
 
   const [platformFilter, setPlatformFilter] = useState('all');
@@ -112,6 +139,24 @@ export function LiveShowcaseView({
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [reportingId, setReportingId] = useState<number | null>(null);
+
+  // Active streamer predictions state
+  const [openPredictions, setOpenPredictions] = useState<PredictionItem[]>([]);
+  const [predStake, setPredStake] = useState<number>(100);
+  const [predBusyId, setPredBusyId] = useState<number | null>(null);
+
+  // Phase 2: Follow toggle, Points Shop & Active Challenges for spotlighted streamer
+  const [followedIds, setFollowedIds] = useState<Set<number>>(new Set());
+  const [followBusy, setFollowBusy] = useState(false);
+  const [spotlightShopItems, setSpotlightShopItems] = useState<PublicShopItem[]>([]);
+  const [shopNote, setShopNote] = useState('');
+  const [redeemBusyId, setRedeemBusyId] = useState<number | null>(null);
+  const [spotlightChallenges, setSpotlightChallenges] = useState<StreamerChallengeDetail[]>([]);
+  const [challengeBusyId, setChallengeBusyId] = useState<number | null>(null);
+  const [spotlightDuels, setSpotlightDuels] = useState<LiveDuelDto[]>([]);
+  const [duelBusyId, setDuelBusyId] = useState<number | null>(null);
+  const [spotlightRoulette, setSpotlightRoulette] = useState<RouletteConfigResponse | null>(null);
+  const [rouletteSpinning, setRouletteSpinning] = useState(false);
 
   const loadDirectory = useCallback(async () => {
     setLoading(true);
@@ -160,6 +205,45 @@ export function LiveShowcaseView({
     }
   }, [spotlight, firebaseUser, getIdToken]);
 
+  const loadPredictions = useCallback(async () => {
+    try {
+      const feed = await fetchPredictionsFeed();
+      setOpenPredictions(feed.predictions.filter((p) => p.status === 'open'));
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPredictions();
+    const timer = window.setInterval(loadPredictions, 25_000);
+    return () => window.clearInterval(timer);
+  }, [loadPredictions]);
+
+  const spotlightPredictions = useMemo(() => {
+    if (!spotlight) return [];
+    return openPredictions.filter((p) => p.copsUserId === spotlight.copsUserId);
+  }, [openPredictions, spotlight]);
+
+  const handleQuickBet = async (predictionId: number, choice: 'win' | 'loss') => {
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    const token = await getIdToken();
+    if (!token) return;
+    setPredBusyId(predictionId);
+    try {
+      await placePredictionBet(token, predictionId, { choice, amount: predStake });
+      onNotify(`Wagered ${formatNumber(predStake)} pts on ${choice.toUpperCase()}!`);
+      await Promise.all([loadPredictions(), refreshAccount()]);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to place wager.');
+    } finally {
+      setPredBusyId(null);
+    }
+  };
+
   useEffect(() => {
     setRevealedRoom(null);
     loadSpotlightQueue();
@@ -167,6 +251,192 @@ export function LiveShowcaseView({
     const timer = window.setInterval(loadSpotlightQueue, 12_000);
     return () => window.clearInterval(timer);
   }, [spotlight, loadSpotlightQueue]);
+
+  // Load user's followed player IDs
+  useEffect(() => {
+    let active = true;
+    if (!firebaseUser) {
+      setFollowedIds(new Set());
+      return;
+    }
+    (async () => {
+      try {
+        const token = await getIdToken();
+        if (!token || !active) return;
+        const res = await fetchMyFollows(token);
+        if (active) {
+          setFollowedIds(new Set(res.follows.map((f) => f.targetCopsUserId)));
+        }
+      } catch {
+        // Non-fatal
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser, getIdToken]);
+
+  // Load spotlighted streamer's Points Shop, Challenges, Live Duels & Chat Roulette
+  const loadSpotlightEconomy = useCallback(async () => {
+    if (!spotlight) {
+      setSpotlightShopItems([]);
+      setSpotlightChallenges([]);
+      setSpotlightDuels([]);
+      setSpotlightRoulette(null);
+      return;
+    }
+    try {
+      const token = firebaseUser ? await getIdToken() : null;
+      const [shopRes, chRes, duelsRes, rouletteRes] = await Promise.all([
+        fetchPublicShopItems(spotlight.id),
+        fetchChallenges(token),
+        fetchLiveDuels(token).catch(() => ({ duels: [] })),
+        fetchRouletteConfig(spotlight.id).catch(() => null),
+      ]);
+      setSpotlightShopItems(shopRes.items.filter((i) => i.isActive));
+      setSpotlightChallenges(
+        chRes.challenges.filter((c) => c.streamerId === spotlight.id && c.status === 'active')
+      );
+      setSpotlightDuels(
+        duelsRes.duels.filter(
+          (d) =>
+            (d.status === 'active' || d.status === 'pending') &&
+            (d.playerACopsId === spotlight.copsUserId || d.playerBCopsId === spotlight.copsUserId)
+        )
+      );
+      setSpotlightRoulette(rouletteRes);
+    } catch {
+      // Non-fatal
+    }
+  }, [spotlight, firebaseUser, getIdToken]);
+
+  useEffect(() => {
+    loadSpotlightEconomy();
+  }, [loadSpotlightEconomy]);
+
+  const handleDuelBet = async (duel: LiveDuelDto, side: 'a' | 'b') => {
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    const token = await getIdToken();
+    if (!token) return;
+    setDuelBusyId(duel.id);
+    try {
+      await placeDuelBetApi(token, duel.id, side, predStake);
+      const target = side === 'a' ? duel.playerAIgn : duel.playerBIgn;
+      onNotify(`Wagered ${formatNumber(predStake)} pts on ${target} in "${duel.title}"!`);
+      await Promise.all([loadSpotlightEconomy(), refreshAccount()]);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to place duel wager.');
+    } finally {
+      setDuelBusyId(null);
+    }
+  };
+
+  const handleViewerRouletteSpin = async () => {
+    if (!spotlight) return;
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    const token = await getIdToken();
+    if (!token) return;
+    setRouletteSpinning(true);
+    try {
+      const res = await triggerRouletteSpinApi(token, spotlight.id);
+      onNotify(
+        `Chat Roulette spun for ${spotlight.displayName}: "${res.spin.option.label}"${
+          res.costPaid > 0 ? ` (-${formatNumber(res.costPaid)} pts)` : ''
+        }!`
+      );
+      await Promise.all([loadSpotlightEconomy(), refreshAccount()]);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to spin Chat Roulette.');
+    } finally {
+      setRouletteSpinning(false);
+    }
+  };
+
+  const handleToggleFollow = async (copsUserId: number, displayName: string) => {
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    const token = await getIdToken();
+    if (!token) return;
+    setFollowBusy(true);
+    try {
+      const isFollowing = followedIds.has(copsUserId);
+      if (isFollowing) {
+        await unfollowPlayerApi(token, copsUserId);
+        setFollowedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(copsUserId);
+          return next;
+        });
+        onNotify(`Unfollowed ${displayName}.`);
+      } else {
+        await followPlayerApi(token, copsUserId);
+        setFollowedIds((prev) => new Set(prev).add(copsUserId));
+        onNotify(`Following ${displayName} for live & rank-up alerts.`);
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to update follow state.');
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
+  const handleQuickRedeem = async (item: PublicShopItem) => {
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    const token = await getIdToken();
+    if (!token) return;
+    setRedeemBusyId(item.id);
+    try {
+      const res = await redeemShopItemApi(token, item.id, shopNote.trim());
+      setShopNote('');
+      await Promise.all([refreshAccount(), loadSpotlightQueue()]);
+      onNotify(
+        res.priorityAppliedNow
+          ? `Redeemed ${item.title}! +10 priority applied to your active queue spot.`
+          : res.priorityPassSaved
+            ? `Redeemed ${item.title}! Priority Pass saved for your next queue join.`
+            : `Redeemed ${item.title} for ${formatNumber(item.costPoints)} pts!`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to redeem reward.');
+    } finally {
+      setRedeemBusyId(null);
+    }
+  };
+
+  const handleJoinChallenge = async (challengeId: number) => {
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    if (!hasVerifiedIgn) {
+      onNotify('Verify your Critical Ops IGN in Account before joining challenges.');
+      onOpenAccount();
+      return;
+    }
+    const token = await getIdToken();
+    if (!token) return;
+    setChallengeBusyId(challengeId);
+    try {
+      await joinChallengeApi(token, challengeId);
+      await loadSpotlightEconomy();
+      onNotify('Joined Beat the Streamer challenge! Your archived ranked matches now count.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to join challenge.');
+    } finally {
+      setChallengeBusyId(null);
+    }
+  };
 
   const handleJoinQueue = async () => {
     if (!queueState) return;
@@ -447,6 +717,28 @@ export function LiveShowcaseView({
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={followBusy}
+                    onClick={() => handleToggleFollow(spotlight.copsUserId, spotlight.displayName)}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      followedIds.has(spotlight.copsUserId)
+                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                        : 'border-white/15 bg-[#0A0D12] text-slate-200 hover:border-amber-500/40 hover:text-white'
+                    }`}
+                  >
+                    {followedIds.has(spotlight.copsUserId) ? (
+                      <>
+                        <BellRing className="h-3.5 w-3.5" />
+                        Following
+                      </>
+                    ) : (
+                      <>
+                        <Bell className="h-3.5 w-3.5" />
+                        Follow Alerts
+                      </>
+                    )}
+                  </button>
                   {resolveWatchUrl(spotlight) && (
                     <a
                       href={resolveWatchUrl(spotlight)!}
@@ -710,6 +1002,340 @@ export function LiveShowcaseView({
                     )}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Active Streamer Predictions Widget */}
+            {spotlightPredictions.length > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-[#121720] p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Coins className="h-4 w-4 text-amber-400" />
+                    <h3 className="font-display text-lg font-bold text-white">
+                      Active Prediction
+                    </h3>
+                  </div>
+                  <Link
+                    to="/community/predictions"
+                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300"
+                  >
+                    All Markets →
+                  </Link>
+                </div>
+
+                {account && (
+                  <div className="flex items-center justify-between rounded-md bg-[#0A0D12] px-3 py-1.5 text-[11px]">
+                    <span className="text-slate-400">Your balance</span>
+                    <span className="font-mono font-semibold text-amber-400 tabular-nums">
+                      {formatNumber(account.points)} pts
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5">
+                  {[50, 100, 250, 500].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setPredStake(amt)}
+                      className={`flex-1 rounded py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                        predStake === amt
+                          ? 'bg-amber-500 text-[#0A0D12]'
+                          : 'border border-white/10 bg-[#0A0D12] text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {amt}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-3">
+                  {spotlightPredictions.map((pred) => {
+                    const total = pred.winPool + pred.lossPool;
+                    const winPct = total > 0 ? Math.round((pred.winPool / total) * 100) : 50;
+                    return (
+                      <div
+                        key={pred.id}
+                        className="rounded-lg border border-white/[0.07] bg-[#0A0D12] p-3 space-y-2.5"
+                      >
+                        <p className="text-xs font-semibold text-white">{pred.title}</p>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
+                            <span className="text-emerald-400">
+                              WIN {winPct}% ({formatNumber(pred.winPool)})
+                            </span>
+                            <span className="text-red-400">
+                              LOSS {100 - winPct}% ({formatNumber(pred.lossPool)})
+                            </span>
+                          </div>
+                          <div className="flex h-1.5 overflow-hidden rounded-full bg-red-500/35">
+                            <div
+                              className="bg-emerald-400 transition-all"
+                              style={{ width: `${winPct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={predBusyId === pred.id}
+                            onClick={() => handleQuickBet(pred.id, 'win')}
+                            className="rounded-md bg-emerald-500/20 border border-emerald-500/40 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50 cursor-pointer"
+                          >
+                            Bet WIN ({predStake})
+                          </button>
+                          <button
+                            type="button"
+                            disabled={predBusyId === pred.id}
+                            onClick={() => handleQuickBet(pred.id, 'loss')}
+                            className="rounded-md bg-red-500/20 border border-red-500/40 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/30 disabled:opacity-50 cursor-pointer"
+                          >
+                            Bet LOSS ({predStake})
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Live Duel Betting Widget */}
+            {spotlightDuels.length > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-[#121720] p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Swords className="h-4 w-4 text-amber-400" />
+                    <h3 className="font-display text-lg font-bold text-white">Live Duel</h3>
+                  </div>
+                  <Link
+                    to="/community/predictions"
+                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300"
+                  >
+                    All Duels →
+                  </Link>
+                </div>
+
+                {spotlightDuels.map((duel) => (
+                  <div
+                    key={duel.id}
+                    className="rounded-lg border border-white/[0.07] bg-[#0A0D12] p-3 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-white truncate">{duel.title}</p>
+                      <span className="font-mono text-[10px] uppercase text-amber-400 shrink-0">
+                        {duel.metric.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between font-mono text-xs font-bold tabular-nums">
+                      <span className="text-amber-300">
+                        {duel.playerAIgn}: {duel.scoreA}
+                      </span>
+                      <span className="text-sky-300">
+                        {duel.playerBIgn}: {duel.scoreB}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between font-mono text-[10px] tabular-nums text-slate-400">
+                        <span>{duel.pctA}%</span>
+                        <span>Pool {formatNumber(duel.totalPool)} pts</span>
+                        <span>{duel.pctB}%</span>
+                      </div>
+                      <div className="flex h-1.5 overflow-hidden rounded-full bg-sky-500/50">
+                        <div className="bg-amber-400" style={{ width: `${duel.pctA}%` }} />
+                      </div>
+                    </div>
+
+                    {duel.myBet ? (
+                      <p className="font-mono text-[11px] text-emerald-400">
+                        Backed {duel.myBet.pickedSide === 'a' ? duel.playerAIgn : duel.playerBIgn} (
+                        {formatNumber(duel.myBet.amount)} pts)
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={duelBusyId === duel.id}
+                          onClick={() => handleDuelBet(duel, 'a')}
+                          className="rounded-md border border-amber-500/40 bg-amber-500/15 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25 truncate px-2 cursor-pointer"
+                        >
+                          Bet {duel.playerAIgn} ({predStake})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={duelBusyId === duel.id}
+                          onClick={() => handleDuelBet(duel, 'b')}
+                          className="rounded-md border border-sky-500/40 bg-sky-500/15 py-1.5 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/25 truncate px-2 cursor-pointer"
+                        >
+                          Bet {duel.playerBIgn} ({predStake})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Chat Roulette Spin Wheel Panel */}
+            {spotlightRoulette && spotlight && (
+              <div className="rounded-xl border border-pink-500/25 bg-[#121720] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Dices className="h-4 w-4 text-pink-400" />
+                    <h3 className="font-display text-lg font-bold text-white">Chat Roulette</h3>
+                  </div>
+                  <span className="font-mono text-[11px] font-semibold text-pink-300 tabular-nums">
+                    {formatNumber(spotlightRoulette.spinCostPoints)} pts
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Spin {spotlight.displayName}&apos;s live loadout wheel ({spotlightRoulette.options.length}{' '}
+                  challenges). Auto-verified on their next match.
+                </p>
+                {spotlightRoulette.recentSpins[0] &&
+                  spotlightRoulette.recentSpins[0].status === 'active' && (
+                    <div className="rounded-md border border-pink-500/30 bg-pink-500/10 px-3 py-2 text-xs">
+                      <span className="font-mono text-[10px] uppercase text-pink-300 block">
+                        Current Challenge (by {spotlightRoulette.recentSpins[0].triggeredByName})
+                      </span>
+                      <span className="font-semibold text-white">
+                        {spotlightRoulette.recentSpins[0].option.label}
+                      </span>
+                    </div>
+                  )}
+                <button
+                  type="button"
+                  disabled={rouletteSpinning}
+                  onClick={handleViewerRouletteSpin}
+                  className="w-full rounded-md bg-pink-500 py-2 text-xs font-semibold text-white hover:bg-pink-400 disabled:opacity-50 cursor-pointer"
+                >
+                  {rouletteSpinning
+                    ? 'Spinning Loadout Wheel...'
+                    : !firebaseUser
+                      ? 'Sign In to Spin Roulette'
+                      : `Spin Wheel (${formatNumber(spotlightRoulette.spinCostPoints)} pts)`}
+                </button>
+              </div>
+            )}
+
+            {/* Compact Spend Points Shop Panel */}
+            {spotlightShopItems.length > 0 && (
+              <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShoppingBag className="h-4 w-4 text-amber-400" />
+                    <h3 className="font-display text-lg font-bold text-white">Spend Points</h3>
+                  </div>
+                  <Link
+                    to="/community/shop"
+                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300 whitespace-nowrap"
+                  >
+                    Full Shop →
+                  </Link>
+                </div>
+
+                {account && (
+                  <div className="flex items-center justify-between rounded-md bg-[#0A0D12] px-3 py-1.5 text-[11px]">
+                    <span className="text-slate-400">Your balance</span>
+                    <span className="font-mono font-semibold text-amber-400 tabular-nums">
+                      {formatNumber(account.points)} pts
+                    </span>
+                  </div>
+                )}
+
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={shopNote}
+                  onChange={(e) => setShopNote(e.target.value)}
+                  placeholder="Optional note (e.g. map or weapon pick)"
+                  className="h-8 w-full rounded-md border border-white/10 bg-[#0A0D12] px-2.5 text-[11px] text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                />
+
+                <div className="space-y-2">
+                  {spotlightShopItems.slice(0, 4).map((item) => {
+                    const canAfford = !account || account.points >= item.costPoints;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#0A0D12] px-3 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-xs font-semibold text-white">
+                              {item.title}
+                            </p>
+                            {item.itemType === 'priority_queue' && (
+                              <Zap className="h-3 w-3 shrink-0 text-amber-400" />
+                            )}
+                          </div>
+                          <p className="font-mono text-[11px] text-amber-400 tabular-nums">
+                            {formatNumber(item.costPoints)} pts
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={redeemBusyId === item.id || (Boolean(account) && !canAfford)}
+                          onClick={() => handleQuickRedeem(item)}
+                          className="shrink-0 rounded-md bg-amber-500 px-2.5 py-1.5 text-[11px] font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                        >
+                          {redeemBusyId === item.id ? '...' : 'Redeem'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Compact Active Challenge Widget */}
+            {spotlightChallenges.length > 0 && (
+              <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Flame className="h-4 w-4 text-amber-400" />
+                    <h3 className="font-display text-lg font-bold text-white">Active Challenge</h3>
+                  </div>
+                  <Link
+                    to="/community/challenges"
+                    className="text-[11px] font-medium text-amber-400 hover:text-amber-300 whitespace-nowrap"
+                  >
+                    Standings →
+                  </Link>
+                </div>
+
+                {spotlightChallenges.slice(0, 2).map((ch) => (
+                  <div
+                    key={ch.id}
+                    className="rounded-lg border border-white/[0.06] bg-[#0A0D12] p-3 space-y-2.5"
+                  >
+                    <div>
+                      <p className="text-xs font-semibold text-white">{ch.title}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
+                        Reward: +{formatNumber(ch.rewardPoints)} pts · {ch.participantCount} joined
+                        · Min {ch.minMatches} matches
+                      </p>
+                    </div>
+                    {ch.isJoined ? (
+                      <div className="rounded bg-emerald-500/15 px-2.5 py-1.5 text-center font-mono text-[11px] font-semibold text-emerald-300">
+                        Joined — Play ranked matches to beat {ch.streamerIgn}!
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={challengeBusyId === ch.id}
+                        onClick={() => handleJoinChallenge(ch.id)}
+                        className="w-full rounded-md bg-amber-500 py-1.5 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+                      >
+                        {challengeBusyId === ch.id ? 'Joining...' : 'Join Challenge'}
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

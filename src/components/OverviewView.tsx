@@ -2,18 +2,22 @@ import {
   ArrowRight,
   ChevronRight,
   GitCompare,
-  RefreshCw,
+  Radio,
   Search,
   Server,
+  ShieldCheck,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   HERO_ARENA_IMAGE,
   formatNumber,
   getRankAccentClass,
   getRankLabel,
 } from '../lib/constants';
+import type { LiveStreamerItem } from '../lib/hubApi';
 import type {
   LeaderboardEntry,
   RateLimitInfo,
@@ -27,20 +31,16 @@ interface OverviewViewProps {
   apiConfigured: boolean | null;
   servers: ServerStatusMap;
   serversLoading: boolean;
-  serversError: { title: string; message: string; code: string } | null;
   topPlayers: LeaderboardEntry[];
   topPlayersLoading: boolean;
   topPlayersError: { title: string; message: string; code: string } | null;
-  activeRoomsCount: number;
+  liveStreamers: LiveStreamerItem[];
   rateLimit: RateLimitInfo | null;
   recentPlayers: RecentPlayer[];
   searchError: { title: string; message: string; code: string } | null;
   searching: boolean;
   onSearchPlayer: (query: string) => void;
   onSelectPlayerId: (userId: number) => void;
-  onComparePlayer: (query: string) => void;
-  onOpenLeaderboards: () => void;
-  onHostOnServer: (serverId: number) => void;
   onRefreshOverview: () => void;
 }
 
@@ -48,28 +48,22 @@ export function OverviewView({
   apiConfigured,
   servers,
   serversLoading,
-  serversError,
   topPlayers,
   topPlayersLoading,
   topPlayersError,
-  activeRoomsCount,
+  liveStreamers,
   rateLimit,
   recentPlayers,
   searchError,
   searching,
   onSearchPlayer,
   onSelectPlayerId,
-  onComparePlayer,
-  onOpenLeaderboards,
-  onHostOnServer,
   onRefreshOverview,
 }: OverviewViewProps) {
   const [query, setQuery] = useState('');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
-  const serverList = Object.entries(servers)
-    .map(([id, info]) => ({ id: Number(id), ...info }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const serverList = Object.entries(servers).map(([id, info]) => ({ id: Number(id), ...info }));
   const onlineCount = serverList.filter((s) => s.status === 'online').length;
   const topMmr = topPlayers[0]?.ranked?.mmr ?? topPlayers[0]?.score ?? null;
 
@@ -105,14 +99,14 @@ export function OverviewView({
         <div className="relative z-10 px-6 py-12 sm:px-10 sm:py-16 lg:py-20">
           <div className="max-w-2xl space-y-5">
             <p className="text-xs font-medium tracking-wide text-amber-400">
-              Critical Ops Public API v2 · Stats, Leaderboards & Autohost
+              Critical Ops Competitive Stats, Squads &amp; Streamer Hub
             </p>
-            <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-tight text-white sm:text-5xl lg:text-6xl">
-              Track Competitive Performance & Host Custom Matches
+            <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-tight text-white sm:text-5xl lg:text-6xl text-balance">
+              Track C-Ops Rating, Ranked Progress &amp; Live Streams
             </h1>
             <p className="max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              Look up any Critical Ops player by In-Game Name or User ID to inspect seasonal K/D,
-              weapon headshot accuracy, full match scoreboards, and live custom room lobbies.
+              Look up any Critical Ops player by In-Game Name or User ID to inspect C-Ops Rating,
+              weapon mastery, shareable match scoreboards, and verified community leaderboards.
             </p>
 
             <form
@@ -167,7 +161,7 @@ export function OverviewView({
         <ApiBanner
           variant="setup"
           title="Connect Your Critical Ops API Token"
-          message="Add your Critical Ops Public API v2 key as COPS_API_KEY in AI Studio Secrets (Settings → Secrets) to load live player stats, leaderboards, server statuses, and custom rooms. Your token stays strictly on the server."
+          message="Add your Critical Ops Public API v2 key as COPS_API_KEY in environment secrets to load live player stats, leaderboards, and server statuses."
           onRetry={onRefreshOverview}
         />
       )}
@@ -180,10 +174,77 @@ export function OverviewView({
         />
       )}
 
-      {/* Full-Width 4-Column Telemetry Strip */}
+      {/* Live Now Strip — hides cleanly if 0 streamers live */}
+      {liveStreamers.length > 0 && (
+        <section aria-label="Live Critical Ops streams" className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <Radio className="h-4 w-4 text-emerald-400" />
+              <h2 className="font-display text-2xl font-bold tracking-tight text-white">
+                Live Now
+              </h2>
+              <span className="font-mono text-xs text-emerald-400 tabular-nums">
+                {liveStreamers.length} streaming
+              </span>
+            </div>
+            <Link
+              to="/live"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300 whitespace-nowrap shrink-0"
+            >
+              Watch All
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {liveStreamers.slice(0, 3).map((s) => (
+              <Link
+                key={s.id}
+                to="/live"
+                className="group rounded-lg border border-white/[0.08] bg-[#121720] p-4 transition-colors hover:border-amber-500/40"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-xl font-bold text-white group-hover:text-amber-400">
+                      {s.displayName}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-slate-400">
+                      {s.liveState.streamTitle || 'Playing Critical Ops'}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] font-semibold text-emerald-400 shrink-0 tabular-nums">
+                    LIVE · {formatNumber(s.liveState.viewerCount)}
+                  </span>
+                </div>
+                <div className="mt-3 flex items-center gap-2 border-t border-white/[0.06] pt-2.5 text-xs text-slate-400">
+                  <span className="capitalize">{s.liveState.platform}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{s.region}</span>
+                  {s.copsStats && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-slate-200 tabular-nums">
+                        {formatNumber(s.copsStats.mmr)} MMR
+                      </span>
+                    </>
+                  )}
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Compact 4-Column Telemetry Strip */}
       <section aria-label="Live platform metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-5">
-          <p className="text-xs font-medium text-slate-400">Game Servers Online</p>
+        <Link
+          to="/servers"
+          className="group rounded-lg border border-white/[0.08] bg-[#121720] p-5 transition-colors hover:border-amber-500/40"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-400">Game Servers Online</p>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-500 group-hover:text-amber-400" />
+          </div>
           <p className="mt-2 font-mono text-2xl font-semibold text-white tabular-nums">
             {serversLoading ? (
               <span className="inline-block h-7 w-24 animate-pulse rounded bg-white/10" />
@@ -196,11 +257,17 @@ export function OverviewView({
               '—'
             )}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500">Live Critical Force regional nodes</p>
-        </div>
+          <p className="mt-1.5 text-xs text-slate-500">Live regional server directory</p>
+        </Link>
 
-        <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-5">
-          <p className="text-xs font-medium text-slate-400">Rank #1 Season MMR</p>
+        <Link
+          to="/leaderboards/global"
+          className="group rounded-lg border border-white/[0.08] bg-[#121720] p-5 transition-colors hover:border-amber-500/40"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-400">Rank #1 Season MMR</p>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-500 group-hover:text-amber-400" />
+          </div>
           <p className="mt-2 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
             {topPlayersLoading ? (
               <span className="inline-block h-7 w-24 animate-pulse rounded bg-white/10" />
@@ -213,17 +280,26 @@ export function OverviewView({
           <p className="mt-1.5 truncate text-xs text-slate-500">
             {topPlayers[0] ? `Leader: ${topPlayers[0].basic_info.name}` : 'Elite Ops Ranked Leaderboard'}
           </p>
-        </div>
+        </Link>
 
-        <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-5">
-          <p className="text-xs font-medium text-slate-400">Custom Room Autohost</p>
-          <p className="mt-2 font-display text-2xl font-bold text-amber-400">
-            {activeRoomsCount > 0 ? `${activeRoomsCount} Active` : 'Coming Soon'}
+        <Link
+          to="/live"
+          className="group rounded-lg border border-white/[0.08] bg-[#121720] p-5 transition-colors hover:border-amber-500/40"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-400">Live Streamers Now</p>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-500 group-hover:text-amber-400" />
+          </div>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums">
+            <span className={liveStreamers.length > 0 ? 'text-emerald-400' : 'text-white'}>
+              {liveStreamers.length}
+            </span>
+            <span className="ml-1.5 font-sans text-sm font-medium text-slate-400">
+              {liveStreamers.length === 1 ? 'Live' : 'Live'}
+            </span>
           </p>
-          <p className="mt-1.5 text-xs text-slate-500">
-            Lobby planner live · Automated hosting pending partner access
-          </p>
-        </div>
+          <p className="mt-1.5 text-xs text-slate-500">Verified creators &amp; viewer queues</p>
+        </Link>
 
         <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-5">
           <p className="text-xs font-medium text-slate-400">API Quota Remaining</p>
@@ -239,31 +315,30 @@ export function OverviewView({
               '—'
             )}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500">Wall-clock per-minute request budget</p>
+          <p className="mt-1.5 text-xs text-slate-500">Centralized queue per-minute budget</p>
         </div>
       </section>
 
-      {/* Main Split: Top Elite Ops Table + Live Regional Game Servers */}
+      {/* Main Split: Top 5 Ranked Players Preview + Quick Tool Cards */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Top Ranked Players */}
+        {/* Top 5 Ranked Players */}
         <section className="space-y-4 lg:col-span-7">
           <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="font-display text-2xl font-bold tracking-tight text-white">
-                Top Ranked Players
+                Top 5 Ranked Players
               </h2>
               <p className="text-xs text-slate-400">
-                Live seasonal MMR leaders · Click any player to open their full career profile
+                Live seasonal MMR leaders · Click any player to inspect their career profile
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenLeaderboards}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 transition-colors hover:text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+            <Link
+              to="/leaderboards/global"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 transition-colors hover:text-amber-300 whitespace-nowrap shrink-0"
             >
               Full Leaderboards
               <ChevronRight className="h-4 w-4" />
-            </button>
+            </Link>
           </div>
 
           {topPlayersError ? (
@@ -275,7 +350,7 @@ export function OverviewView({
             />
           ) : (
             <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#121720]">
-              <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[500px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-white/[0.08] text-xs font-medium text-slate-400">
                     <th className="py-3 pl-4 pr-2">#</th>
@@ -288,7 +363,7 @@ export function OverviewView({
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">
                   {topPlayersLoading ? (
-                    Array.from({ length: 6 }).map((_, idx) => (
+                    Array.from({ length: 5 }).map((_, idx) => (
                       <tr key={idx}>
                         <td className="py-3.5 pl-4 pr-2">
                           <span className="inline-block h-4 w-6 animate-pulse rounded bg-white/10" />
@@ -318,7 +393,7 @@ export function OverviewView({
                       </td>
                     </tr>
                   ) : (
-                    topPlayers.slice(0, 10).map((entry) => {
+                    topPlayers.slice(0, 5).map((entry) => {
                       const rankLabel = getRankLabel(
                         entry.ranked?.rank ?? 0,
                         entry.ranked?.placement_matches_left ?? 0
@@ -332,10 +407,9 @@ export function OverviewView({
                             {entry.position}
                           </td>
                           <td className="px-3 py-3">
-                            <button
-                              type="button"
-                              onClick={() => onSelectPlayerId(entry.basic_info.user_id)}
-                              className="text-left font-medium text-white transition-colors hover:text-amber-400 cursor-pointer"
+                            <Link
+                              to={`/p/${entry.basic_info.user_id}`}
+                              className="font-medium text-white transition-colors hover:text-amber-400"
                             >
                               {entry.clan?.basic_info?.tag && (
                                 <span className="mr-1.5 font-mono text-xs text-slate-400">
@@ -343,7 +417,7 @@ export function OverviewView({
                                 </span>
                               )}
                               {entry.basic_info.name}
-                            </button>
+                            </Link>
                           </td>
                           <td
                             className={`px-3 py-3 text-xs font-medium ${getRankAccentClass(
@@ -355,7 +429,7 @@ export function OverviewView({
                                 rank={entry.ranked?.rank ?? 0}
                                 placementMatchesLeft={entry.ranked?.placement_matches_left ?? 0}
                                 globalPosition={entry.ranked?.global_position ?? 0}
-                                size={24}
+                                size={22}
                               />
                               <span>{rankLabel}</span>
                             </div>
@@ -367,15 +441,14 @@ export function OverviewView({
                             {entry.ranked ? `${entry.ranked.wins}W / ${entry.ranked.losses}L` : '—'}
                           </td>
                           <td className="py-3 pl-2 pr-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => onComparePlayer(String(entry.basic_info.user_id))}
-                              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                            <Link
+                              to={`/compare?a=${entry.basic_info.user_id}`}
+                              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white"
                               title={`Compare ${entry.basic_info.name}`}
                             >
                               <GitCompare className="h-3.5 w-3.5" />
                               Compare
-                            </button>
+                            </Link>
                           </td>
                         </tr>
                       );
@@ -387,85 +460,98 @@ export function OverviewView({
           )}
         </section>
 
-        {/* Live Regional Servers */}
+        {/* Quick Tools Launchpad */}
         <section className="space-y-4 lg:col-span-5">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="font-display text-2xl font-bold tracking-tight text-white">
-                Regional Game Servers
-              </h2>
-              <p className="text-xs text-slate-400">
-                Real-time node status for custom room Autohost deployment
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onRefreshOverview}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#121720] px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-white cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
+          <div>
+            <h2 className="font-display text-2xl font-bold tracking-tight text-white">
+              Quick Tools
+            </h2>
+            <p className="text-xs text-slate-400">
+              Jump directly to player utilities, private squads, and server diagnostics
+            </p>
           </div>
 
-          {serversError ? (
-            <ApiBanner
-              title={serversError.title}
-              message={serversError.message}
-              code={serversError.code}
-              onRetry={onRefreshOverview}
-            />
-          ) : (
-            <div className="rounded-lg border border-white/[0.08] bg-[#121720] divide-y divide-white/[0.05]">
-              {serversLoading ? (
-                Array.from({ length: 6 }).map((_, idx) => (
-                  <div key={idx} className="flex items-center justify-between px-4 py-3.5">
-                    <span className="h-4 w-28 animate-pulse rounded bg-white/10" />
-                    <span className="h-4 w-20 animate-pulse rounded bg-white/10" />
-                  </div>
-                ))
-              ) : serverList.length === 0 ? (
-                <div className="px-4 py-10 text-center text-sm text-slate-400">
-                  <Server className="mx-auto mb-2 h-6 w-6 text-slate-600" />
-                  Server directory unavailable.
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+            <Link
+              to="/compare"
+              className="group flex items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#121720] p-4 transition-colors hover:border-amber-500/40"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/[0.04] text-amber-400 shrink-0">
+                  <GitCompare className="h-5 w-5" />
                 </div>
-              ) : (
-                serverList.map((srv) => {
-                  const isOnline = srv.status === 'online';
-                  return (
-                    <div
-                      key={srv.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-white/[0.02]"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-white">{srv.name}</p>
-                        <p className="font-mono text-xs text-slate-500 tabular-nums">
-                          Server ID {srv.id}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-4 shrink-0">
-                        <span
-                          className={`text-xs font-medium ${
-                            isOnline ? 'text-emerald-400' : 'text-red-400'
-                          }`}
-                        >
-                          {isOnline ? 'Online' : 'Offline'}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={!isOnline}
-                          onClick={() => onHostOnServer(srv.id)}
-                          className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-amber-500/40 hover:text-amber-400 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap cursor-pointer"
-                        >
-                          Lobby Setup
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          )}
+                <div className="min-w-0">
+                  <p className="font-semibold text-white group-hover:text-amber-400">
+                    Compare Players
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Shareable side-by-side MMR, K/D, and weapon mastery diff
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-slate-500 group-hover:text-amber-400 shrink-0" />
+            </Link>
+
+            <Link
+              to="/tools/standing"
+              className="group flex items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#121720] p-4 transition-colors hover:border-amber-500/40"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/[0.04] text-emerald-400 shrink-0">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-white group-hover:text-amber-400">
+                    Account Standing Checker
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Verify official ban status and friend/clan invite privacy
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-slate-500 group-hover:text-amber-400 shrink-0" />
+            </Link>
+
+            <Link
+              to="/community/squads"
+              className="group flex items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#121720] p-4 transition-colors hover:border-amber-500/40"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/[0.04] text-sky-400 shrink-0">
+                  <Users className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-white group-hover:text-amber-400">
+                    Private Squads &amp; Groups
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    24h / 7d / Season friend leaderboards with invite links
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-slate-500 group-hover:text-amber-400 shrink-0" />
+            </Link>
+
+            <Link
+              to="/servers"
+              className="group flex items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#121720] p-4 transition-colors hover:border-amber-500/40"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/[0.04] text-slate-300 shrink-0">
+                  <Server className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-white group-hover:text-amber-400">
+                    Game Server Status
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Live regional server health and online node status
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-slate-500 group-hover:text-amber-400 shrink-0" />
+            </Link>
+          </div>
         </section>
       </div>
     </div>
