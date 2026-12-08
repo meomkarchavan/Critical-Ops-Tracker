@@ -16,12 +16,12 @@ function EmbedFooter({ href, label }: { href: string; label: string }) {
   return (
     <div className="mt-3 flex items-center justify-between border-t border-white/[0.08] pt-2.5 text-[11px] text-slate-400">
       <a
-        href={href}
+        href="https://copshub.in"
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1 font-semibold text-amber-400 hover:underline"
       >
-        Powered by C-Ops Tracker
+        Powered by CopsHub · copshub.in
         <ExternalLink className="h-3 w-3" />
       </a>
       <span className="font-mono text-[10px] text-slate-500">{label}</span>

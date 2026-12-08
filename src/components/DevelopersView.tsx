@@ -29,7 +29,7 @@ export function DevelopersView() {
   }, [widgetKind, playerId, clanId, region, limit]);
 
   const iframeHeight = widgetKind === 'leaderboard' ? 380 : 250;
-  const iframeSnippet = `<iframe src="${origin}${embedPath}" width="420" height="${iframeHeight}" style="border:0;border-radius:12px;overflow:hidden;" loading="lazy" title="C-Ops Tracker Widget"></iframe>`;
+  const iframeSnippet = `<iframe src="${origin}${embedPath}" width="420" height="${iframeHeight}" style="border:0;border-radius:12px;overflow:hidden;" loading="lazy" title="CopsHub Widget"></iframe>`;
 
   const handleCopy = async () => {
     try {
@@ -177,7 +177,7 @@ export function DevelopersView() {
             <iframe
               key={embedPath}
               src={embedPath}
-              title="C-Ops Tracker Embed Preview"
+              title="CopsHub Embed Preview"
               className="w-full"
               style={{ height: `${iframeHeight}px`, border: 0 }}
             />

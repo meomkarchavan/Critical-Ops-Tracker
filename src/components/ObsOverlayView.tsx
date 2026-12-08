@@ -49,7 +49,7 @@ export function ObsOverlayView({ copsUserId, transparent = false }: ObsOverlayVi
         </div>
       ) : !data?.player ? (
         <div className="inline-block rounded-lg border border-white/10 bg-[#0A0D12]/90 px-4 py-3 text-xs text-slate-300">
-          Loading C-Ops Tracker HUD...
+          Loading CopsHub HUD...
         </div>
       ) : (
         <div className="w-[420px] max-w-full overflow-hidden rounded-xl border border-white/15 bg-[#0A0D12]/92 shadow-2xl backdrop-blur-md">
@@ -84,7 +84,7 @@ export function ObsOverlayView({ copsUserId, transparent = false }: ObsOverlayVi
                 </div>
               </div>
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">
-                {data.session?.brandHandle ?? 'C-OPS TRACKER'}
+                {data.session?.brandHandle ?? 'COPSHUB'}
               </span>
             </div>
 

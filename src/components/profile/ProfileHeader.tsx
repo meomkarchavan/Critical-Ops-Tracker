@@ -176,7 +176,7 @@ export function ProfileHeader({
     ctx.fillStyle = '#F59E0B';
     ctx.font = 'bold 28px system-ui, sans-serif';
     ctx.fillText(
-      format === 'story' ? 'C-OPS TRACKER · SEASON WRAPPED' : 'C-OPS TRACKER · PROFILE CARD',
+      format === 'story' ? 'COPSHUB · SEASON WRAPPED' : 'COPSHUB · PROFILE CARD',
       padX,
       y
     );
