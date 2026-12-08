@@ -104,8 +104,8 @@ export const TournamentsView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-            Community Brackets &amp; Pick&apos;ems
+          <p className="text-xs font-medium text-amber-400">
+            Community brackets &amp; pick&apos;ems
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white mt-1">
             Tournaments

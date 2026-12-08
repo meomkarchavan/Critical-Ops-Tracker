@@ -57,7 +57,7 @@ export function LeaderboardsLayout({ lang }: LeaderboardsLayoutProps) {
                   key={tab.to}
                   to={tab.to}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    `inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       isActive
                         ? 'bg-amber-500 text-[#0A0D12]'
                         : 'border border-white/10 bg-[#121720] text-slate-300 hover:border-white/25 hover:text-white'
@@ -71,14 +71,14 @@ export function LeaderboardsLayout({ lang }: LeaderboardsLayoutProps) {
             })}
             <Link
               to="/meta"
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#121720] px-3 py-2 text-xs font-semibold text-amber-400 hover:border-amber-500/40 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#121720] px-2.5 py-1.5 text-xs font-semibold text-amber-400 hover:border-amber-500/40 whitespace-nowrap shrink-0"
             >
               <Flame className="h-3.5 w-3.5" />
               {t(lang, 'lb_meta')}
             </Link>
             <Link
               to={`/seasons/${latestSeason}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#121720] px-3 py-2 text-xs font-semibold text-slate-300 hover:border-white/25 hover:text-white whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#121720] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:border-white/25 hover:text-white whitespace-nowrap shrink-0"
             >
               <History className="h-3.5 w-3.5" />
               {t(lang, 'lb_seasons')}

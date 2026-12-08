@@ -57,8 +57,8 @@ export function LiveQueueTab({
       {/* Now Playing */}
       {queueState.nowPlaying.length > 0 && (
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-            In Lobby ({queueState.nowPlaying.length}/{queueState.queue.maxSlotsPerLobby})
+          <p className="text-xs font-medium text-emerald-400">
+            In lobby ({queueState.nowPlaying.length}/{queueState.queue.maxSlotsPerLobby})
           </p>
           <div className="space-y-1">
             {queueState.nowPlaying.map((p) => (

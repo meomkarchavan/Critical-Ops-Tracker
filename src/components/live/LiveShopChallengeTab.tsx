@@ -68,7 +68,7 @@ export function LiveShopChallengeTab({
             maxLength={120}
             value={shopNote}
             onChange={(e) => onShopNoteChange(e.target.value)}
-            placeholder="Optional note (e.g. map or weapon pick)"
+            placeholder="Note (map or weapon)"
             className="h-8 w-full rounded-md border border-white/10 bg-[#0A0D12] px-2.5 text-[11px] text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
           />
 

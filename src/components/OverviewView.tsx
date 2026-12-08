@@ -121,14 +121,14 @@ export function OverviewView({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Enter In-Game Name or numeric User ID..."
+                  placeholder="In-Game Name or User ID"
                   className="h-12 w-full rounded-lg border border-white/15 bg-[#0A0D12]/90 pl-10 pr-4 text-sm text-white placeholder:text-slate-500 transition-colors focus:border-amber-500 focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={searching || !query.trim()}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-amber-500 px-6 text-sm font-semibold text-[#0A0D12] transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-amber-500 px-6 text-sm font-semibold text-[#0A0D12] transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-white/[0.06] disabled:text-slate-400 disabled:hover:bg-white/[0.06] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {searching ? 'Searching...' : 'Search Player'}
                 <ArrowRight className="h-4 w-4" />
@@ -290,13 +290,11 @@ export function OverviewView({
             <p className="text-xs font-medium text-slate-400">Live Streamers Now</p>
             <ChevronRight className="h-3.5 w-3.5 text-slate-500 group-hover:text-amber-400" />
           </div>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums">
+          <p className="mt-2 flex items-baseline gap-1.5 font-mono text-2xl font-semibold tabular-nums">
             <span className={liveStreamers.length > 0 ? 'text-emerald-400' : 'text-white'}>
               {liveStreamers.length}
             </span>
-            <span className="ml-1.5 font-sans text-sm font-medium text-slate-400">
-              {liveStreamers.length === 1 ? 'Live' : 'Live'}
-            </span>
+            <span className="font-sans text-sm font-medium text-slate-400">Live</span>
           </p>
           <p className="mt-1.5 text-xs text-slate-500">Verified creators &amp; viewer queues</p>
         </Link>

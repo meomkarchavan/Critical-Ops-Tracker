@@ -175,8 +175,8 @@ export function ServerStatusView({
       {/* Page Header */}
       <header className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-            Live Regional Infrastructure
+          <p className="text-xs font-medium text-amber-400">
+            Live regional infrastructure
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
             Game Server Status
@@ -380,7 +380,7 @@ export function ServerStatusView({
                     </div>
 
                     <div
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold shrink-0 ${
                         node.isOnline
                           ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                           : 'border-red-500/30 bg-red-500/10 text-red-400'

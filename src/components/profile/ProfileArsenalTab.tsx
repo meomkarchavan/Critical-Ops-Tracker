@@ -218,7 +218,7 @@ export function ProfileArsenalTab() {
               type="text"
               value={weaponSearch}
               onChange={(e) => setWeaponSearch(e.target.value)}
-              placeholder="Filter weapon..."
+              placeholder="Filter weapon"
               className="h-9 w-44 rounded-md border border-white/10 bg-[#121720] px-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
             />
           </div>
@@ -227,7 +227,7 @@ export function ProfileArsenalTab() {
         {/* Mastery Tier Summary & Filter Bar */}
         {!weaponsError && enrichedWeapons.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-[#121720] px-3.5 py-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 mr-1 whitespace-nowrap">
               <Award className="h-3.5 w-3.5 text-amber-400" />
               Mastery Tiers
             </span>
@@ -308,7 +308,7 @@ export function ProfileArsenalTab() {
 
                       <div className="grid grid-cols-4 gap-2 rounded-lg bg-[#0F141C] px-3 py-2 text-xs">
                         <div>
-                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                          <div className="text-[11px] text-slate-500">
                             Kills
                           </div>
                           <div className="font-mono font-semibold text-white tabular-nums">
@@ -316,7 +316,7 @@ export function ProfileArsenalTab() {
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                          <div className="text-[11px] text-slate-500">
                             HS
                           </div>
                           <div className="font-mono text-slate-300 tabular-nums">
@@ -324,7 +324,7 @@ export function ProfileArsenalTab() {
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                          <div className="text-[11px] text-slate-500">
                             HS%
                           </div>
                           <div className="font-mono text-amber-400 tabular-nums">
@@ -332,7 +332,7 @@ export function ProfileArsenalTab() {
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                          <div className="text-[11px] text-slate-500">
                             Assists
                           </div>
                           <div className="font-mono text-slate-300 tabular-nums">

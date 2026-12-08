@@ -40,14 +40,14 @@ export function StandingCheckerView() {
       </div>
 
       <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-6">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2.5 sm:flex-row">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Enter exact Critical Ops IGN or numeric User ID..."
+              placeholder="Exact IGN or numeric User ID"
               className="h-11 w-full rounded-md border border-white/10 bg-[#0A0D12] pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
             />
           </div>

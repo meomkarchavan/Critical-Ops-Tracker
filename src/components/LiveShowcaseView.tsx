@@ -231,7 +231,7 @@ export function LiveShowcaseView({
     setPredBusyId(predictionId);
     try {
       await placePredictionBet(token, predictionId, { choice, amount: predStake });
-      onNotify(`Wagered ${formatNumber(predStake)} pts on ${choice.toUpperCase()}!`);
+      onNotify(`Wagered ${formatNumber(predStake)} pts on ${choice.toUpperCase()}`);
       await Promise.all([loadPredictions(), refreshAccount()]);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to place wager.');
@@ -592,7 +592,7 @@ export function LiveShowcaseView({
       {/* Header */}
       <section className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
-          <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-amber-400">
+          <div className="inline-flex items-center gap-2 font-mono text-xs font-medium text-amber-400">
             <Radio className="h-3.5 w-3.5" />
             Live Critical Ops Showcase
           </div>
@@ -790,7 +790,7 @@ export function LiveShowcaseView({
 
               <div className="grid grid-cols-3 gap-2 rounded-lg border border-white/[0.06] bg-[#0A0D12] p-3 text-center">
                 <div>
-                  <p className="text-[10px] uppercase text-slate-500">Rating</p>
+                  <p className="text-[11px] text-slate-500">Rating</p>
                   <p className="mt-0.5 font-mono text-base font-bold text-amber-400 tabular-nums">
                     {spotlight.copsStats?.avgCopsRating != null
                       ? spotlight.copsStats.avgCopsRating.toFixed(2)
@@ -798,7 +798,7 @@ export function LiveShowcaseView({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase text-slate-500">Consistency</p>
+                  <p className="text-[11px] text-slate-500">Consistency</p>
                   <p className="mt-0.5 font-mono text-base font-bold text-white tabular-nums">
                     {spotlight.copsStats?.consistencyScore != null
                       ? `${spotlight.copsStats.consistencyScore}`
@@ -806,7 +806,7 @@ export function LiveShowcaseView({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase text-slate-500">Today W-L</p>
+                  <p className="text-[11px] text-slate-500">Today W-L</p>
                   <p className="mt-0.5 font-mono text-base font-bold tabular-nums">
                     <span className="text-emerald-400">{spotlight.copsStats?.todayWins ?? 0}</span>
                     <span className="text-slate-600">-</span>
@@ -817,8 +817,8 @@ export function LiveShowcaseView({
 
               {(spotlight.copsStats?.recentMatches ?? []).length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Last 5 Matches
+                  <p className="text-xs font-medium text-slate-400">
+                    Last 5 matches
                   </p>
                   <div className="space-y-1">
                     {spotlight.copsStats!.recentMatches.slice(0, 5).map((m) => (
@@ -885,7 +885,7 @@ export function LiveShowcaseView({
                   {(spotlightPredictions.length > 0 || spotlightDuels.length > 0) && (
                     <span
                       className={`h-2 w-2 rounded-full ${
-                        sidebarTab === 'play_bet' ? 'bg-[#0A0D12]' : 'bg-emerald-400 animate-pulse'
+                        sidebarTab === 'play_bet' ? 'bg-[#0A0D12]' : 'bg-emerald-400'
                       }`}
                       title="Open market or duel"
                     />

@@ -292,7 +292,7 @@ export function SquadView({ slug: slugProp, onBack, onSelectPlayerId, onNotify }
             type="text"
             value={rosterSearch}
             onChange={(e) => setRosterSearch(e.target.value)}
-            placeholder="Filter roster by player or tag..."
+            placeholder="Filter by player or tag"
             className="w-full rounded-lg border border-white/[0.08] bg-[#121720] py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
           />
         </div>

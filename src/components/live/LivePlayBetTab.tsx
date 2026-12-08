@@ -248,8 +248,8 @@ export function LivePlayBetTab({
           {spotlightRoulette.recentSpins[0] &&
             spotlightRoulette.recentSpins[0].status === 'active' && (
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-                  Current Challenge (by {spotlightRoulette.recentSpins[0].triggeredByName})
+                <p className="text-[11px] font-medium text-amber-400">
+                  Current challenge (by {spotlightRoulette.recentSpins[0].triggeredByName})
                 </p>
                 <p className="mt-0.5 font-semibold text-white">
                   {spotlightRoulette.recentSpins[0].option.label}

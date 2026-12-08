@@ -144,21 +144,21 @@ export const ClanDetailView: React.FC = () => {
               </h1>
             </div>
             <p className="text-xs text-slate-400 mt-1.5">
-              Region: {clan.region} · {overview.memberCount} indexed members ·{' '}
-              {overview.archivedMatchesAnalyzed} archived team matches analyzed
+              Region: {clan.region} · {overview.memberCount} indexed {overview.memberCount === 1 ? 'member' : 'members'} ·{' '}
+              {overview.archivedMatchesAnalyzed} archived team {overview.archivedMatchesAnalyzed === 1 ? 'match' : 'matches'} analyzed
             </p>
           </div>
 
           <div className="flex items-center gap-4 text-right shrink-0">
             <div>
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">Avg MMR</div>
+              <div className="text-xs text-slate-400">Avg MMR</div>
               <div className="text-2xl font-bold text-amber-400 tabular-nums">
                 {formatNumber(overview.avgMmr)}
               </div>
             </div>
             <div className="h-8 w-px bg-white/[0.08]" />
             <div>
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
+              <div className="text-xs text-slate-400">
                 Avg C-Ops Rating
               </div>
               <div className="text-2xl font-bold text-slate-100 tabular-nums">
@@ -426,7 +426,7 @@ export const ClanDetailView: React.FC = () => {
                 type="text"
                 value={rosterSearch}
                 onChange={(e) => setRosterSearch(e.target.value)}
-                placeholder="Search player..."
+                placeholder="Search player"
                 className="pl-8 pr-3 py-1.5 text-xs rounded-lg bg-[#0A0D12] border border-white/[0.08] text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/50 w-44 sm:w-52"
               />
             </div>
@@ -438,7 +438,7 @@ export const ClanDetailView: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[#0E131B] text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/[0.08]">
+            <thead className="bg-[#0E131B] text-xs text-slate-400 border-b border-white/[0.08]">
               <tr>
                 <th className="px-4 py-3 font-semibold">
                   <button

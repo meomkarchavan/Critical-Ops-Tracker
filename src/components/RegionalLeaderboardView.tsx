@@ -117,19 +117,19 @@ export function RegionalLeaderboardView({ regionSlug }: RegionalLeaderboardViewP
                   </div>
                   <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#0F141C] px-3 py-2 text-xs">
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">MMR</div>
+                      <div className="text-[11px] text-slate-500">MMR</div>
                       <div className="font-mono font-bold text-amber-400 tabular-nums">
                         {formatNumber(row.mmr)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">Rating</div>
+                      <div className="text-[11px] text-slate-500">Rating</div>
                       <div className="font-mono text-sky-400 tabular-nums">
                         {row.avgCopsRating !== null ? formatDecimal(row.avgCopsRating, 2) : '—'}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">W / L</div>
+                      <div className="text-[11px] text-slate-500">W / L</div>
                       <div className="font-mono text-slate-300 tabular-nums">
                         {row.rankedWins}W / {row.rankedLosses}L
                       </div>

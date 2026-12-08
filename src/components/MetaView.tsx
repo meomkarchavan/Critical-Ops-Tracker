@@ -31,6 +31,14 @@ function formatDuration(sec: number): string {
   return `${m}m ${String(s).padStart(2, '0')}s`;
 }
 
+function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return count === 1 ? singular : plural;
+}
+
+function formatWeaponName(name: string): string {
+  return name.replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
 function heatCellClass(intensity: number): string {
   if (intensity >= 80) return 'bg-amber-500 text-slate-950 font-semibold';
   if (intensity >= 55) return 'bg-amber-500/70 text-slate-950 font-medium';
@@ -242,7 +250,9 @@ export const MetaView: React.FC = () => {
                 {peakWindowLabel}
               </div>
               <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                {activeHeatmap ? `${formatNumber(activeHeatmap.totalMatches)} ranked matches (30d)` : '—'}
+                {activeHeatmap
+                  ? `${formatNumber(activeHeatmap.totalMatches)} ranked ${pluralize(activeHeatmap.totalMatches, 'match', 'matches')} (30d)`
+                  : '—'}
               </p>
             </div>
 
@@ -256,7 +266,7 @@ export const MetaView: React.FC = () => {
               </div>
               <p className="mt-1 text-xs text-slate-500 tabular-nums">
                 {data.mapMeta[0]
-                  ? `${data.mapMeta[0].pickRatePct}% pick rate · ${formatNumber(data.mapMeta[0].matches)} matches`
+                  ? `${data.mapMeta[0].pickRatePct}% pick rate · ${formatNumber(data.mapMeta[0].matches)} ${pluralize(data.mapMeta[0].matches, 'match', 'matches')}`
                   : 'Sync ranked matches to populate'}
               </p>
             </div>
@@ -282,10 +292,10 @@ export const MetaView: React.FC = () => {
                 <Activity className="w-3.5 h-3.5 text-amber-400" />
               </div>
               <div className="mt-2 text-lg font-bold text-slate-100 tabular-nums">
-                {formatNumber(data.sampleWindows.mapMetaMatches)} matches
+                {formatNumber(data.sampleWindows.mapMetaMatches)} {pluralize(data.sampleWindows.mapMetaMatches, 'match', 'matches')}
               </div>
               <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                {data.sampleWindows.metaWeeks}-week window · {data.sampleWindows.weaponSnapshotCount} weapon snaps
+                {data.sampleWindows.metaWeeks}-week window · {data.sampleWindows.weaponSnapshotCount} weapon {pluralize(data.sampleWindows.weaponSnapshotCount, 'snap')}
               </p>
             </div>
           </div>
@@ -379,7 +389,7 @@ export const MetaView: React.FC = () => {
                   </span>
                   <span className="text-slate-400">·</span>
                   <span className="font-mono font-semibold text-amber-400 tabular-nums">
-                    {formatNumber(selectedCell.matches)} matches
+                    {formatNumber(selectedCell.matches)} {pluralize(selectedCell.matches, 'match', 'matches')}
                   </span>
                   <span className="text-slate-500 tabular-nums">
                     ({selectedCell.intensity}% of peak)
@@ -517,7 +527,7 @@ export const MetaView: React.FC = () => {
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-100">{m.mapName}</div>
                             <div className="text-xs text-slate-500 tabular-nums">
-                              {formatNumber(m.matches)} matches
+                              {formatNumber(m.matches)} {pluralize(m.matches, 'match', 'matches')}
                             </div>
                           </td>
                           <td className="px-3 py-3 text-right font-semibold text-slate-200 tabular-nums">
@@ -648,7 +658,7 @@ export const MetaView: React.FC = () => {
                             #{idx + 1}
                           </span>
                           <span className="font-semibold text-slate-100 truncate">
-                            {w.name}
+                            {formatWeaponName(w.name)}
                           </span>
                         </div>
                         <div className="mt-1.5 h-1.5 rounded-full bg-[#0A0D12] overflow-hidden max-w-[200px]">

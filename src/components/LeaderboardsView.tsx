@@ -402,7 +402,7 @@ export function LeaderboardsView({
                   <th className="px-3 py-3">Clan</th>
                   <th className="px-3 py-3">Tier</th>
                   <th className="px-3 py-3 text-right">{activeMetricOption.unit}</th>
-                  <th className="px-3 py-3 text-right">Season MMR</th>
+                  {lbType !== 'mmr' && <th className="px-3 py-3 text-right">Season MMR</th>}
                   <th className="px-3 py-3 text-right">Win Rate</th>
                   <th className="py-3 pl-2 pr-4 text-right">Actions</th>
                 </tr>
@@ -411,14 +411,14 @@ export function LeaderboardsView({
                 {loading ? (
                   Array.from({ length: 10 }).map((_, i) => (
                     <tr key={i}>
-                      <td colSpan={8} className="px-4 py-3.5">
+                      <td colSpan={lbType === 'mmr' ? 7 : 8} className="px-4 py-3.5">
                         <span className="inline-block h-4 w-full animate-pulse rounded bg-white/10" />
                       </td>
                     </tr>
                   ))
                 ) : entries.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colSpan={lbType === 'mmr' ? 7 : 8} className="px-4 py-12 text-center text-sm text-slate-400">
                       No players found for this leaderboard page and rank tier.
                     </td>
                   </tr>
@@ -491,9 +491,11 @@ export function LeaderboardsView({
                         <td className="px-3 py-3 text-right font-mono text-sm font-semibold text-white tabular-nums">
                           {formatNumber(entry.score)}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-xs text-slate-300 tabular-nums">
-                          {formatNumber(entry.ranked?.mmr)}
-                        </td>
+                        {lbType !== 'mmr' && (
+                          <td className="px-3 py-3 text-right font-mono text-xs text-slate-300 tabular-nums">
+                            {formatNumber(entry.ranked?.mmr)}
+                          </td>
+                        )}
                         <td className="px-3 py-3 text-right font-mono text-xs text-slate-300 tabular-nums">
                           <span className={winRate >= 55 ? 'text-emerald-400' : 'text-slate-300'}>
                             {formatDecimal(winRate, 1)}%

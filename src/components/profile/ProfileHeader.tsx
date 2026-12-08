@@ -292,10 +292,10 @@ export function ProfileHeader({
                   {streamerLinks.isLive && (
                     <Link
                       to="/live"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-red-300 hover:bg-red-500/25 transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors"
                     >
-                      <span className="h-1.5 w-1.5 rounded-full bg-red-400 animate-pulse" />
-                      LIVE NOW · Watch
+                      <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+                      Live now · Watch
                     </Link>
                   )}
                   {(() => {

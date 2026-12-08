@@ -249,7 +249,7 @@ export const TournamentDetailView: React.FC = () => {
         <div className="rounded-xl bg-[#121720] border border-white/[0.08] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-semibold uppercase tracking-wider text-amber-400">
+              <span className="font-medium text-amber-400">
                 {tournament.status.replace(/_/g, ' ')}
               </span>
               <span className="text-slate-600">·</span>
@@ -301,8 +301,8 @@ export const TournamentDetailView: React.FC = () => {
           <div className="flex items-center gap-3">
             <Crown className="w-6 h-6 text-amber-400 shrink-0" />
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">
-                Tournament Champion
+              <p className="text-xs font-medium text-amber-400">
+                Tournament champion
               </p>
               <p className="text-lg font-bold text-white">
                 [{championTeam.tag}] {championTeam.name}
@@ -342,7 +342,7 @@ export const TournamentDetailView: React.FC = () => {
             <div className="flex gap-6 min-w-max">
               {rounds.map(([roundNum, roundMatches]) => (
                 <div key={roundNum} className="w-64 space-y-3">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 border-b border-white/[0.06] pb-1.5">
+                  <div className="text-xs font-medium text-slate-400 border-b border-white/[0.06] pb-1.5">
                     {getRoundLabel(roundNum, rounds.length)}
                   </div>
                   <div className="space-y-3">
@@ -510,7 +510,7 @@ export const TournamentDetailView: React.FC = () => {
               <label className="block text-xs text-slate-400 mb-1">Critical Ops Match ID</label>
               <input
                 type="text"
-                placeholder="Paste Match ID from match history or scoreboard URL"
+                placeholder="Match ID"
                 value={copsMatchIdInput}
                 onChange={(e) => setCopsMatchIdInput(e.target.value)}
                 className="w-full px-3 py-2 text-xs font-mono bg-[#0A0D12] border border-white/[0.08] rounded-lg text-white focus:border-amber-500 focus:outline-none"

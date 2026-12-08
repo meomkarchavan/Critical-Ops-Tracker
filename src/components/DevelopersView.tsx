@@ -51,7 +51,7 @@ export function DevelopersView() {
         <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
           Developers &amp; Community Embeds
         </h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-slate-400">
+        <p className="mt-2 max-w-2xl text-sm text-slate-400">
           Drop live Critical Ops player cards, clan scouting summaries, or regional leaderboards onto
           your clan website, tournament page, or creator bio. Powered strictly by cached PostgreSQL
           snapshots (60 req/min per IP, CORS enabled).

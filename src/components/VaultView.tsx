@@ -442,7 +442,7 @@ export const VaultView: React.FC = () => {
                     ) : (
                       <Film className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                     )}
-                    <span className="font-semibold text-slate-200 uppercase tracking-wider text-[11px]">
+                    <span className="font-semibold text-slate-200 capitalize text-[11px]">
                       {entry.entryType}
                     </span>
                     {entry.mapName && <span>· {entry.mapName}</span>}
@@ -506,7 +506,7 @@ export const VaultView: React.FC = () => {
                 {entry.replayId && (
                   <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0A0D12] border border-white/[0.08]">
                     <div className="min-w-0">
-                      <span className="text-[10px] uppercase tracking-wider text-slate-500 block">
+                      <span className="text-[11px] text-slate-500 block">
                         Replay ID
                       </span>
                       <span className="text-xs font-mono text-slate-200 truncate block">
