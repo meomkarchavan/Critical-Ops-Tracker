@@ -38,22 +38,40 @@ interface MatchDetailViewProps {
 }
 
 function renderInputIcon(flags: number) {
-  if ((flags & 4) !== 0) {
+  const hasKbm = (flags & 1) !== 0;
+  const hasTouch = (flags & 2) !== 0;
+  const hasGamepad = (flags & 4) !== 0;
+  const labels: string[] = [];
+  if (hasTouch) labels.push('Touch');
+  if (hasKbm) labels.push('Keyboard & Mouse');
+  if (hasGamepad) labels.push('Gamepad');
+  const title = labels.length > 0 ? labels.join(' + ') : 'Touch';
+
+  if (hasKbm && !hasTouch && !hasGamepad) {
     return (
-      <span title="Keyboard & Mouse" className="inline-flex text-sky-400">
+      <span title={title} className="inline-flex text-sky-400">
         <Keyboard className="h-3.5 w-3.5" />
       </span>
     );
   }
-  if ((flags & 2) !== 0) {
+  if (hasGamepad && !hasTouch && !hasKbm) {
     return (
-      <span title="Gamepad" className="inline-flex text-amber-400">
+      <span title={title} className="inline-flex text-amber-400">
         <Gamepad2 className="h-3.5 w-3.5" />
       </span>
     );
   }
+  if (labels.length > 1) {
+    return (
+      <span title={title} className="inline-flex items-center gap-0.5 text-sky-400">
+        {hasTouch && <Smartphone className="h-3.5 w-3.5 text-emerald-400" />}
+        {hasKbm && <Keyboard className="h-3.5 w-3.5 text-sky-400" />}
+        {hasGamepad && <Gamepad2 className="h-3.5 w-3.5 text-amber-400" />}
+      </span>
+    );
+  }
   return (
-    <span title="Touch" className="inline-flex text-emerald-400">
+    <span title={title} className="inline-flex text-emerald-400">
       <Smartphone className="h-3.5 w-3.5" />
     </span>
   );

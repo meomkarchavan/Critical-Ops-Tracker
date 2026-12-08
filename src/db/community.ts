@@ -41,10 +41,14 @@ function getModeTitle(id: number): string {
   return EXTRA_GAME_MODE_NAMES[id] ?? `Mode #${id}`;
 }
 
-export function decodeInputDevice(flags: number): 'Touch' | 'Gamepad' | 'Keyboard & Mouse' {
-  if ((flags & 4) !== 0 || flags === 4 || flags === 3) return 'Keyboard & Mouse';
-  if ((flags & 2) !== 0 || flags === 2) return 'Gamepad';
-  return 'Touch';
+export function decodeInputDevice(flags: number): string {
+  const parts: string[] = [];
+  if ((flags & 2) !== 0) parts.push('Touch');
+  if ((flags & 1) !== 0) parts.push('KBM');
+  if ((flags & 4) !== 0) parts.push('Gamepad');
+  if (parts.length === 0) return 'Touch';
+  if (parts.length === 1 && parts[0] === 'KBM') return 'Keyboard & Mouse';
+  return parts.join(' + ');
 }
 
 export async function getCommunityBoard(options: {
