@@ -301,22 +301,16 @@ export function OverviewView({
           <p className="mt-1.5 text-xs text-slate-500">Verified creators &amp; viewer queues</p>
         </Link>
 
-        <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-5">
-          <p className="text-xs font-medium text-slate-400">API Quota Remaining</p>
+        <Link
+          to="/leaderboards"
+          className="rounded-lg border border-white/[0.08] bg-[#121720] p-5 hover:border-white/20 transition-colors"
+        >
+          <p className="text-xs font-medium text-slate-400">Tracked Players</p>
           <p className="mt-2 font-mono text-2xl font-semibold text-white tabular-nums">
-            {rateLimit ? (
-              <>
-                <span className={rateLimit.remaining < 10 ? 'text-amber-400' : 'text-sky-400'}>
-                  {rateLimit.remaining}
-                </span>
-                <span className="text-slate-500"> / {rateLimit.limit}</span>
-              </>
-            ) : (
-              '—'
-            )}
+            <span className="text-sky-400">{formatNumber(topPlayers.length)}</span>
           </p>
-          <p className="mt-1.5 text-xs text-slate-500">Centralized queue per-minute budget</p>
-        </div>
+          <p className="mt-1.5 text-xs text-slate-500">Community archive synced</p>
+        </Link>
       </section>
 
       {/* Main Split: Top 5 Ranked Players Preview + Quick Tool Cards */}
