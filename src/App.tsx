@@ -43,7 +43,6 @@ import { SquadView } from './components/SquadView';
 import { StandingCheckerView } from './components/StandingCheckerView';
 import { TournamentDetailView } from './components/TournamentDetailView';
 import { TournamentsView } from './components/TournamentsView';
-import { VaultView } from './components/VaultView';
 import { DuelOverlayView } from './components/overlays/DuelOverlayView';
 import { GauntletOverlayView } from './components/overlays/GauntletOverlayView';
 import { HypeOverlayView } from './components/overlays/HypeOverlayView';
@@ -593,7 +592,7 @@ function AppShell() {
             <Route path="predictions" element={<PredictionsArenaView onNotify={notify} />} />
             <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
             <Route path="challenges" element={<ChallengesArenaView onNotify={notify} />} />
-            <Route path="vault" element={<VaultView />} />
+            <Route path="vault" element={<Navigate to="/community/squads" replace />} />
           </Route>
 
           {/* Phase 3A & 3B: Queue Heatmap & Meta, Clan Scouting, Tournaments, Season Recaps, Developers */}
