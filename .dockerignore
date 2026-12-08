@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+coverage/
+.git/
+.env*
+.agents/
+*.log
+.DS_Store
