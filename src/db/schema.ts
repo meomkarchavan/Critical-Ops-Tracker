@@ -194,7 +194,7 @@ export const streamSessions = pgTable(
       .references(() => users.uid, { onDelete: 'cascade' }),
     copsUserId: integer('cops_user_id').notNull(),
     streamerName: text('streamer_name').notNull(),
-    brandHandle: text('brand_handle').notNull().default('@COpsTracker'),
+    brandHandle: text('brand_handle').notNull().default('copshub.in'),
     themeAccent: text('theme_accent').notNull().default('#F59E0B'),
     goalTitle: text('goal_title').notNull().default('100 Kills This Stream'),
     goalTarget: integer('goal_target').notNull().default(100),

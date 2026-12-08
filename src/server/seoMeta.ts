@@ -28,13 +28,13 @@ const metaCache = new Map<string, CachedValue<SeoMetaPayload>>();
 let sitemapCache: CachedValue<string> | null = null;
 
 export function getCanonicalBaseUrl(reqHost?: string, reqProto?: string): string {
-  const configured = process.env.APP_URL?.trim();
-  if (configured && configured !== 'MY_APP_URL' && /^https?:\/\//i.test(configured)) {
-    return configured.replace(/\/+$/, '');
-  }
   if (reqHost) {
     const proto = reqProto === 'https' ? 'https' : 'http';
     return `${proto}://${reqHost}`.replace(/\/+$/, '');
+  }
+  const configured = process.env.APP_URL?.trim();
+  if (configured && configured !== 'MY_APP_URL' && /^https?:\/\//i.test(configured)) {
+    return configured.replace(/\/+$/, '');
   }
   return process.env.NODE_ENV === 'production' ? 'https://copshub.in' : 'http://localhost:3000';
 }

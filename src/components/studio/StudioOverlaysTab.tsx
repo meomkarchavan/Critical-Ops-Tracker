@@ -77,7 +77,7 @@ export function StudioOverlaysTab() {
   const { getIdToken } = useAuth();
 
   const [activeSubTab, setActiveSubTab] = useState<OverlaySuiteSubTab>('core');
-  const [brandHandle, setBrandHandle] = useState('@COpsTracker');
+  const [brandHandle, setBrandHandle] = useState('copshub.in');
   const [themeAccent, setThemeAccent] = useState('#F59E0B');
   const [goalTitle, setGoalTitle] = useState('100 Kills This Stream');
   const [goalTarget, setGoalTarget] = useState(100);

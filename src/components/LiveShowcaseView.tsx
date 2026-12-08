@@ -519,8 +519,9 @@ export function LiveShowcaseView({
   };
 
   const twitchParent =
+    window.location.hostname ||
     (import.meta.env.VITE_TWITCH_PARENT as string | undefined)?.trim() ||
-    window.location.hostname;
+    'copshub.in';
 
   const renderEmbedPlayer = (streamer: LiveStreamerItem) => {
     const { platform, embedId } = streamer.liveState;
