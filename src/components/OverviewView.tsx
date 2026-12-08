@@ -546,6 +546,36 @@ export function OverviewView({
           </div>
         </section>
       </div>
+
+      {/* Platform Summary */}
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-4">
+          <h3 className="text-sm font-semibold text-white">
+            Critical Ops Stats &amp; Player Lookup
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-slate-400">
+            Track C-Ops Rating, ranked MMR history, and weapon mastery across every season.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-4">
+          <h3 className="text-sm font-semibold text-white">
+            C-Ops Leaderboards, Meta &amp; Clans
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-slate-400">
+            Browse India, SEA, EU, and NA rankings, map meta, and pre-scrim scouting data.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-4">
+          <h3 className="text-sm font-semibold text-white">
+            Live Streamers &amp; OBS Overlays
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-slate-400">
+            Showcase YouTube, Twitch, and Kick streams with Nightbot/BotRix commands and viewer queues.
+          </p>
+        </div>
+      </section>
     </div>
   );
 }
