@@ -1,0 +1,643 @@
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Link2,
+  LogOut,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+} from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useAuth } from '../lib/AuthContext';
+import { formatNumber, getRankLabel } from '../lib/constants';
+import {
+  deletePlayerArchive,
+  fetchMyClaimsAndDisputes,
+  startIgnClaimApi,
+  submitOwnershipDispute,
+  syncCommunityPlayer,
+  updateMySocials,
+  updatePlayerVisibility,
+  verifyIgnClaimApi,
+  type IgnClaimItem,
+  type OwnershipDisputeItem,
+} from '../lib/hubApi';
+import { RankEmblem } from './RankEmblem';
+
+interface AccountProfileViewProps {
+  onSelectPlayerId: (userId: number) => void;
+  onOpenAdmin?: () => void;
+  onNotify: (msg: string) => void;
+}
+
+const REGIONS = [
+  { code: 'IN', label: 'India (IN)' },
+  { code: 'SG', label: 'Singapore / SEA (SG)' },
+  { code: 'EU', label: 'Europe (EU)' },
+  { code: 'NA', label: 'North America (NA)' },
+  { code: 'SA', label: 'South America (SA)' },
+  { code: 'ME', label: 'Middle East (ME)' },
+  { code: 'AS', label: 'East Asia (AS)' },
+  { code: 'OC', label: 'Oceania (OC)' },
+];
+
+export function AccountProfileView({
+  onSelectPlayerId,
+  onOpenAdmin,
+  onNotify,
+}: AccountProfileViewProps) {
+  const { firebaseUser, account, myPlayers, signInWithGoogle, signOut, getIdToken, refreshAccount } =
+    useAuth();
+
+  const [ytHandle, setYtHandle] = useState('');
+  const [dcHandle, setDcHandle] = useState('');
+  const [socialsSaving, setSocialsSaving] = useState(false);
+
+  const [myClaims, setMyClaims] = useState<IgnClaimItem[]>([]);
+  const [myDisputes, setMyDisputes] = useState<OwnershipDisputeItem[]>([]);
+  const [claimQuery, setClaimQuery] = useState('');
+  const [claimRegion, setClaimRegion] = useState('IN');
+  const [claimMethod, setClaimMethod] = useState<'invite_toggle' | 'play_1_match'>('invite_toggle');
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [verifyingClaimId, setVerifyingClaimId] = useState<number | null>(null);
+  const [claimFeedback, setClaimFeedback] = useState<string | null>(null);
+
+  const [disputeQuery, setDisputeQuery] = useState('');
+  const [disputeReason, setDisputeReason] = useState('Someone else registered my Critical Ops IGN');
+  const [disputeProof, setDisputeProof] = useState('');
+  const [disputeSubmitting, setDisputeSubmitting] = useState(false);
+
+  const [busyPlayerId, setBusyPlayerId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setYtHandle(account?.youtubeHandle ?? '');
+    setDcHandle(account?.discordHandle ?? '');
+  }, [account?.youtubeHandle, account?.discordHandle]);
+
+  const loadClaimsAndDisputes = useCallback(async () => {
+    const token = await getIdToken();
+    if (!token) return;
+    try {
+      const res = await fetchMyClaimsAndDisputes(token);
+      setMyClaims(res.claims);
+      setMyDisputes(res.disputes);
+    } catch {
+      // Non-fatal
+    }
+  }, [getIdToken]);
+
+  useEffect(() => {
+    if (firebaseUser) {
+      loadClaimsAndDisputes();
+    }
+  }, [firebaseUser, loadClaimsAndDisputes]);
+
+  const handleSaveSocials = async (e: FormEvent) => {
+    e.preventDefault();
+    const token = await getIdToken();
+    if (!token) return;
+    setSocialsSaving(true);
+    try {
+      await updateMySocials(token, { youtubeHandle: ytHandle, discordHandle: dcHandle });
+      await refreshAccount();
+      onNotify('Saved linked YouTube and Discord handles.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to save social handles.');
+    } finally {
+      setSocialsSaving(false);
+    }
+  };
+
+  const handleStartClaim = async (e: FormEvent) => {
+    e.preventDefault();
+    const token = await getIdToken();
+    if (!token || !claimQuery.trim()) return;
+    setClaimBusy(true);
+    setClaimFeedback(null);
+    try {
+      const res = await startIgnClaimApi(token, {
+        query: claimQuery.trim(),
+        proofMethod: claimMethod,
+      });
+      setClaimQuery('');
+      setClaimFeedback(
+        `Challenge ${res.claim.challengeCode} started for ${res.claim.username}. Complete the in-game step below, then click Verify Ownership Now.`
+      );
+      await loadClaimsAndDisputes();
+    } catch (err) {
+      setClaimFeedback(err instanceof Error ? err.message : 'Unable to start IGN verification.');
+    } finally {
+      setClaimBusy(false);
+    }
+  };
+
+  const handleVerifyClaim = async (claimId: number) => {
+    const token = await getIdToken();
+    if (!token) return;
+    setVerifyingClaimId(claimId);
+    setClaimFeedback(null);
+    try {
+      const res = await verifyIgnClaimApi(token, claimId, claimRegion);
+      setClaimFeedback(res.message);
+      await Promise.all([loadClaimsAndDisputes(), refreshAccount()]);
+      if (res.verified) {
+        onNotify(res.message);
+      }
+    } catch (err) {
+      setClaimFeedback(err instanceof Error ? err.message : 'Verification check failed.');
+    } finally {
+      setVerifyingClaimId(null);
+    }
+  };
+
+  const handleSubmitDispute = async (e: FormEvent) => {
+    e.preventDefault();
+    const token = await getIdToken();
+    if (!token || !disputeQuery.trim() || !disputeProof.trim()) return;
+    setDisputeSubmitting(true);
+    try {
+      await submitOwnershipDispute(token, {
+        query: disputeQuery.trim(),
+        reason: disputeReason.trim(),
+        proofNote: disputeProof.trim(),
+      });
+      setDisputeQuery('');
+      setDisputeProof('');
+      await loadClaimsAndDisputes();
+      onNotify('Ownership dispute submitted to the admin review queue.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to submit ownership dispute.');
+    } finally {
+      setDisputeSubmitting(false);
+    }
+  };
+
+  const handleSyncPlayer = async (copsUserId: number) => {
+    const token = await getIdToken();
+    if (!token) return;
+    setBusyPlayerId(copsUserId);
+    try {
+      const res = await syncCommunityPlayer(token, copsUserId);
+      await refreshAccount();
+      onNotify(`Synced ${res.sync.username} · ${res.sync.newMatchesSaved} new matches archived.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Sync failed.');
+    } finally {
+      setBusyPlayerId(null);
+    }
+  };
+
+  const handleToggleVisibility = async (copsUserId: number, currentHidden: boolean) => {
+    const token = await getIdToken();
+    if (!token) return;
+    setBusyPlayerId(copsUserId);
+    try {
+      await updatePlayerVisibility(token, copsUserId, !currentHidden);
+      await refreshAccount();
+      onNotify(
+        !currentHidden
+          ? 'Profile hidden from public community boards.'
+          : 'Profile visible on public community boards.'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to update privacy setting.');
+    } finally {
+      setBusyPlayerId(null);
+    }
+  };
+
+  const handleDeleteArchive = async (copsUserId: number) => {
+    const token = await getIdToken();
+    if (!token) return;
+    setBusyPlayerId(copsUserId);
+    try {
+      await deletePlayerArchive(token, copsUserId);
+      setConfirmDeleteId(null);
+      await refreshAccount();
+      onNotify('Your archived snapshots, profile registration, and LFG posts have been deleted.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to delete archived data.');
+    } finally {
+      setBusyPlayerId(null);
+    }
+  };
+
+  if (!firebaseUser) {
+    return (
+      <div className="mx-auto max-w-xl py-16">
+        <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-8 text-center">
+          <UserCheck className="mx-auto h-10 w-10 text-amber-400" />
+          <h1 className="mt-4 font-display text-3xl font-bold text-white">
+            Account & IGN Verification
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
+            Sign in with Google to claim and verify your Critical Ops IGN. Once verified, your
+            match history, daily MMR snapshots, C-Ops Rating, Goals, Squads, and Viewer Queue
+            access are activated automatically.
+          </p>
+          <button
+            type="button"
+            onClick={signInWithGoogle}
+            className="mt-5 rounded-md bg-amber-500 px-5 py-2.5 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 cursor-pointer"
+          >
+            Sign In with Google
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8 pb-16">
+      {/* Account Header */}
+      <section className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#121720] p-6 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-xs font-semibold text-amber-400">Account Settings & Verification</p>
+          <h1 className="mt-1 font-display text-3xl font-bold text-white">
+            {account?.displayName ?? firebaseUser.displayName ?? 'Player Account'}
+          </h1>
+          <p className="mt-1 font-mono text-xs text-slate-400">
+            {account?.email ?? firebaseUser.email}
+            {account?.points !== undefined ? ` · ${formatNumber(account.points)} prediction pts` : ''}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {account?.isAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="rounded-md border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+            >
+              Ops Admin Console
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={signOut}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-red-500/40 hover:text-red-300 cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
+        </div>
+      </section>
+
+      {/* Claimed & Verified Critical Ops Profiles */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-white">
+              Your Verified Critical Ops Profiles & Archive Controls
+            </h2>
+            <p className="text-xs text-slate-400">
+              Every verified IGN automatically archives matches & daily snapshots in PostgreSQL. Sync manually, toggle board visibility, or erase your archive anytime.
+            </p>
+          </div>
+        </div>
+
+        {myPlayers.length === 0 ? (
+          <p className="mt-4 text-xs text-slate-400">
+            You haven&apos;t verified a Critical Ops IGN yet. Use the IGN Ownership Verification form below to claim your profile and start automatic match archiving.
+          </p>
+        ) : (
+          <div className="mt-4 divide-y divide-white/[0.06]">
+            {myPlayers.map((p) => (
+              <div
+                key={p.copsUserId}
+                className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+              >
+                <div className="flex items-center gap-3">
+                  <RankEmblem rank={p.currentRank} globalPosition={p.globalPosition} size={36} />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayerId(p.copsUserId)}
+                        className="text-sm font-semibold text-white transition-colors hover:text-amber-400 cursor-pointer"
+                      >
+                        {p.clanTag ? `[${p.clanTag}] ` : ''}
+                        {p.username}
+                      </button>
+                      {p.isVerified ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Verified Owner · Auto-Archiving
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setClaimQuery(p.username)}
+                          className="text-[11px] font-semibold text-amber-400 hover:underline cursor-pointer"
+                        >
+                          Complete Ownership Verification
+                        </button>
+                      )}
+                    </div>
+                    <p className="font-mono text-xs text-slate-400 tabular-nums">
+                      {getRankLabel(p.currentRank)} · {formatNumber(p.currentMmr)} MMR · {p.regionTag} ·{' '}
+                      Priority: {p.syncPriority}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyPlayerId === p.copsUserId}
+                    onClick={() => handleSyncPlayer(p.copsUserId)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 hover:text-amber-400 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${busyPlayerId === p.copsUserId ? 'animate-spin' : ''}`}
+                    />
+                    Sync Now
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyPlayerId === p.copsUserId}
+                    onClick={() => handleToggleVisibility(p.copsUserId, p.isHidden)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-white/25 hover:text-white disabled:opacity-50 cursor-pointer"
+                  >
+                    {p.isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                    {p.isHidden ? 'Show on Board' : 'Hide from Board'}
+                  </button>
+
+                  {confirmDeleteId === p.copsUserId ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busyPlayerId === p.copsUserId}
+                        onClick={() => handleDeleteArchive(p.copsUserId)}
+                        className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 cursor-pointer"
+                      >
+                        Confirm Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-md border border-white/10 px-2.5 py-1.5 text-xs text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(p.copsUserId)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 hover:border-red-500/50 hover:text-red-200 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete My Data
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Claim & Verify IGN + Linked Socials + Disputes */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-6 lg:col-span-7 space-y-5">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-white">
+              Claim & Verify Critical Ops IGN
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+              Prove you control your Critical Ops account using a live in-game check. Once verified,
+              your profile is automatically registered for match archiving, C-Ops Rating, Goals, Squads,
+              Streamer Mode, and Viewer Queues.
+            </p>
+          </div>
+
+          <form onSubmit={handleStartClaim} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="block text-[11px] text-slate-400">Critical Ops IGN or User ID</label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={claimQuery}
+                  onChange={(e) => setClaimQuery(e.target.value)}
+                  placeholder="e.g. Kat2uraYTLive"
+                  className="mt-1 h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400">Region</label>
+                <select
+                  value={claimRegion}
+                  onChange={(e) => setClaimRegion(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-2.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                >
+                  {REGIONS.map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400">Proof Method</label>
+                <select
+                  value={claimMethod}
+                  onChange={(e) => setClaimMethod(e.target.value as 'invite_toggle' | 'play_1_match')}
+                  className="mt-1 h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-2.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                >
+                  <option value="invite_toggle">Fast: Toggle Invite Privacy (~10s)</option>
+                  <option value="play_1_match">Match Proof: Play 1 Match</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={claimBusy || !claimQuery.trim()}
+              className="inline-flex items-center gap-2 rounded-md bg-amber-500 px-4 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {claimBusy ? 'Starting Challenge...' : 'Start Verification Challenge'}
+            </button>
+          </form>
+
+          {claimFeedback && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              {claimFeedback}
+            </div>
+          )}
+
+          <div className="space-y-2.5 border-t border-white/[0.06] pt-4">
+            <p className="text-xs font-semibold text-slate-300">Your Verification Challenges</p>
+            {myClaims.length === 0 ? (
+              <p className="text-xs text-slate-500">No verification challenges started yet.</p>
+            ) : (
+              myClaims.slice(0, 6).map((claim) => (
+                <div
+                  key={claim.id}
+                  className="rounded-lg border border-white/[0.08] bg-[#0A0D12] p-3.5 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-sm font-semibold text-white">{claim.username}</span>{' '}
+                      <span className="font-mono text-xs text-amber-400">{claim.challengeCode}</span>
+                    </div>
+                    <span
+                      className={`font-mono text-[11px] uppercase ${
+                        claim.status === 'verified'
+                          ? 'text-emerald-400'
+                          : claim.status === 'pending'
+                            ? 'text-amber-400'
+                            : 'text-slate-500'
+                      }`}
+                    >
+                      {claim.status}
+                    </span>
+                  </div>
+
+                  {claim.status === 'pending' && (
+                    <>
+                      <p className="text-xs text-slate-400">
+                        {claim.proofMethod === 'invite_toggle'
+                          ? 'Step: Open Critical Ops Settings and toggle "Block Friend Requests" or "Block Clan Requests" once, wait ~10 seconds, then click Verify Ownership Now.'
+                          : 'Step: Complete 1 Quick, Casual, or Ranked match on this Critical Ops account, then click Verify Ownership Now.'}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={verifyingClaimId === claim.id}
+                        onClick={() => handleVerifyClaim(claim.id)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50 cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {verifyingClaimId === claim.id
+                          ? 'Checking Live API & Archiving...'
+                          : 'Verify Ownership Now'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Linked Socials + Dispute Queue */}
+        <div className="space-y-6 lg:col-span-5">
+          <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Link2 className="h-4 w-4 text-sky-400" />
+              <h3 className="font-display text-xl font-bold text-white">Linked Social Accounts</h3>
+            </div>
+            <p className="text-xs text-slate-400">
+              Attach your YouTube and Discord handles so stream chat commands (!join / !leave) and
+              squad rosters recognize your verified account.
+            </p>
+            <form onSubmit={handleSaveSocials} className="space-y-3">
+              <div>
+                <label className="block text-[11px] text-slate-400">YouTube Handle</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={ytHandle}
+                  onChange={(e) => setYtHandle(e.target.value)}
+                  placeholder="@YourChannel"
+                  className="mt-1 h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400">Discord Username</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={dcHandle}
+                  onChange={(e) => setDcHandle(e.target.value)}
+                  placeholder="username"
+                  className="mt-1 h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={socialsSaving}
+                className="rounded-md bg-amber-500 px-4 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+              >
+                {socialsSaving ? 'Saving...' : 'Save Linked Handles'}
+              </button>
+            </form>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-amber-400" />
+              <h3 className="font-display text-xl font-bold text-white">Ownership Dispute Queue</h3>
+            </div>
+            <p className="text-xs text-slate-400">
+              If someone else already claimed your Critical Ops IGN, submit proof for admin review
+              and ownership transfer.
+            </p>
+            <form onSubmit={handleSubmitDispute} className="space-y-3">
+              <input
+                type="text"
+                maxLength={40}
+                value={disputeQuery}
+                onChange={(e) => setDisputeQuery(e.target.value)}
+                placeholder="Disputed Critical Ops IGN or User ID"
+                className="h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 text-xs text-white focus:border-amber-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                maxLength={120}
+                value={disputeReason}
+                onChange={(e) => setDisputeReason(e.target.value)}
+                placeholder="Reason for dispute"
+                className="h-9 w-full rounded-md border border-white/10 bg-[#0A0D12] px-3 text-xs text-white focus:border-amber-500 focus:outline-none"
+              />
+              <textarea
+                rows={3}
+                maxLength={400}
+                value={disputeProof}
+                onChange={(e) => setDisputeProof(e.target.value)}
+                placeholder="Proof note (e.g. YouTube channel link / Discord tag / recent match ID)..."
+                className="w-full rounded-md border border-white/10 bg-[#0A0D12] p-2.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={disputeSubmitting || !disputeQuery.trim() || !disputeProof.trim()}
+                className="w-full rounded-md border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 disabled:opacity-50 cursor-pointer"
+              >
+                {disputeSubmitting ? 'Submitting...' : 'Submit Ownership Dispute'}
+              </button>
+            </form>
+
+            {myDisputes.length > 0 && (
+              <div className="border-t border-white/[0.06] pt-3 space-y-1.5 text-xs">
+                <p className="text-[11px] font-semibold text-slate-400">Your Filed Disputes</p>
+                {myDisputes.slice(0, 4).map((d) => (
+                  <div key={d.id} className="flex items-center justify-between text-slate-300">
+                    <span>{d.username}</span>
+                    <span
+                      className={`font-mono text-[11px] uppercase ${
+                        d.status === 'approved'
+                          ? 'text-emerald-400'
+                          : d.status === 'rejected'
+                            ? 'text-red-400'
+                            : 'text-amber-400'
+                      }`}
+                    >
+                      {d.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

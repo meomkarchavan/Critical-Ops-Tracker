@@ -1,0 +1,1220 @@
+import { and, desc, eq, gte, ilike, inArray } from 'drizzle-orm';
+import { db } from './index.ts';
+import {
+  lfgPosts,
+  matchPlayers,
+  matches,
+  predictionBets,
+  predictions,
+  profileSnapshots,
+  registeredPlayers,
+  streamSessions,
+  users,
+  weaponSnapshots,
+} from './schema.ts';
+import { MAPS_BY_ID, EXTRA_GAME_MODE_NAMES, getRankLabel } from '../lib/constants.ts';
+import { resolveAndBackfillUsernames } from '../worker/syncEngine.ts';
+import { getPlayerRatingOverview } from './ratings.ts';
+import { getPlayerGoalsAndProgress } from './goals.ts';
+import { getVodLinksByMatchIds } from './streamers.ts';
+import { handleBotQueueCommand } from './viewerQueue.ts';
+
+function getMapTitle(id: number): string {
+  return MAPS_BY_ID[id] ?? `Map #${id}`;
+}
+
+function getModeTitle(id: number): string {
+  return EXTRA_GAME_MODE_NAMES[id] ?? `Mode #${id}`;
+}
+
+export function decodeInputDevice(flags: number): 'Touch' | 'Gamepad' | 'Keyboard & Mouse' {
+  if ((flags & 4) !== 0 || flags === 4 || flags === 3) return 'Keyboard & Mouse';
+  if ((flags & 2) !== 0 || flags === 2) return 'Gamepad';
+  return 'Touch';
+}
+
+export async function getCommunityBoard(options: {
+  period: 'daily' | 'weekly' | 'season';
+  metric: 'mmr_gained' | 'mmr' | 'kills' | 'wins' | 'headshots' | 'kd';
+  region?: string;
+  rank?: number | null;
+}) {
+  try {
+    const players = await db
+      .select()
+      .from(registeredPlayers)
+      .where(
+        and(
+          eq(registeredPlayers.consentGiven, true),
+          eq(registeredPlayers.isHidden, false)
+        )
+      );
+
+    const now = new Date();
+    const daysBack = options.period === 'daily' ? 1 : options.period === 'weekly' ? 7 : 365;
+    const cutoffDate = new Date(now.getTime() - daysBack * 86400 * 1000).toISOString().slice(0, 10);
+
+    const snaps = await db
+      .select()
+      .from(profileSnapshots)
+      .where(gte(profileSnapshots.snapshotDate, cutoffDate))
+      .orderBy(profileSnapshots.id);
+
+    const earliestByPlayer = new Map<number, typeof snaps[number]>();
+    for (const s of snaps) {
+      if (!earliestByPlayer.has(s.copsUserId)) {
+        earliestByPlayer.set(s.copsUserId, s);
+      }
+    }
+
+    const enriched = players
+      .filter((p) => {
+        if (options.region && options.region !== 'ALL' && p.regionTag !== options.region) {
+          return false;
+        }
+        if (options.rank !== undefined && options.rank !== null && p.currentRank !== options.rank) {
+          return false;
+        }
+        return true;
+      })
+      .map((p) => {
+        const base = earliestByPlayer.get(p.copsUserId);
+        const mmrGained = base ? p.currentMmr - base.mmr : 0;
+        const winsGained = base ? Math.max(0, p.rankedWins - base.wins) : p.rankedWins;
+        const killsGained = base ? Math.max(0, p.rankedKills - base.kills) : p.rankedKills;
+        const kd = p.rankedDeaths > 0 ? p.rankedKills / p.rankedDeaths : p.rankedKills;
+        const hsPct =
+          p.totalWeaponKills > 0 ? Math.min(100, (p.totalHeadshots / p.totalWeaponKills) * 100) : 0;
+
+        return {
+          copsUserId: p.copsUserId,
+          username: p.username,
+          clanTag: p.clanTag,
+          clanName: p.clanName,
+          regionTag: p.regionTag,
+          currentRank: p.currentRank,
+          highestRank: p.highestRank,
+          currentMmr: p.currentMmr,
+          globalPosition: p.globalPosition,
+          playerLevel: p.playerLevel,
+          rankedWins: options.period === 'season' ? p.rankedWins : winsGained,
+          rankedLosses: p.rankedLosses,
+          rankedKills: options.period === 'season' ? p.rankedKills : killsGained,
+          rankedDeaths: p.rankedDeaths,
+          totalHeadshots: p.totalHeadshots,
+          hsPct: Number(hsPct.toFixed(1)),
+          kd: Number(kd.toFixed(2)),
+          mmrGained,
+          bestWeaponName: p.bestWeaponName,
+          isStreamer: p.isStreamer,
+          possibleGap: p.possibleGap,
+          lastSyncedAt: p.lastSyncedAt,
+        };
+      });
+
+    enriched.sort((a, b) => {
+      switch (options.metric) {
+        case 'mmr_gained':
+          return b.mmrGained - a.mmrGained || b.currentMmr - a.currentMmr;
+        case 'kills':
+          return b.rankedKills - a.rankedKills;
+        case 'wins':
+          return b.rankedWins - a.rankedWins;
+        case 'headshots':
+          return b.totalHeadshots - a.totalHeadshots;
+        case 'kd':
+          return b.kd - a.kd;
+        case 'mmr':
+        default:
+          return b.currentMmr - a.currentMmr;
+      }
+    });
+
+    // Rising player of the week
+    const risingCandidate = [...enriched].sort(
+      (a, b) => b.mmrGained - a.mmrGained || b.rankedWins - a.rankedWins
+    )[0] ?? null;
+
+    // Community weapon ranking
+    const weaponCounts = new Map<string, { weapon: string; players: number; totalKills: number }>();
+    for (const p of players) {
+      if (p.bestWeaponName) {
+        const cur = weaponCounts.get(p.bestWeaponName) ?? {
+          weapon: p.bestWeaponName,
+          players: 0,
+          totalKills: 0,
+        };
+        cur.players += 1;
+        cur.totalKills += p.totalWeaponKills;
+        weaponCounts.set(p.bestWeaponName, cur);
+      }
+    }
+
+    return {
+      totalTrackedPlayers: players.length,
+      risingPlayer: risingCandidate,
+      entries: enriched.slice(0, 100),
+      topCommunityWeapons: Array.from(weaponCounts.values())
+        .sort((a, b) => b.players - a.players || b.totalKills - a.totalKills)
+        .slice(0, 8),
+    };
+  } catch (error) {
+    console.error('Failed to query community leaderboard:', error);
+    throw new Error('Unable to load community leaderboard.', { cause: error });
+  }
+}
+
+export async function getPlayerInsights(copsUserId: number) {
+  try {
+    const regRows = await db
+      .select()
+      .from(registeredPlayers)
+      .where(eq(registeredPlayers.copsUserId, copsUserId))
+      .limit(1);
+    const player = regRows[0] ?? null;
+
+    const snapshots = await db
+      .select()
+      .from(profileSnapshots)
+      .where(eq(profileSnapshots.copsUserId, copsUserId))
+      .orderBy(profileSnapshots.id)
+      .limit(90);
+
+    const playerMatchRows = await db
+      .select({
+        matchId: matches.id,
+        gameType: matches.gameType,
+        gameModeId: matches.gameModeId,
+        mapId: matches.mapId,
+        seasonTag: matches.seasonTag,
+        scoreTeam0: matches.scoreTeam0,
+        scoreTeam1: matches.scoreTeam1,
+        winningTeam: matches.winningTeam,
+        startedAt: matches.startedAt,
+        endedAt: matches.endedAt,
+        replayId: matches.replayId,
+        team: matchPlayers.team,
+        won: matchPlayers.won,
+        kills: matchPlayers.kills,
+        deaths: matchPlayers.deaths,
+        assists: matchPlayers.assists,
+        damageDealt: matchPlayers.damageDealt,
+        inputDeviceFlags: matchPlayers.inputDeviceFlags,
+        leftMatch: matchPlayers.leftMatch,
+        leaveReason: matchPlayers.leaveReason,
+        partyKey: matchPlayers.partyKey,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
+      .where(eq(matchPlayers.copsUserId, copsUserId))
+      .orderBy(desc(matches.endedAt))
+      .limit(120);
+
+    // Map & Mode breakdown
+    const mapAgg = new Map<
+      number,
+      { mapId: number; mapName: string; games: number; wins: number; kills: number; deaths: number; damage: number }
+    >();
+    const modeAgg = new Map<
+      number,
+      { modeId: number; modeName: string; games: number; wins: number; kills: number; deaths: number }
+    >();
+    const deviceAgg = new Map<string, { device: string; games: number; wins: number; kills: number; deaths: number }>();
+    const hourAgg = new Map<number, { hour: number; games: number; wins: number }>();
+    const dayAgg = new Map<number, { day: number; games: number; wins: number }>();
+
+    let completedMatches = 0;
+    let leftCount = 0;
+    let currentLossStreak = 0;
+    let countingLossStreak = true;
+    let bestWinStreak = 0;
+    let runningWinStreak = 0;
+    let highestKillGame = 0;
+    let highestDamageGame = 0;
+
+    for (const m of playerMatchRows) {
+      if (m.leftMatch) leftCount += 1;
+      else completedMatches += 1;
+
+      if (m.kills > highestKillGame) highestKillGame = m.kills;
+      if (m.damageDealt > highestDamageGame) highestDamageGame = m.damageDealt;
+
+      if (countingLossStreak) {
+        if (!m.won) currentLossStreak += 1;
+        else countingLossStreak = false;
+      }
+
+      if (m.won) {
+        runningWinStreak += 1;
+        if (runningWinStreak > bestWinStreak) bestWinStreak = runningWinStreak;
+      } else {
+        runningWinStreak = 0;
+      }
+
+      const ma = mapAgg.get(m.mapId) ?? {
+        mapId: m.mapId,
+        mapName: getMapTitle(m.mapId),
+        games: 0,
+        wins: 0,
+        kills: 0,
+        deaths: 0,
+        damage: 0,
+      };
+      ma.games += 1;
+      if (m.won) ma.wins += 1;
+      ma.kills += m.kills;
+      ma.deaths += m.deaths;
+      ma.damage += m.damageDealt;
+      mapAgg.set(m.mapId, ma);
+
+      const mo = modeAgg.get(m.gameModeId) ?? {
+        modeId: m.gameModeId,
+        modeName: getModeTitle(m.gameModeId),
+        games: 0,
+        wins: 0,
+        kills: 0,
+        deaths: 0,
+      };
+      mo.games += 1;
+      if (m.won) mo.wins += 1;
+      mo.kills += m.kills;
+      mo.deaths += m.deaths;
+      modeAgg.set(m.gameModeId, mo);
+
+      const dev = decodeInputDevice(m.inputDeviceFlags);
+      const da = deviceAgg.get(dev) ?? { device: dev, games: 0, wins: 0, kills: 0, deaths: 0 };
+      da.games += 1;
+      if (m.won) da.wins += 1;
+      da.kills += m.kills;
+      da.deaths += m.deaths;
+      deviceAgg.set(dev, da);
+
+      const dt = new Date(m.endedAt * 1000);
+      const hr = dt.getUTCHours();
+      const dy = dt.getUTCDay();
+      const ha = hourAgg.get(hr) ?? { hour: hr, games: 0, wins: 0 };
+      ha.games += 1;
+      if (m.won) ha.wins += 1;
+      hourAgg.set(hr, ha);
+
+      const dya = dayAgg.get(dy) ?? { day: dy, games: 0, wins: 0 };
+      dya.games += 1;
+      if (m.won) dya.wins += 1;
+      dayAgg.set(dy, dya);
+    }
+
+    const mapStats = Array.from(mapAgg.values())
+      .map((x) => ({
+        ...x,
+        winRate: Number(((x.wins / x.games) * 100).toFixed(1)),
+        kd: Number((x.deaths > 0 ? x.kills / x.deaths : x.kills).toFixed(2)),
+        avgDamage: Math.round(x.damage / x.games),
+      }))
+      .sort((a, b) => b.games - a.games);
+
+    const eligibleMaps = mapStats.filter((m) => m.games >= 2);
+    const bestMap =
+      [...(eligibleMaps.length ? eligibleMaps : mapStats)].sort((a, b) => b.winRate - a.winRate)[0] ?? null;
+    const worstMap =
+      [...(eligibleMaps.length ? eligibleMaps : mapStats)].sort((a, b) => a.winRate - b.winRate)[0] ?? null;
+
+    // Form tracker (last 20 matches vs overall)
+    const last20 = playerMatchRows.slice(0, 20);
+    const l20Kills = last20.reduce((s, m) => s + m.kills, 0);
+    const l20Deaths = last20.reduce((s, m) => s + m.deaths, 0);
+    const l20Wins = last20.filter((m) => m.won).length;
+    const formKd = l20Deaths > 0 ? l20Kills / l20Deaths : l20Kills;
+    const formWinRate = last20.length > 0 ? (l20Wins / last20.length) * 100 : 0;
+    const seasonKd =
+      player && player.rankedDeaths > 0 ? player.rankedKills / player.rankedDeaths : formKd;
+    const formStatus: 'Hot' | 'Steady' | 'Cold' =
+      last20.length < 3
+        ? 'Steady'
+        : formWinRate >= 60 || formKd > seasonKd + 0.15
+          ? 'Hot'
+          : formWinRate <= 40 || formKd < seasonKd - 0.15
+            ? 'Cold'
+            : 'Steady';
+
+    // Duo & Teammate Synergy
+    const recentMatchIds = playerMatchRows.slice(0, 40).map((m) => m.matchId);
+    const teammateMap = new Map<
+      number,
+      { copsUserId: number; username: string; games: number; wins: number; partyGames: number }
+    >();
+
+    if (recentMatchIds.length > 0) {
+      const teamByMatch = new Map(
+        playerMatchRows.slice(0, 40).map((m) => [m.matchId, { team: m.team, won: m.won, partyKey: m.partyKey }])
+      );
+
+      const allPeers = await db
+        .select()
+        .from(matchPlayers)
+        .where(inArray(matchPlayers.matchId, recentMatchIds));
+
+      for (const peer of allPeers) {
+        if (peer.copsUserId === copsUserId) continue;
+        const me = teamByMatch.get(peer.matchId);
+        if (!me || peer.team !== me.team) continue;
+
+        const sameParty = Boolean(me.partyKey && peer.partyKey && me.partyKey === peer.partyKey);
+        const cur = teammateMap.get(peer.copsUserId) ?? {
+          copsUserId: peer.copsUserId,
+          username: peer.username || `Player #${peer.copsUserId}`,
+          games: 0,
+          wins: 0,
+          partyGames: 0,
+        };
+        cur.games += 1;
+        if (me.won) cur.wins += 1;
+        if (sameParty) cur.partyGames += 1;
+        teammateMap.set(peer.copsUserId, cur);
+      }
+    }
+
+    const duoSynergy = Array.from(teammateMap.values())
+      .filter((t) => t.games >= 2 || t.partyGames >= 1)
+      .map((t) => ({
+        ...t,
+        winRate: Number(((t.wins / t.games) * 100).toFixed(1)),
+      }))
+      .sort((a, b) => b.partyGames - a.partyGames || b.games - a.games || b.winRate - a.winRate)
+      .slice(0, 8);
+
+    // Backfill real Critical Ops usernames for any teammates still showing fallback "Player #<id>"
+    const unresolvedDuoIds = duoSynergy
+      .filter((t) => !t.username || t.username.startsWith('Player #'))
+      .map((t) => t.copsUserId);
+    if (unresolvedDuoIds.length > 0) {
+      const resolvedNames = await resolveAndBackfillUsernames(unresolvedDuoIds);
+      for (const teammate of duoSynergy) {
+        const realName = resolvedNames.get(teammate.copsUserId);
+        if (realName) {
+          teammate.username = realName;
+        }
+      }
+    }
+
+    // Session Summaries (group matches with <= 45 min gap)
+    const sessions: Array<{
+      startedAt: number;
+      endedAt: number;
+      games: number;
+      wins: number;
+      losses: number;
+      kills: number;
+      deaths: number;
+      bestMap: string;
+    }> = [];
+
+    let curSession: typeof playerMatchRows = [];
+    for (const m of playerMatchRows) {
+      if (curSession.length === 0) {
+        curSession.push(m);
+      } else {
+        const prev = curSession[curSession.length - 1];
+        if (prev.startedAt - m.endedAt <= 45 * 60) {
+          curSession.push(m);
+        } else {
+          sessions.push(summarizeSession(curSession));
+          curSession = [m];
+        }
+      }
+    }
+    if (curSession.length > 0) {
+      sessions.push(summarizeSession(curSession));
+    }
+
+    // Community percentile & rank threshold estimate (explicitly labeled as estimates)
+    const allCommunity = await db
+      .select({ currentMmr: registeredPlayers.currentMmr, currentRank: registeredPlayers.currentRank })
+      .from(registeredPlayers)
+      .where(eq(registeredPlayers.consentGiven, true));
+
+    let estimatedPercentile: number | null = null;
+    let nextRankEstimate: { nextRankLabel: string; mmrNeeded: number } | null = null;
+
+    if (player && allCommunity.length > 0) {
+      const belowOrEqual = allCommunity.filter((c) => c.currentMmr <= player.currentMmr).length;
+      const topPct = Math.max(1, Math.round(100 - (belowOrEqual / allCommunity.length) * 100) + 1);
+      estimatedPercentile = Math.min(99, topPct);
+
+      const higherRankMmrs = allCommunity
+        .filter((c) => c.currentRank === player.currentRank + 1 && c.currentMmr > player.currentMmr)
+        .map((c) => c.currentMmr);
+      if (higherRankMmrs.length > 0) {
+        const minCutoff = Math.min(...higherRankMmrs);
+        nextRankEstimate = {
+          nextRankLabel: getRankLabel(player.currentRank + 1),
+          mmrNeeded: Math.max(1, minCutoff - player.currentMmr),
+        };
+      }
+    }
+
+    // Reliability Score
+    const totalArchived = playerMatchRows.length;
+    const reliabilityScore =
+      totalArchived > 0 ? Number(((completedMatches / totalArchived) * 100).toFixed(1)) : 100;
+
+    // Auto Plain-Language Insights
+    const autoInsights: string[] = [];
+    if (bestMap && worstMap && bestMap.mapId !== worstMap.mapId) {
+      autoInsights.push(
+        `Strongest on ${bestMap.mapName} (${bestMap.winRate}% win rate) vs ${worstMap.mapName} (${worstMap.winRate}%).`
+      );
+    }
+    if (last20.length >= 3) {
+      autoInsights.push(
+        `Recent form over last ${last20.length} matches: ${formKd.toFixed(2)} K/D and ${formWinRate.toFixed(0)}% win rate (${formStatus}).`
+      );
+    }
+    if (reliabilityScore >= 95 && totalArchived >= 5) {
+      autoInsights.push(`High match reliability (${reliabilityScore}% completion across ${totalArchived} archived matches).`);
+    }
+    if (player && player.totalWeaponKills > 0) {
+      const hs = ((player.totalHeadshots / player.totalWeaponKills) * 100).toFixed(1);
+      autoInsights.push(`Ranked headshot precision is ${hs}% with ${player.bestWeaponName || 'primary rifle'} leading kills.`);
+    }
+
+    // Stat-driven Badges & Titles
+    const badges: Array<{ title: string; detail: string }> = [];
+    const hsRate =
+      player && player.totalWeaponKills > 0
+        ? (player.totalHeadshots / player.totalWeaponKills) * 100
+        : 0;
+    if (hsRate >= 45) badges.push({ title: 'Headshot Specialist', detail: `${hsRate.toFixed(1)}% ranked HS` });
+    if (bestWinStreak >= 4) badges.push({ title: 'Streak Commander', detail: `${bestWinStreak}-win streak` });
+    if (reliabilityScore >= 97 && totalArchived >= 5)
+      badges.push({ title: 'Iron Reliability', detail: `${reliabilityScore}% completion` });
+    if (bestMap && bestMap.games >= 3 && bestMap.winRate >= 65)
+      badges.push({ title: `${bestMap.mapName} Specialist`, detail: `${bestMap.winRate}% WR` });
+    if (highestKillGame >= 25)
+      badges.push({ title: 'Lobby Carry', detail: `${highestKillGame} kills in one match` });
+
+    // Today's Daily Quests (from today's matches)
+    const startOfTodaySec = Math.floor(new Date().setUTCHours(0, 0, 0, 0) / 1000);
+    const todayMatches = playerMatchRows.filter((m) => m.endedAt >= startOfTodaySec);
+    const todayWins = todayMatches.filter((m) => m.won).length;
+    const todayKills = todayMatches.reduce((s, m) => s + m.kills, 0);
+    const todayDamage = todayMatches.reduce((s, m) => s + m.damageDealt, 0);
+
+    const dailyQuests = [
+      { id: 'wins', title: 'Win 3 Matches Today', current: todayWins, target: 3, rewardXp: 150 },
+      { id: 'kills', title: 'Score 30 Eliminations Today', current: todayKills, target: 30, rewardXp: 200 },
+      { id: 'dmg', title: 'Deal 3,500 Match Damage Today', current: todayDamage, target: 3500, rewardXp: 180 },
+    ];
+
+    // Season Wrapped Recap
+    const wrapped = {
+      archivedMatches: totalArchived,
+      wins: playerMatchRows.filter((m) => m.won).length,
+      bestMap: bestMap?.mapName ?? '—',
+      bestMapWinRate: bestMap?.winRate ?? 0,
+      topWeapon: player?.bestWeaponName ?? '—',
+      highestKillGame,
+      highestDamageGame,
+      longestWinStreak: bestWinStreak,
+      peakMmr: Math.max(player?.currentMmr ?? 0, ...snapshots.map((s) => s.mmr)),
+    };
+
+    const [ratingOverview, goalsProgress, matchVodLinks] = await Promise.all([
+      getPlayerRatingOverview(copsUserId).catch(() => null),
+      getPlayerGoalsAndProgress(copsUserId).catch(() => null),
+      getVodLinksByMatchIds(
+        copsUserId,
+        playerMatchRows.slice(0, 30).map((m) => m.matchId)
+      ).catch(() => ({})),
+    ]);
+
+    return {
+      isRegistered: Boolean(player),
+      player,
+      ratingOverview,
+      goalsProgress,
+      matchVodLinks,
+      mmrHistory: snapshots.map((s) => ({
+        date: s.snapshotDate,
+        mmr: s.mmr,
+        rank: s.rank,
+        wins: s.wins,
+        losses: s.losses,
+      })),
+      mapStats,
+      modeStats: Array.from(modeAgg.values()).map((mo) => ({
+        ...mo,
+        winRate: Number(((mo.wins / mo.games) * 100).toFixed(1)),
+        kd: Number((mo.deaths > 0 ? mo.kills / mo.deaths : mo.kills).toFixed(2)),
+      })),
+      bestMap,
+      worstMap,
+      duoSynergy,
+      form: {
+        sampleSize: last20.length,
+        kd: Number(formKd.toFixed(2)),
+        winRate: Number(formWinRate.toFixed(1)),
+        seasonKd: Number(seasonKd.toFixed(2)),
+        status: formStatus,
+      },
+      tiltAlert: currentLossStreak >= 3 ? { lossStreak: currentLossStreak } : null,
+      reliability: {
+        score: reliabilityScore,
+        completed: completedMatches,
+        leftCount,
+      },
+      inputDevices: Array.from(deviceAgg.values()).map((d) => ({
+        ...d,
+        winRate: Number(((d.wins / d.games) * 100).toFixed(1)),
+        kd: Number((d.deaths > 0 ? d.kills / d.deaths : d.kills).toFixed(2)),
+      })),
+      playtime: {
+        byHour: Array.from(hourAgg.values()).sort((a, b) => a.hour - b.hour),
+        byDay: Array.from(dayAgg.values()).sort((a, b) => a.day - b.day),
+      },
+      sessions: sessions.slice(0, 8),
+      estimatedPercentile,
+      nextRankEstimate,
+      autoInsights,
+      badges,
+      dailyQuests,
+      wrapped,
+      archivedMatches: playerMatchRows.slice(0, 30),
+    };
+  } catch (error) {
+    console.error('Failed to build player insights:', error);
+    throw new Error('Unable to compute player insights.', { cause: error });
+  }
+}
+
+function summarizeSession(list: Array<{ startedAt: number; endedAt: number; won: boolean; kills: number; deaths: number; mapId: number }>) {
+  const wins = list.filter((m) => m.won).length;
+  const losses = list.length - wins;
+  const kills = list.reduce((s, m) => s + m.kills, 0);
+  const deaths = list.reduce((s, m) => s + m.deaths, 0);
+  const byMap = new Map<number, number>();
+  for (const m of list) {
+    byMap.set(m.mapId, (byMap.get(m.mapId) ?? 0) + (m.won ? 2 : 1));
+  }
+  const bestMapId = Array.from(byMap.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+
+  return {
+    startedAt: list[list.length - 1].startedAt,
+    endedAt: list[0].endedAt,
+    games: list.length,
+    wins,
+    losses,
+    kills,
+    deaths,
+    bestMap: getMapTitle(bestMapId),
+  };
+}
+
+export async function getHallOfFame() {
+  try {
+    const topKillRow = await db
+      .select({
+        copsUserId: matchPlayers.copsUserId,
+        username: matchPlayers.username,
+        kills: matchPlayers.kills,
+        deaths: matchPlayers.deaths,
+        mapId: matches.mapId,
+        endedAt: matches.endedAt,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
+      .orderBy(desc(matchPlayers.kills))
+      .limit(1);
+
+    const topDmgRow = await db
+      .select({
+        copsUserId: matchPlayers.copsUserId,
+        username: matchPlayers.username,
+        damageDealt: matchPlayers.damageDealt,
+        mapId: matches.mapId,
+        endedAt: matches.endedAt,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
+      .orderBy(desc(matchPlayers.damageDealt))
+      .limit(1);
+
+    const topMmrRow = await db
+      .select()
+      .from(registeredPlayers)
+      .where(eq(registeredPlayers.isHidden, false))
+      .orderBy(desc(registeredPlayers.currentMmr))
+      .limit(1);
+
+    const topHsRow = await db
+      .select()
+      .from(registeredPlayers)
+      .where(eq(registeredPlayers.isHidden, false))
+      .orderBy(desc(registeredPlayers.totalHeadshots))
+      .limit(1);
+
+    const hofUnresolvedIds: number[] = [];
+    if (topKillRow[0] && !topKillRow[0].username) hofUnresolvedIds.push(topKillRow[0].copsUserId);
+    if (topDmgRow[0] && !topDmgRow[0].username) hofUnresolvedIds.push(topDmgRow[0].copsUserId);
+    const hofNameMap =
+      hofUnresolvedIds.length > 0
+        ? await resolveAndBackfillUsernames(hofUnresolvedIds)
+        : new Map<number, string>();
+
+    return {
+      mostKillsSingleMatch: topKillRow[0]
+        ? {
+            ...topKillRow[0],
+            username: topKillRow[0].username ?? hofNameMap.get(topKillRow[0].copsUserId) ?? null,
+            mapName: getMapTitle(topKillRow[0].mapId),
+          }
+        : null,
+      highestDamageSingleMatch: topDmgRow[0]
+        ? {
+            ...topDmgRow[0],
+            username: topDmgRow[0].username ?? hofNameMap.get(topDmgRow[0].copsUserId) ?? null,
+            mapName: getMapTitle(topDmgRow[0].mapId),
+          }
+        : null,
+      highestCommunityMmr: topMmrRow[0] ?? null,
+      mostHeadshots: topHsRow[0] ?? null,
+    };
+  } catch (error) {
+    console.error('Failed to query Hall of Fame:', error);
+    throw new Error('Unable to load Hall of Fame records.', { cause: error });
+  }
+}
+
+export async function getStreamOverlayPayload(copsUserId: number) {
+  try {
+    const regRows = await db
+      .select()
+      .from(registeredPlayers)
+      .where(eq(registeredPlayers.copsUserId, copsUserId))
+      .limit(1);
+    const player = regRows[0] ?? null;
+
+    const sessionRows = await db
+      .select()
+      .from(streamSessions)
+      .where(eq(streamSessions.copsUserId, copsUserId))
+      .orderBy(desc(streamSessions.id))
+      .limit(1);
+    const session = sessionRows[0] ?? null;
+
+    const sinceSec = session
+      ? session.startedAt
+      : Math.floor(new Date().setUTCHours(0, 0, 0, 0) / 1000);
+
+    const sessionMatches = await db
+      .select({
+        matchId: matches.id,
+        mapId: matches.mapId,
+        gameModeId: matches.gameModeId,
+        scoreTeam0: matches.scoreTeam0,
+        scoreTeam1: matches.scoreTeam1,
+        startedAt: matches.startedAt,
+        endedAt: matches.endedAt,
+        replayId: matches.replayId,
+        team: matchPlayers.team,
+        won: matchPlayers.won,
+        kills: matchPlayers.kills,
+        deaths: matchPlayers.deaths,
+        assists: matchPlayers.assists,
+        damageDealt: matchPlayers.damageDealt,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
+      .where(and(eq(matchPlayers.copsUserId, copsUserId), gte(matches.endedAt, sinceSec)))
+      .orderBy(desc(matches.endedAt))
+      .limit(30);
+
+    const sessionWins = sessionMatches.filter((m) => m.won).length;
+    const sessionLosses = sessionMatches.length - sessionWins;
+    const sessionKills = sessionMatches.reduce((s, m) => s + m.kills, 0);
+    const sessionDeaths = sessionMatches.reduce((s, m) => s + m.deaths, 0);
+    const sessionKd = sessionDeaths > 0 ? sessionKills / sessionDeaths : sessionKills;
+
+    const mmrDelta =
+      player && session ? player.currentMmr - session.baselineMmr : 0;
+
+    // Auto YouTube VOD Chapters relative to stream start timestamp
+    const streamStartSec = session?.startedAt ?? sinceSec;
+    const chapters = [...sessionMatches]
+      .reverse()
+      .map((m) => {
+        const offset = Math.max(0, m.startedAt - streamStartSec);
+        const h = Math.floor(offset / 3600);
+        const mins = Math.floor((offset % 3600) / 60);
+        const secs = offset % 60;
+        const ts =
+          h > 0
+            ? `${h}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+            : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        const myScore = m.team === 0 ? m.scoreTeam0 : m.scoreTeam1;
+        const oppScore = m.team === 0 ? m.scoreTeam1 : m.scoreTeam0;
+        const outcome = m.won ? 'Win' : 'Loss';
+        return {
+          timestamp: ts,
+          line: `${ts} – ${getMapTitle(m.mapId)}, ${outcome} ${myScore}–${oppScore} (${m.kills}/${m.deaths}/${m.assists})`,
+          matchId: m.matchId,
+          replayId: m.replayId,
+        };
+      });
+
+    const latestMatch = sessionMatches[0]
+      ? {
+          mapName: getMapTitle(sessionMatches[0].mapId),
+          modeName: getModeTitle(sessionMatches[0].gameModeId),
+          won: sessionMatches[0].won,
+          score: `${sessionMatches[0].team === 0 ? sessionMatches[0].scoreTeam0 : sessionMatches[0].scoreTeam1}–${sessionMatches[0].team === 0 ? sessionMatches[0].scoreTeam1 : sessionMatches[0].scoreTeam0}`,
+          kills: sessionMatches[0].kills,
+          deaths: sessionMatches[0].deaths,
+          assists: sessionMatches[0].assists,
+          endedAt: sessionMatches[0].endedAt,
+        }
+      : null;
+
+    return {
+      player: player
+        ? {
+            copsUserId: player.copsUserId,
+            username: player.username,
+            clanTag: player.clanTag,
+            rank: player.currentRank,
+            rankLabel: getRankLabel(player.currentRank),
+            mmr: player.currentMmr,
+            globalPosition: player.globalPosition,
+          }
+        : null,
+      session: session
+        ? {
+            id: session.id,
+            brandHandle: session.brandHandle,
+            themeAccent: session.themeAccent,
+            goalTitle: session.goalTitle,
+            goalTarget: session.goalTarget,
+            isLive: session.isLive,
+            startedAt: session.startedAt,
+          }
+        : null,
+      stats: {
+        wins: sessionWins,
+        losses: sessionLosses,
+        kills: sessionKills,
+        deaths: sessionDeaths,
+        kd: Number(sessionKd.toFixed(2)),
+        mmrDelta,
+      },
+      latestMatch,
+      youtubeChapters: chapters,
+    };
+  } catch (error) {
+    console.error('Failed to load OBS overlay data:', error);
+    throw new Error('Unable to load stream overlay data.', { cause: error });
+  }
+}
+
+export async function getPredictionsFeed() {
+  try {
+    const preds = await db
+      .select()
+      .from(predictions)
+      .orderBy(desc(predictions.id))
+      .limit(20);
+
+    const bets = await db.select().from(predictionBets).limit(300);
+
+    const topPredictors = await db
+      .select({
+        uid: users.uid,
+        displayName: users.displayName,
+        points: users.points,
+      })
+      .from(users)
+      .orderBy(desc(users.points))
+      .limit(10);
+
+    const items = preds.map((p) => {
+      const pBets = bets.filter((b) => b.predictionId === p.id);
+      const winPool = pBets.filter((b) => b.choice === 'win').reduce((s, b) => s + b.amount, 0);
+      const lossPool = pBets.filter((b) => b.choice === 'loss').reduce((s, b) => s + b.amount, 0);
+      return {
+        ...p,
+        winPool,
+        lossPool,
+        totalBettors: pBets.length,
+        bets: pBets.slice(0, 12),
+      };
+    });
+
+    return { predictions: items, pointsLeaderboard: topPredictors };
+  } catch (error) {
+    console.error('Failed to load predictions feed:', error);
+    throw new Error('Unable to load viewer predictions.', { cause: error });
+  }
+}
+
+export async function getLfgDirectory(onlyOpenToInvites = false) {
+  try {
+    const rows = await db
+      .select()
+      .from(lfgPosts)
+      .orderBy(desc(lfgPosts.id))
+      .limit(40);
+    return onlyOpenToInvites ? rows.filter((r) => r.openToInvites) : rows;
+  } catch (error) {
+    console.error('Failed to load LFG posts:', error);
+    throw new Error('Unable to load LFG listings.', { cause: error });
+  }
+}
+
+export function renderDynamicBadgeSvg(player: {
+  username: string;
+  clanTag: string | null;
+  currentRank: number;
+  currentMmr: number;
+  rankedKills: number;
+  rankedDeaths: number;
+  rankedWins: number;
+  rankedLosses: number;
+}): string {
+  const safeName = (player.clanTag ? `[${player.clanTag}] ${player.username}` : player.username)
+    .replace(/[<>&"']/g, '');
+  const rankLabel = getRankLabel(player.currentRank).replace(/[<>&"']/g, '');
+  const kd = (player.rankedDeaths > 0 ? player.rankedKills / player.rankedDeaths : player.rankedKills).toFixed(2);
+  const totalMatches = player.rankedWins + player.rankedLosses;
+  const wr = totalMatches > 0 ? ((player.rankedWins / totalMatches) * 100).toFixed(0) : '0';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="112" viewBox="0 0 460 112">
+  <rect width="460" height="112" rx="10" fill="#0A0D12" stroke="#253042" stroke-width="1.5"/>
+  <rect x="0" y="0" width="460" height="4" fill="#F59E0B"/>
+  <text x="20" y="34" fill="#F59E0B" font-family="system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="1">C-OPS TRACKER · LIVE PROFILE</text>
+  <text x="20" y="64" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="22" font-weight="700">${safeName}</text>
+  <text x="20" y="88" fill="#94A3B8" font-family="monospace" font-size="13">${rankLabel} · ${player.currentMmr.toLocaleString('en-US')} MMR · ${kd} K/D · ${wr}% WR</text>
+</svg>`;
+}
+
+export type BotDataScope = 'ranked' | 'all';
+
+export async function executeChatBotCommand(
+  rawCommand: string,
+  scope: BotDataScope = 'ranked',
+  callerUid?: string | null
+): Promise<{
+  command: string;
+  scope: BotDataScope;
+  reply: string;
+  source: 'database_cache';
+}> {
+  const trimmed = rawCommand.trim();
+  const parts = trimmed.split(/\s+/);
+  const cmd = (parts[0] ?? '').toLowerCase();
+  const arg = parts.slice(1).join(' ').trim();
+  const scopeLabel = scope === 'ranked' ? 'Ranked Only' : 'Ranked + Casual';
+
+  // Phase 1.5 Viewer Queue chat bot commands (100% PostgreSQL, never exposes room code)
+  if (cmd === '!join' || cmd === '!leave' || cmd === '!queue') {
+    const reply = await handleBotQueueCommand(cmd, arg, callerUid);
+    return {
+      command: cmd,
+      scope,
+      reply,
+      source: 'database_cache',
+    };
+  }
+
+  const findTrackedPlayer = async (query: string) => {
+    if (!query) {
+      const top = await db
+        .select()
+        .from(registeredPlayers)
+        .where(eq(registeredPlayers.isHidden, false))
+        .orderBy(desc(registeredPlayers.isStreamer), desc(registeredPlayers.currentMmr))
+        .limit(1);
+      return top[0] ?? null;
+    }
+    const exact = await db
+      .select()
+      .from(registeredPlayers)
+      .where(ilike(registeredPlayers.username, query))
+      .limit(1);
+    if (exact[0]) return exact[0];
+    if (/^\d+$/.test(query)) {
+      const byId = await db
+        .select()
+        .from(registeredPlayers)
+        .where(eq(registeredPlayers.copsUserId, Number(query)))
+        .limit(1);
+      return byId[0] ?? null;
+    }
+    return null;
+  };
+
+  if (cmd === '!top') {
+    const top5 = await db
+      .select()
+      .from(registeredPlayers)
+      .where(and(eq(registeredPlayers.consentGiven, true), eq(registeredPlayers.isHidden, false)))
+      .orderBy(desc(registeredPlayers.currentMmr))
+      .limit(5);
+    if (top5.length === 0) {
+      return {
+        command: '!top',
+        scope,
+        reply: 'No community players registered yet. Register your IGN on C-Ops Tracker to join the leaderboard.',
+        source: 'database_cache',
+      };
+    }
+    const line = top5
+      .map((p, i) => `#${i + 1} ${p.username} (${p.currentMmr.toLocaleString('en-US')} MMR)`)
+      .join(' · ');
+    return {
+      command: '!top',
+      scope,
+      reply: `Community Top 5 (${scopeLabel}): ${line}`,
+      source: 'database_cache',
+    };
+  }
+
+  const player = await findTrackedPlayer(arg);
+  if (!player) {
+    return {
+      command: cmd || '!help',
+      scope,
+      reply: arg
+        ? `Player "${arg}" is not registered in the community archive yet. Register on C-Ops Tracker to enable instant cached bot stats.`
+        : 'Commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name>',
+      source: 'database_cache',
+    };
+  }
+
+  const seasonNum = player.currentSeasonNumber;
+  const seasonLabel = seasonNum > 0 ? `S${seasonNum}` : 'Current Season';
+  const seasonTag = seasonNum > 0 ? `S${seasonNum}` : null;
+
+  const hasSeasonStats =
+    seasonNum > 0 &&
+    (player.seasonRankedKills > 0 ||
+      player.seasonRankedDeaths > 0 ||
+      player.seasonRankedWins > 0 ||
+      player.seasonRankedLosses > 0 ||
+      player.seasonCasualKills > 0);
+
+  const sRankedKills = hasSeasonStats ? player.seasonRankedKills : player.rankedKills;
+  const sRankedDeaths = hasSeasonStats ? player.seasonRankedDeaths : player.rankedDeaths;
+  const sRankedWins = hasSeasonStats ? player.seasonRankedWins : player.rankedWins;
+  const sRankedLosses = hasSeasonStats ? player.seasonRankedLosses : player.rankedLosses;
+  const kd = (sRankedDeaths > 0 ? sRankedKills / sRankedDeaths : sRankedKills).toFixed(2);
+  const totalGames = sRankedWins + sRankedLosses;
+  const wr = totalGames > 0 ? ((sRankedWins / totalGames) * 100).toFixed(1) : '0.0';
+  const rankLabel = getRankLabel(player.currentRank);
+
+  if (cmd === '!rank') {
+    return {
+      command: '!rank',
+      scope,
+      reply: `${player.clanTag ? `[${player.clanTag}] ` : ''}${player.username} [${seasonLabel}]: ${rankLabel} (${player.currentMmr.toLocaleString('en-US')} MMR${player.globalPosition > 0 ? `, Global #${player.globalPosition}` : ''}) · ${sRankedWins}W-${sRankedLosses}L.`,
+      source: 'database_cache',
+    };
+  }
+
+  // Helper: load latest weapon snapshots for Ranked (1) and optionally Casual (2)
+  const loadWeaponTotals = async () => {
+    const latestRankedSnap = await db
+      .select()
+      .from(weaponSnapshots)
+      .where(and(eq(weaponSnapshots.copsUserId, player.copsUserId), eq(weaponSnapshots.gameType, 1)))
+      .orderBy(desc(weaponSnapshots.id))
+      .limit(1);
+
+    const latestCasualSnap =
+      scope === 'all'
+        ? await db
+            .select()
+            .from(weaponSnapshots)
+            .where(and(eq(weaponSnapshots.copsUserId, player.copsUserId), eq(weaponSnapshots.gameType, 2)))
+            .orderBy(desc(weaponSnapshots.id))
+            .limit(1)
+        : [];
+
+    const combinedMap = new Map<string, { name: string; k: number; h: number }>();
+    const addSnap = (snap?: typeof latestRankedSnap[number]) => {
+      if (!snap) return;
+      try {
+        const list = JSON.parse(snap.weaponsJson) as Array<{ name: string; k: number; h: number }>;
+        for (const w of list) {
+          const cur = combinedMap.get(w.name) ?? { name: w.name, k: 0, h: 0 };
+          cur.k += w.k ?? 0;
+          cur.h += w.h ?? 0;
+          combinedMap.set(w.name, cur);
+        }
+      } catch {
+        // Ignore malformed snapshot JSON
+      }
+    };
+
+    addSnap(latestRankedSnap[0]);
+    if (scope === 'all') addSnap(latestCasualSnap[0]);
+
+    if (combinedMap.size === 0) {
+      const hs =
+        player.totalWeaponKills > 0
+          ? ((player.totalHeadshots / player.totalWeaponKills) * 100).toFixed(1)
+          : '0.0';
+      return {
+        kills: player.totalWeaponKills,
+        headshots: player.totalHeadshots,
+        hsPct: hs,
+        bestWeapon: player.bestWeaponName ?? 'N/A',
+      };
+    }
+
+    const items = Array.from(combinedMap.values()).sort((a, b) => b.k - a.k);
+    const totalKills = items.reduce((s, w) => s + w.k, 0);
+    const totalHeadshots = items.reduce((s, w) => s + w.h, 0);
+    const hsPct = totalKills > 0 ? ((totalHeadshots / totalKills) * 100).toFixed(1) : '0.0';
+    return {
+      kills: totalKills,
+      headshots: totalHeadshots,
+      hsPct,
+      bestWeapon: items[0]?.name ?? player.bestWeaponName ?? 'N/A',
+    };
+  };
+
+  if (cmd === '!stats') {
+    if (scope === 'ranked') {
+      return {
+        command: '!stats',
+        scope,
+        reply: `${player.username} [${seasonLabel} · Ranked Only]: ${kd} K/D · ${wr}% WR · ${sRankedKills.toLocaleString('en-US')}K/${sRankedDeaths.toLocaleString('en-US')}D · ${sRankedWins}W-${sRankedLosses}L · ${player.currentMmr.toLocaleString('en-US')} MMR.`,
+        source: 'database_cache',
+      };
+    }
+
+    const allKills = sRankedKills + player.seasonCasualKills;
+    const allDeaths = sRankedDeaths + player.seasonCasualDeaths;
+    const allWins = sRankedWins + player.seasonCasualWins;
+    const allLosses = sRankedLosses + player.seasonCasualLosses;
+    const allKd = (allDeaths > 0 ? allKills / allDeaths : allKills).toFixed(2);
+    const allGames = allWins + allLosses;
+    const allWr = allGames > 0 ? ((allWins / allGames) * 100).toFixed(1) : '0.0';
+
+    return {
+      command: '!stats',
+      scope,
+      reply: `${player.username} [${seasonLabel} · Ranked + Casual]: ${allKd} K/D · ${allWr}% WR · ${allKills.toLocaleString('en-US')}K/${allDeaths.toLocaleString('en-US')}D · ${allWins}W-${allLosses}L.`,
+      source: 'database_cache',
+    };
+  }
+
+  if (cmd === '!weapon') {
+    const weapons = await loadWeaponTotals();
+    return {
+      command: '!weapon',
+      scope,
+      reply: `${player.username} Top Weapon [${scopeLabel}]: ${weapons.bestWeapon} · ${weapons.kills.toLocaleString('en-US')} kills · ${weapons.headshots.toLocaleString('en-US')} headshots (${weapons.hsPct}%).`,
+      source: 'database_cache',
+    };
+  }
+
+  if (cmd === '!lastmatch') {
+    const conditions = [eq(matchPlayers.copsUserId, player.copsUserId)];
+    if (scope === 'ranked') conditions.push(eq(matches.gameType, 1));
+    if (seasonTag) conditions.push(eq(matches.seasonTag, seasonTag));
+
+    const recent = await db
+      .select({
+        gameType: matches.gameType,
+        mapId: matches.mapId,
+        scoreTeam0: matches.scoreTeam0,
+        scoreTeam1: matches.scoreTeam1,
+        team: matchPlayers.team,
+        won: matchPlayers.won,
+        kills: matchPlayers.kills,
+        deaths: matchPlayers.deaths,
+        assists: matchPlayers.assists,
+        damageDealt: matchPlayers.damageDealt,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
+      .where(and(...conditions))
+      .orderBy(desc(matches.endedAt))
+      .limit(1);
+
+    const last = recent[0];
+    if (!last) {
+      return {
+        command: '!lastmatch',
+        scope,
+        reply:
+          scope === 'ranked'
+            ? `No archived ${seasonLabel} Ranked matches found yet for ${player.username}. Switch to "Include Casual" or sync matches.`
+            : `No archived ${seasonLabel} matches found yet for ${player.username}. Trigger a sync on C-Ops Tracker.`,
+        source: 'database_cache',
+      };
+    }
+    const myScore = last.team === 0 ? last.scoreTeam0 : last.scoreTeam1;
+    const oppScore = last.team === 0 ? last.scoreTeam1 : last.scoreTeam0;
+    const modeTag = last.gameType === 1 ? 'Ranked' : 'Casual';
+    return {
+      command: '!lastmatch',
+      scope,
+      reply: `${player.username} Last Match [${seasonLabel} · ${modeTag}]: ${last.won ? 'WIN' : 'LOSS'} ${myScore}–${oppScore} on ${getMapTitle(last.mapId)} · ${last.kills}/${last.deaths}/${last.assists} (${last.damageDealt.toLocaleString('en-US')} DMG).`,
+      source: 'database_cache',
+    };
+  }
+
+  if (cmd === '!session') {
+    const sessionRows = await db
+      .select()
+      .from(streamSessions)
+      .where(eq(streamSessions.copsUserId, player.copsUserId))
+      .orderBy(desc(streamSessions.id))
+      .limit(1);
+    const session = sessionRows[0] ?? null;
+    const sinceSec = session
+      ? session.startedAt
+      : Math.floor(new Date().setUTCHours(0, 0, 0, 0) / 1000);
+
+    const sessionConditions = [
+      eq(matchPlayers.copsUserId, player.copsUserId),
+      gte(matches.endedAt, sinceSec),
+    ];
+    if (scope === 'ranked') sessionConditions.push(eq(matches.gameType, 1));
+    if (seasonTag) sessionConditions.push(eq(matches.seasonTag, seasonTag));
+
+    const sessionMatches = await db
+      .select({
+        won: matchPlayers.won,
+        kills: matchPlayers.kills,
+        deaths: matchPlayers.deaths,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
+      .where(and(...sessionConditions));
+
+    const sWins = sessionMatches.filter((m) => m.won).length;
+    const sLosses = sessionMatches.length - sWins;
+    const sKills = sessionMatches.reduce((s, m) => s + m.kills, 0);
+    const sDeaths = sessionMatches.reduce((s, m) => s + m.deaths, 0);
+    const sKd = (sDeaths > 0 ? sKills / sDeaths : sKills).toFixed(2);
+    const mmrDelta = session ? player.currentMmr - session.baselineMmr : 0;
+    const deltaSign = mmrDelta >= 0 ? '+' : '';
+
+    return {
+      command: '!session',
+      scope,
+      reply: `${player.username} Stream Session [${seasonLabel} · ${scopeLabel}]: ${sWins}W-${sLosses}L · ${sKd} K/D · ${sKills} kills · ${deltaSign}${mmrDelta} MMR.`,
+      source: 'database_cache',
+    };
+  }
+
+  return {
+    command: cmd || '!help',
+    scope,
+    reply: 'Supported commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name> · !queue · !join · !leave',
+    source: 'database_cache',
+  };
+}
+
+
