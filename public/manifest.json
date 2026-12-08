@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "C-Ops Tracker",
-  "short_name": "C-Ops",
+  "name": "CopsHub",
+  "short_name": "CopsHub",
   "description": "Critical Ops stats tracker, C-Ops Rating, leaderboards, live streams, clan scouting, and community tournaments.",
   "start_url": "/",
   "scope": "/",

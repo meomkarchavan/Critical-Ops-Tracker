@@ -741,7 +741,7 @@ async function startServer(): Promise<void> {
         eventType: 'new_registration',
         copsUserId,
         title: `NEW COMMUNITY PLAYER · ${username}`,
-        message: `${username} registered their Critical Ops profile on C-Ops Tracker!`,
+        message: `${username} registered their Critical Ops profile on CopsHub!`,
         payload: { copsUserId, username },
       });
       res.status(201).json({ registered: true, sync: syncSummary });
@@ -3924,7 +3924,7 @@ async function startServer(): Promise<void> {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`C-Ops Tracker running on http://0.0.0.0:${PORT}`);
+    console.log(`CopsHub running on http://0.0.0.0:${PORT}`);
     startAdaptiveSyncWorker();
     startLivePollerWorker();
     void backfillClansFromRegisteredPlayers().catch(() => {});

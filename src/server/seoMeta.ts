@@ -36,12 +36,12 @@ export function getCanonicalBaseUrl(reqHost?: string, reqProto?: string): string
     const proto = reqProto === 'https' ? 'https' : 'http';
     return `${proto}://${reqHost}`.replace(/\/+$/, '');
   }
-  return 'http://localhost:3000';
+  return process.env.NODE_ENV === 'production' ? 'https://copshub.in' : 'http://localhost:3000';
 }
 
 function defaultMeta(baseUrl: string, pathname: string): SeoMetaPayload {
   return {
-    title: 'C-Ops Tracker — Critical Ops Stats, Leaderboards & Live Streams',
+    title: 'CopsHub — Critical Ops Stats, Rating, Live Streamers & Community Hub',
     description:
       'Critical Ops player stats tracker, C-Ops Rating, regional leaderboards, live streamer directory, clan scouting, and community tournaments.',
     canonicalUrl: `${baseUrl}${pathname === '/' ? '/' : pathname}`,
@@ -97,7 +97,7 @@ export async function resolveSeoMeta(
             : '';
         const tabSuffix = subTab ? ` (${subTab[0].toUpperCase()}${subTab.slice(1)})` : '';
         resolved = {
-          title: `${displayIgn}${tabSuffix} — Critical Ops Stats, C-Ops Rating & Match History | C-Ops Tracker`,
+          title: `${displayIgn}${tabSuffix} — Critical Ops Stats, C-Ops Rating & Match History | CopsHub`,
           description: `${displayIgn} (${player.regionTag}) Critical Ops profile: ${rankLabel} · ${formatNumber(player.currentMmr)} MMR${ratingPart}. View full match history, arsenal stats, and rank goals.`,
           canonicalUrl: `${baseUrl}/p/${copsUserId}`,
           ogImage: `${baseUrl}/api/badge/${copsUserId}.svg`,
@@ -105,7 +105,7 @@ export async function resolveSeoMeta(
         };
       } else {
         resolved = {
-          title: `Player #${copsUserId} — Critical Ops Stats & Match History | C-Ops Tracker`,
+          title: `Player #${copsUserId} — Critical Ops Stats & Match History | CopsHub`,
           description: `View Critical Ops ranked stats, C-Ops Rating, weapon mastery, and archived match scoreboards for Player #${copsUserId}.`,
           canonicalUrl: `${baseUrl}/p/${copsUserId}`,
           ogImage: `${baseUrl}/pwa-512x512.png`,
@@ -135,14 +135,14 @@ export async function resolveSeoMeta(
         const scoreStr = `${m.scoreTeam0}-${m.scoreTeam1}`;
         const lobbyPart = m.lobbyAvgMmr ? ` · Avg Lobby ${formatNumber(m.lobbyAvgMmr)} MMR` : '';
         resolved = {
-          title: `${mapName} (${scoreStr}) Match Scoreboard & C-Ops Ratings | C-Ops Tracker`,
+          title: `${mapName} (${scoreStr}) Match Scoreboard & C-Ops Ratings | CopsHub`,
           description: `Critical Ops ${m.gameType === 1 ? 'Ranked' : 'Casual'} match on ${mapName} (${scoreStr})${lobbyPart}. Full Coalition vs. Breach scoreboard, ADR, K/D/A, and C-Ops Rating breakdown.`,
           canonicalUrl: `${baseUrl}/match/${encodeURIComponent(matchId)}`,
           ogImage: `${baseUrl}/pwa-512x512.png`,
         };
       } else {
         resolved = {
-          title: `Match ${matchId.slice(0, 12)} Scoreboard & C-Ops Ratings | C-Ops Tracker`,
+          title: `Match ${matchId.slice(0, 12)} Scoreboard & C-Ops Ratings | CopsHub`,
           description: 'Full Critical Ops Coalition vs. Breach scoreboard, ADR, and C-Ops Rating breakdown.',
           canonicalUrl: `${baseUrl}/match/${encodeURIComponent(matchId)}`,
           ogImage: `${baseUrl}/pwa-512x512.png`,
@@ -176,7 +176,7 @@ export async function resolveSeoMeta(
             ? Math.round(mmrList.reduce((a, b) => a + b, 0) / mmrList.length)
             : 0;
         resolved = {
-          title: `[${c.tag}] ${c.name} — Roster & Pre-Scrim Scouting | C-Ops Tracker`,
+          title: `[${c.tag}] ${c.name} — Roster & Pre-Scrim Scouting | CopsHub`,
           description: `[${c.tag}] ${c.name} (${c.region}) Critical Ops clan scouting report: ${members.length} indexed members, ${formatNumber(avgMmr)} avg MMR, map pool win rates, and recent form.`,
           canonicalUrl: `${baseUrl}/clan/${encodeURIComponent(c.id)}`,
           ogImage: `${baseUrl}/pwa-512x512.png`,
@@ -216,7 +216,7 @@ export async function resolveSeoMeta(
 
       if (t) {
         resolved = {
-          title: `${t.title} — ${t.teamSize}v${t.teamSize} Bracket & Pick'ems | C-Ops Tracker`,
+          title: `${t.title} — ${t.teamSize}v${t.teamSize} Bracket & Pick'ems | CopsHub`,
           description:
             t.description ||
             `Follow ${t.title} (${t.maxTeams}-team ${t.teamSize}v${t.teamSize} single-elimination bracket), live match verifications, and community Pick'em rewards.`,
@@ -237,7 +237,7 @@ export async function resolveSeoMeta(
         .limit(1);
 
       resolved = {
-        title: `${s?.title ?? `Season ${num} Finale Recap`} — Top Players & Meta | C-Ops Tracker`,
+        title: `${s?.title ?? `Season ${num} Finale Recap`} — Top Players & Meta | CopsHub`,
         description: `Frozen Critical Ops Season ${num} archive featuring Top 10 MMR leaders, highest C-Ops Ratings, top clans, and seasonal map & weapon meta.`,
         canonicalUrl: `${baseUrl}/seasons/${num}`,
         ogImage: `${baseUrl}/pwa-512x512.png`,
@@ -247,7 +247,7 @@ export async function resolveSeoMeta(
     // 7. Static section routes
     if (cleanPath === '/meta') {
       resolved = {
-        title: 'Critical Ops Queue Heatmap & Map/Weapon Meta Trends | C-Ops Tracker',
+        title: 'Critical Ops Queue Heatmap & Map/Weapon Meta Trends | CopsHub',
         description:
           '24-hour regional ranked queue heatmap plus 8-week Critical Ops map balance (Coalition vs. Breach) and weapon kill-share trends.',
         canonicalUrl: `${baseUrl}/meta`,
@@ -255,7 +255,7 @@ export async function resolveSeoMeta(
       };
     } else if (cleanPath === '/live') {
       resolved = {
-        title: 'Critical Ops Live Streams & Viewer Queues | C-Ops Tracker',
+        title: 'Critical Ops Live Streams & Viewer Queues | CopsHub',
         description:
           'Watch verified Critical Ops creators live on Twitch, YouTube, and Kick with real-time MMR cards, viewer queues, and stream predictions.',
         canonicalUrl: `${baseUrl}/live`,
@@ -263,7 +263,7 @@ export async function resolveSeoMeta(
       };
     } else if (cleanPath === '/tournaments') {
       resolved = {
-        title: 'Critical Ops Community Tournaments & Brackets | C-Ops Tracker',
+        title: 'Critical Ops Community Tournaments & Brackets | CopsHub',
         description:
           'Join MMR-seeded Critical Ops community brackets with automatic Match ID verification and Pick\'em point rewards.',
         canonicalUrl: `${baseUrl}/tournaments`,
@@ -271,7 +271,7 @@ export async function resolveSeoMeta(
       };
     } else if (cleanPath === '/community/vault') {
       resolved = {
-        title: 'Critical Ops Replay Vault & Highlight Clips | C-Ops Tracker',
+        title: 'Critical Ops Replay Vault & Highlight Clips | CopsHub',
         description:
           'Browse community-submitted Critical Ops match replays, clutches, and highlight clips with full scoreboard links.',
         canonicalUrl: `${baseUrl}/community/vault`,
@@ -279,7 +279,7 @@ export async function resolveSeoMeta(
       };
     } else if (cleanPath === '/developers') {
       resolved = {
-        title: 'Public Cached API & Embeddable Widgets | C-Ops Tracker',
+        title: 'Public Cached API & Embeddable Widgets | CopsHub',
         description:
           'Embed live Critical Ops player cards, clan scouting badges, and regional leaderboards with our free cached public JSON API.',
         canonicalUrl: `${baseUrl}/developers`,
@@ -287,7 +287,7 @@ export async function resolveSeoMeta(
       };
     } else if (cleanPath === '/servers') {
       resolved = {
-        title: 'Critical Ops Game Server Status — Live Regional Nodes | C-Ops Tracker',
+        title: 'Critical Ops Game Server Status — Live Regional Nodes | CopsHub',
         description:
           'Check real-time Critical Ops regional game server health across Asia, India, Europe, North America, South America, and Middle East nodes.',
         canonicalUrl: `${baseUrl}/servers`,
