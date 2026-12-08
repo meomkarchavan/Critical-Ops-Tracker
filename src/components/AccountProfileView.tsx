@@ -81,6 +81,7 @@ export function AccountProfileView({
   const { firebaseUser, account, myPlayers, signInWithGoogle, signOut, getIdToken, refreshAccount } =
     useAuth();
   const { t } = useI18n();
+  const [activeTab, setActiveTab] = useState<'profiles' | 'alerts' | 'socials'>('profiles');
 
   const [ytHandle, setYtHandle] = useState('');
   const [dcHandle, setDcHandle] = useState('');
@@ -526,8 +527,48 @@ export function AccountProfileView({
         </div>
       </section>
 
-      {/* Claimed & Verified Critical Ops Profiles */}
-      <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-6">
+      {/* 3-Tab Navigation */}
+      <div className="flex flex-wrap gap-2 rounded-xl border border-white/[0.08] bg-[#121720] p-1.5">
+        <button
+          type="button"
+          onClick={() => setActiveTab('profiles')}
+          className={`flex-1 min-w-[140px] rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'profiles'
+              ? 'bg-amber-500 text-[#0A0D12]'
+              : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+          }`}
+        >
+          Profiles &amp; IGN
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('alerts')}
+          className={`flex-1 min-w-[140px] rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'alerts'
+              ? 'bg-amber-500 text-[#0A0D12]'
+              : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+          }`}
+        >
+          Alerts &amp; Following
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('socials')}
+          className={`flex-1 min-w-[140px] rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'socials'
+              ? 'bg-amber-500 text-[#0A0D12]'
+              : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+          }`}
+        >
+          Socials &amp; Disputes
+        </button>
+      </div>
+
+      {/* Tab 1: Profiles & IGN */}
+      {activeTab === 'profiles' && (
+        <>
+          {/* Claimed & Verified Critical Ops Profiles */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
           <div>
             <h2 className="font-display text-2xl font-bold text-white">
@@ -662,9 +703,8 @@ export function AccountProfileView({
         )}
       </section>
 
-      {/* Claim & Verify IGN + Linked Socials + Disputes */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-6 lg:col-span-7 space-y-5">
+      {/* Claim & Verify IGN */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-6 space-y-5">
           <div>
             <h2 className="font-display text-2xl font-bold text-white">
               Claim & Verify Critical Ops IGN
@@ -784,10 +824,14 @@ export function AccountProfileView({
               ))
             )}
           </div>
-        </div>
+        </section>
+      </>
+      )}
 
-        {/* Linked Socials + Dispute Queue */}
-        <div className="space-y-6 lg:col-span-5">
+      {/* Tab 3: Socials & Disputes */}
+      {activeTab === 'socials' && (
+        <section className="space-y-6">
+        <div className="space-y-6">
           <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-5 space-y-3">
             <div className="flex items-center gap-2">
               <Link2 className="h-4 w-4 text-sky-400" />
@@ -897,8 +941,10 @@ export function AccountProfileView({
           </div>
         </div>
       </section>
+      )}
 
-      {/* Phase 2: Following & Alert Channels */}
+      {/* Tab 2: Alerts & Following */}
+      {activeTab === 'alerts' && (
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-xl border border-white/[0.08] bg-[#121720] p-6 lg:col-span-7 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1108,6 +1154,7 @@ export function AccountProfileView({
           )}
         </div>
       </section>
+      )}
     </div>
   );
 }
