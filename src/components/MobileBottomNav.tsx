@@ -107,7 +107,7 @@ export function MobileBottomNav({
 
   const itemClass = (active: boolean) =>
     cn(
-      'relative flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-[12px] px-2 py-1.5 text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+      'relative flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-row px-2 py-1.5 text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
       active ? 'text-accent-text' : 'text-ink-2 hover:text-ink'
     );
 

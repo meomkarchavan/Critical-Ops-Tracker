@@ -85,7 +85,7 @@ export function PWAInstallBanner() {
       {!isOnline && (
         <div
           role="status"
-          className="pebble-card fixed bottom-20 left-4 z-50 flex items-center gap-2 rounded-row bg-surface px-3 py-2 text-xs font-medium text-accent-text shadow-[0_8px_24px_rgba(0,0,0,0.24)] md:bottom-4"
+          className="pebble-card fixed bottom-20 left-4 z-50 flex items-center gap-2 rounded-row bg-surface px-3 py-2 text-xs font-medium text-accent-text shadow-pop md:bottom-4"
         >
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
           <span>{t('pwa_offline')}</span>
@@ -96,7 +96,7 @@ export function PWAInstallBanner() {
         <div
           role="status"
           aria-live="polite"
-          className="pebble-card fixed bottom-20 right-4 z-40 w-[calc(100%-2rem)] max-w-xs rounded-card bg-surface p-3 shadow-[0_12px_32px_rgba(0,0,0,0.28)] md:bottom-5"
+          className="pebble-card fixed bottom-20 right-4 z-40 w-[calc(100%-2rem)] max-w-xs rounded-card bg-surface p-3 shadow-pop md:bottom-5"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -145,7 +145,7 @@ export function PWAInstallBanner() {
 
       {showIOSGuide && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="pebble-card w-full max-w-sm space-y-3 rounded-card bg-surface p-5 shadow-[0_16px_40px_rgba(0,0,0,0.4)]">
+          <div className="pebble-card w-full max-w-sm space-y-3 rounded-card bg-surface p-5 shadow-pop">
             <h3 className="font-display text-xl font-bold text-ink">Install on iPhone / iPad</h3>
             <p className="text-xs leading-relaxed text-ink-2">
               1. Tap the <strong className="text-ink">Share</strong> button in Safari&apos;s toolbar.

@@ -822,7 +822,7 @@ function AppShell() {
         <div
           role="status"
           aria-live="polite"
-          className="pebble-card fixed bottom-20 right-5 z-50 max-w-sm rounded-row bg-surface px-4 py-3 text-xs font-medium text-ink shadow-[0_12px_32px_rgba(0,0,0,0.28)] md:bottom-5"
+          className="pebble-card fixed bottom-20 right-5 z-50 max-w-sm rounded-row bg-surface px-4 py-3 text-xs font-medium text-ink shadow-pop md:bottom-5"
         >
           {toast}
         </div>

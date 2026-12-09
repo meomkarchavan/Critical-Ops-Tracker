@@ -35,30 +35,95 @@ export function AppShell({
   const location = useLocation();
   const navigationType = useNavigationType();
   const mainRef = useRef<HTMLElement>(null);
-  const prevTopSegmentRef = useRef<string | null>(null);
+  const prevPathnameRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.shell = '';
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
     return () => {
       delete document.documentElement.dataset.shell;
     };
   }, []);
 
   useEffect(() => {
-    const topSeg = location.pathname.split('/')[1] ?? '';
-    if (prevTopSegmentRef.current === null) {
-      prevTopSegmentRef.current = topSeg;
+    let lastSaved = 0;
+    const saveScroll = () => {
+      const now = Date.now();
+      if (now - lastSaved < 100) return;
+      lastSaved = now;
+      try {
+        sessionStorage.setItem(
+          `copshub-scroll:${location.key}`,
+          String(window.scrollY)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    window.addEventListener('scroll', saveScroll, { passive: true });
+    return () => {
+      try {
+        sessionStorage.setItem(
+          `copshub-scroll:${location.key}`,
+          String(window.scrollY)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      window.removeEventListener('scroll', saveScroll);
+    };
+  }, [location.key]);
+
+  useEffect(() => {
+    if (prevPathnameRef.current === null) {
+      prevPathnameRef.current = location.pathname;
       return;
     }
 
-    const segmentChanged = prevTopSegmentRef.current !== topSeg;
-    prevTopSegmentRef.current = topSeg;
-
-    if (segmentChanged && navigationType !== 'POP' && !location.hash) {
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-      mainRef.current?.focus({ preventScroll: true });
+    if (prevPathnameRef.current === location.pathname) {
+      return;
     }
-  }, [location.pathname, location.hash, navigationType]);
+    prevPathnameRef.current = location.pathname;
+
+    if (navigationType === 'POP') {
+      let savedY = 0;
+      try {
+        const raw = sessionStorage.getItem(`copshub-scroll:${location.key}`);
+        savedY = raw ? Number(raw) : 0;
+      } catch {
+        savedY = 0;
+      }
+      if (!Number.isFinite(savedY) || savedY <= 0) {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        return;
+      }
+      const start = performance.now();
+      let rafId = 0;
+      const tryRestore = () => {
+        const docHeight = document.documentElement.scrollHeight;
+        if (
+          docHeight >= savedY + window.innerHeight ||
+          performance.now() - start >= 1000
+        ) {
+          window.scrollTo({ top: savedY, behavior: 'instant' as ScrollBehavior });
+          return;
+        }
+        rafId = window.requestAnimationFrame(tryRestore);
+      };
+      rafId = window.requestAnimationFrame(tryRestore);
+      return () => window.cancelAnimationFrame(rafId);
+    }
+
+    const state = location.state as { keepScroll?: boolean } | null;
+    if (state?.keepScroll === true || location.hash) {
+      return;
+    }
+
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname, location.key, location.hash, location.state, navigationType]);
 
   const isStreamer = myPlayers.some((p) => p.isStreamer);
   const isAdmin = Boolean(account?.isAdmin);
@@ -165,8 +230,8 @@ export function AppShell({
                   <button
                     key={loc.code}
                     type="button"
-                    lang={loc.code}
-                    aria-label={loc.label}
+                    lang={loc.htmlLang}
+                    aria-label={`${loc.shortLabel} (${loc.label})`}
                     onClick={() => onChangeLang(loc.code)}
                     title={loc.label}
                     aria-pressed={lang === loc.code}

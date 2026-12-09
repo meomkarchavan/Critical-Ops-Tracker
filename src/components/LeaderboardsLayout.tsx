@@ -56,6 +56,7 @@ export function LeaderboardsLayout({ lang }: LeaderboardsLayoutProps) {
                 <NavLink
                   key={tab.to}
                   to={tab.to}
+                  state={{ keepScroll: true }}
                   className={({ isActive }) =>
                     `inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       isActive
@@ -92,6 +93,7 @@ export function LeaderboardsLayout({ lang }: LeaderboardsLayoutProps) {
             <NavLink
               key={r.to}
               to={r.to}
+              state={{ keepScroll: true }}
               className={({ isActive }) =>
                 `rounded px-2.5 py-1 font-semibold transition-colors ${
                   isActive
