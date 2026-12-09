@@ -64,14 +64,6 @@ export function AppShell({
     };
     window.addEventListener('scroll', saveScroll, { passive: true });
     return () => {
-      try {
-        sessionStorage.setItem(
-          `copshub-scroll:${location.key}`,
-          String(window.scrollY)
-        );
-      } catch {
-        // Ignore storage errors
-      }
       window.removeEventListener('scroll', saveScroll);
     };
   }, [location.key]);
