@@ -1,5 +1,3 @@
-import { getApp } from 'firebase/app';
-
 export type AnalyticsEventName =
   | 'player_search'
   | 'ign_verified'
@@ -7,10 +5,8 @@ export type AnalyticsEventName =
   | 'overlay_copied'
   | 'queue_joined';
 
-type AnalyticsInstance = import('firebase/analytics').Analytics;
-
 let initialized = false;
-let gaAnalyticsPromise: Promise<AnalyticsInstance | null> | null = null;
+let gaInitialized = false;
 
 function isExcludedPath(pathname: string): boolean {
   return (
@@ -80,25 +76,46 @@ function injectClarity(clarityId: string): void {
   }
 }
 
-async function getOrInitGa(): Promise<AnalyticsInstance | null> {
-  if (typeof window === 'undefined') return null;
-  if (isExcludedPath(window.location.pathname)) return null;
-  const measurementId = getGaMeasurementId();
-  if (!measurementId) return null;
+type GtagWindow = Window & {
+  dataLayer?: unknown[];
+  gtag?: (...args: unknown[]) => void;
+};
 
-  if (!gaAnalyticsPromise) {
-    gaAnalyticsPromise = (async () => {
-      try {
-        const { getAnalytics, isSupported } = await import('firebase/analytics');
-        const supported = await isSupported();
-        if (!supported) return null;
-        return getAnalytics(getApp());
-      } catch {
-        return null;
+function initGtag(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (isExcludedPath(window.location.pathname)) return false;
+  const measurementId = getGaMeasurementId();
+  if (!measurementId) return false;
+
+  if (!gaInitialized) {
+    gaInitialized = true;
+    try {
+      const w = window as unknown as GtagWindow;
+      w.dataLayer = w.dataLayer || [];
+      if (!w.gtag) {
+        w.gtag = function () {
+          // eslint-disable-next-line prefer-rest-params
+          w.dataLayer?.push(arguments);
+        };
       }
-    })();
+      w.gtag('js', new Date());
+      w.gtag('config', measurementId, { send_page_view: false });
+
+      if (!document.querySelector('script[data-gtag-script="true"]')) {
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
+        script.dataset.gtagScript = 'true';
+        script.onerror = () => {
+          // Fail silently if blocked by ad-blocker or network policy
+        };
+        document.head.appendChild(script);
+      }
+    } catch {
+      return false;
+    }
   }
-  return gaAnalyticsPromise;
+  return true;
 }
 
 export function initAnalytics(): void {
@@ -112,26 +129,23 @@ export function initAnalytics(): void {
     injectClarity(clarityId);
   }
 
-  void getOrInitGa();
+  initGtag();
 }
 
 export function trackPageView(path: string, title?: string): void {
   if (typeof window === 'undefined') return;
   if (isExcludedPath(path)) return;
+  if (!initGtag()) return;
 
-  void (async () => {
-    try {
-      const analytics = await getOrInitGa();
-      if (!analytics) return;
-      const { logEvent } = await import('firebase/analytics');
-      logEvent(analytics, 'page_view', {
-        page_path: path,
-        page_title: title ?? document.title,
-      });
-    } catch {
-      // Fail silently
-    }
-  })();
+  try {
+    const w = window as unknown as GtagWindow;
+    w.gtag?.('event', 'page_view', {
+      page_path: path,
+      page_title: title ?? document.title,
+    });
+  } catch {
+    // Fail silently
+  }
 }
 
 export function trackEvent(
@@ -140,15 +154,12 @@ export function trackEvent(
 ): void {
   if (typeof window === 'undefined') return;
   if (isExcludedPath(window.location.pathname)) return;
+  if (!initGtag()) return;
 
-  void (async () => {
-    try {
-      const analytics = await getOrInitGa();
-      if (!analytics) return;
-      const { logEvent } = await import('firebase/analytics');
-      logEvent(analytics, name, params);
-    } catch {
-      // Fail silently
-    }
-  })();
+  try {
+    const w = window as unknown as GtagWindow;
+    w.gtag?.('event', name, params);
+  } catch {
+    // Fail silently
+  }
 }
