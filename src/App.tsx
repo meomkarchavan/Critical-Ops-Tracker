@@ -13,6 +13,7 @@ import {
 } from 'react-router-dom';
 import { AccountProfileView } from './components/AccountProfileView';
 import { ApiBanner } from './components/ApiBanner';
+import { ComingSoonView } from './components/ui/ComingSoonView';
 import { AppShell as FleetAppShell } from './components/AppShell';
 import { ClanDetailView } from './components/ClanDetailView';
 import { CompareView } from './components/CompareView';
@@ -601,10 +602,26 @@ function AppShell() {
  isLoading={apiConfigured === null || serversLoading || topPlayersLoading}
  onRetry={refreshOverview}
  />
- {location.pathname.startsWith('/studio') ? (
+ {location.pathname.startsWith('/studio') && import.meta.env.VITE_ENABLE_STUDIO === 'true' ? (
  <RouteErrorBoundary>
  <Suspense fallback={<PageSkeleton />}>
  <Routes>
+ <Route
+ path="/studio/*"
+ element={
+ <ComingSoonView
+ badge="Coming Soon · Phase 2"
+ title="CopsHub Creator Studio"
+ description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
+ highlights={[
+ '4 Live OBS Overlays',
+ 'Sniper-Proof Viewer Queues',
+ 'Nightbot & Streamlabs Commands',
+ 'ClipSync VOD Chapters',
+ ]}
+ />
+ }
+ />
  <Route
  path="/studio"
  element={
@@ -637,6 +654,22 @@ function AppShell() {
  <RouteErrorBoundary>
  <Suspense fallback={<PageSkeleton />}>
  <Routes>
+ <Route
+ path="/studio/*"
+ element={
+ <ComingSoonView
+ badge="Coming Soon · Phase 2"
+ title="CopsHub Creator Studio"
+ description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
+ highlights={[
+ '4 Live OBS Overlays',
+ 'Sniper-Proof Viewer Queues',
+ 'Nightbot & Streamlabs Commands',
+ 'ClipSync VOD Chapters',
+ ]}
+ />
+ }
+ />
  <Route
  path="/"
  element={
@@ -858,6 +891,22 @@ export default function App() {
  return (
  <BrowserRouter>
  <Routes>
+ <Route
+ path="/studio/*"
+ element={
+ <ComingSoonView
+ badge="Coming Soon · Phase 2"
+ title="CopsHub Creator Studio"
+ description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
+ highlights={[
+ '4 Live OBS Overlays',
+ 'Sniper-Proof Viewer Queues',
+ 'Nightbot & Streamlabs Commands',
+ 'ClipSync VOD Chapters',
+ ]}
+ />
+ }
+ />
  {/* Standalone OBS Overlays — completely isolated from AuthProvider, AppShell, Footer & Analytics */}
  <Route
  path="/overlay/alerts/:streamerId"

@@ -19,7 +19,6 @@ import {
   type ReactNode,
 } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { ComingSoonView } from '@/src/components/ui/ComingSoonView';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useAuth } from '@/src/lib/AuthContext';
 import { cn } from '@/src/lib/cn';
@@ -57,23 +56,6 @@ const STUDIO_NAV_ITEMS = [
 ] as const;
 
 export function StudioShell({ onNotify, banners }: StudioShellProps) {
-  if (import.meta.env.VITE_ENABLE_STUDIO !== 'true') {
-    return (
-      <div className="mx-auto max-w-[1600px] px-4 py-6">
-        <ComingSoonView
-          badge="Coming Soon · Phase 2"
-          title="CopsHub Creator Studio"
-          description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
-          highlights={[
-            '4 Live OBS Overlays',
-            'Sniper-Proof Viewer Queues',
-            'Nightbot & Streamlabs Commands',
-            'ClipSync VOD Chapters',
-          ]}
-        />
-      </div>
-    );
-  }
   const { pathname } = useLocation();
   const { theme, setTheme, lightThemeEnabled } = useTheme();
   const { firebaseUser, authLoading, myPlayers, getIdToken } = useAuth();
