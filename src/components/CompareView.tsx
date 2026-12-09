@@ -32,16 +32,29 @@ interface CompareViewProps {
  onSelectPlayerId: (userId: number) => void;
 }
 
-function getAllSeasonModeStats(profile: Profile, mode: 'ranked' | 'casual' | 'custom'): MatchStats {
+function getAllSeasonModeStats(
+ profile: Profile,
+ mode: 'ranked' | 'casual' | 'overall',
+ seasonFilter: number | 'all' = 'all'
+): MatchStats {
  const seasons = profile.stats?.seasonal_stats ?? [];
- return seasons.reduce(
- (acc, s) => ({
- k: acc.k + (s[mode]?.k ?? 0),
- d: acc.d + (s[mode]?.d ?? 0),
- a: acc.a + (s[mode]?.a ?? 0),
- w: acc.w + (s[mode]?.w ?? 0),
- l: acc.l + (s[mode]?.l ?? 0),
- }),
+ const filtered =
+ seasonFilter === 'all'
+ ? seasons
+ : seasons.filter((s) => s.season === seasonFilter);
+ const modes: Array<'ranked' | 'casual' | 'custom'> =
+ mode === 'overall' ? ['ranked', 'casual', 'custom'] : [mode];
+ return filtered.reduce(
+ (acc, s) => {
+ for (const m of modes) {
+ acc.k += s[m]?.k ?? 0;
+ acc.d += s[m]?.d ?? 0;
+ acc.a += s[m]?.a ?? 0;
+ acc.w += s[m]?.w ?? 0;
+ acc.l += s[m]?.l ?? 0;
+ }
+ return acc;
+ },
  { k: 0, d: 0, a: 0, w: 0, l: 0 }
  );
 }
@@ -63,6 +76,8 @@ export function CompareView({
  const initialB = searchParams.get('b') ?? '';
 
  const [leftInput, setLeftInput] = useState(initialA);
+ const [selectedSeason, setSelectedSeason] = useState<number | 'all'>('all');
+ const [modeFilter, setModeFilter] = useState<'ranked' | 'casual' | 'overall'>('ranked');
  const [rightInput, setRightInput] = useState(initialB);
  const [leftData, setLeftData] = useState<CompareSlotData | null>(null);
  const [rightData, setRightData] = useState<CompareSlotData | null>(null);
@@ -152,41 +167,67 @@ export function CompareView({
  syncQueryParams(prevRight?.profile.basic_info.user_id, prevLeft?.profile.basic_info.user_id);
  };
 
+ const availableSeasons = useMemo(() => {
+ const set = new Set<number>();
+ for (const s of leftData?.profile.stats?.seasonal_stats ?? []) set.add(s.season);
+ for (const s of rightData?.profile.stats?.seasonal_stats ?? []) set.add(s.season);
+ return [...set].sort((a, b) => b - a);
+ }, [leftData, rightData]);
+
  const comparisonRows = useMemo(() => {
  if (!leftData || !rightData) return [];
- const lStats = getAllSeasonModeStats(leftData.profile, 'ranked');
- const rStats = getAllSeasonModeStats(rightData.profile, 'ranked');
+ const lStats = getAllSeasonModeStats(leftData.profile, modeFilter, selectedSeason);
+ const rStats = getAllSeasonModeStats(rightData.profile, modeFilter, selectedSeason);
 
  const lKd = computeKd(lStats.k, lStats.d);
  const rKd = computeKd(rStats.k, rStats.d);
  const lKda = computeKda(lStats.k, lStats.a, lStats.d);
  const rKda = computeKda(rStats.k, rStats.a, rStats.d);
- const lWr = computeWinRate(leftData.profile.stats.ranked.wins, leftData.profile.stats.ranked.losses);
- const rWr = computeWinRate(rightData.profile.stats.ranked.wins, rightData.profile.stats.ranked.losses);
+ const lWins =
+ modeFilter === 'ranked' && selectedSeason === 'all' && lStats.w + lStats.l === 0
+ ? leftData.profile.stats.ranked.wins
+ : lStats.w;
+ const lLosses =
+ modeFilter === 'ranked' && selectedSeason === 'all' && lStats.w + lStats.l === 0
+ ? leftData.profile.stats.ranked.losses
+ : lStats.l;
+ const rWins =
+ modeFilter === 'ranked' && selectedSeason === 'all' && rStats.w + rStats.l === 0
+ ? rightData.profile.stats.ranked.wins
+ : rStats.w;
+ const rLosses =
+ modeFilter === 'ranked' && selectedSeason === 'all' && rStats.w + rStats.l === 0
+ ? rightData.profile.stats.ranked.losses
+ : rStats.l;
+ const lWr = computeWinRate(lWins, lLosses);
+ const rWr = computeWinRate(rWins, rLosses);
  const lHs = computeOverallHs(leftData.weapons);
  const rHs = computeOverallHs(rightData.weapons);
+ const scopeLabel = selectedSeason === 'all' ? 'All Seasons' : `Season ${selectedSeason}`;
+ const modeLabel =
+ modeFilter === 'ranked' ? 'Ranked' : modeFilter === 'casual' ? 'Casual' : 'Overall';
 
  return [
  {
- label: 'Season Ranked MMR',
+ label: 'Current Ranked MMR',
  leftVal: leftData.profile.stats.ranked.mmr,
  rightVal: rightData.profile.stats.ranked.mmr,
  format: (v: number) => formatNumber(v),
  },
  {
- label: 'Career Ranked K/D',
+ label: `${scopeLabel} ${modeLabel} K/D`,
  leftVal: lKd,
  rightVal: rKd,
  format: (v: number) => formatDecimal(v, 2),
  },
  {
- label: 'Career Ranked KDA',
+ label: `${scopeLabel} ${modeLabel} KDA`,
  leftVal: lKda,
  rightVal: rKda,
  format: (v: number) => formatDecimal(v, 2),
  },
  {
- label: 'Season Win Rate',
+ label: `${scopeLabel} ${modeLabel} Win Rate`,
  leftVal: lWr,
  rightVal: rWr,
  format: (v: number) => `${formatDecimal(v, 1)}%`,
@@ -198,15 +239,15 @@ export function CompareView({
  format: (v: number) => `${formatDecimal(v, 1)}%`,
  },
  {
- label: 'Career Ranked Kills',
+ label: `${scopeLabel} ${modeLabel} Kills`,
  leftVal: lStats.k,
  rightVal: rStats.k,
  format: (v: number) => formatNumber(v),
  },
  {
- label: 'Season Ranked Wins',
- leftVal: leftData.profile.stats.ranked.wins,
- rightVal: rightData.profile.stats.ranked.wins,
+ label: `${scopeLabel} ${modeLabel} Wins`,
+ leftVal: lWins,
+ rightVal: rWins,
  format: (v: number) => formatNumber(v),
  },
  {
@@ -216,7 +257,7 @@ export function CompareView({
  format: (v: number) => formatNumber(v),
  },
  ];
- }, [leftData, rightData]);
+ }, [leftData, rightData, selectedSeason, modeFilter]);
 
  const sharedWeapons = useMemo(() => {
  if (!leftData || !rightData) return [];
@@ -257,14 +298,50 @@ export function CompareView({
  </div>
 
  {(leftData || rightData) && (
+ <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+ <div className="inline-flex rounded-md border border-transparent bg-surface pebble-card p-0.5">
+ {(['ranked', 'casual', 'overall'] as const).map((m) => (
+ <button
+ key={m}
+ type="button"
+ onClick={() => setModeFilter(m)}
+ className={`rounded px-2.5 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+ modeFilter === m
+ ? 'bg-accent-btn text-accent-btn-fg'
+ : 'text-ink-2 hover:text-white'
+ }`}
+ >
+ {m}
+ </button>
+ ))}
+ </div>
+ {availableSeasons.length > 0 && (
+ <select
+ aria-label="Filter comparison stats by season"
+ value={String(selectedSeason)}
+ onChange={(e) => {
+ const val = e.target.value;
+ setSelectedSeason(val === 'all' ? 'all' : Number(val));
+ }}
+ className="cursor-pointer rounded-md border border-transparent bg-surface pebble-card px-3 py-2 text-xs font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent"
+ >
+ <option value="all">All Seasons</option>
+ {availableSeasons.map((s) => (
+ <option key={s} value={String(s)}>
+ Season {s}
+ </option>
+ ))}
+ </select>
+ )}
  <button
  type="button"
  onClick={handleSwap}
- className="inline-flex items-center gap-2 self-start rounded-md border border-transparent bg-surface pebble-card px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-inset sm:self-auto cursor-pointer"
+ className="inline-flex items-center gap-2 rounded-md border border-transparent bg-surface pebble-card px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-inset cursor-pointer"
  >
  <ArrowLeftRight className="h-3.5 w-3.5" />
  Swap Sides
  </button>
+ </div>
  )}
  </div>
 
@@ -313,7 +390,7 @@ export function CompareView({
  <button
  type="submit"
  disabled={loadingSide === 'left' || !leftInput.trim()}
- className="h-10 rounded-md bg-inset text-ink hover:bg-accent-btn hover:text-accent-btn-fg disabled:opacity-50 whitespace-nowrap cursor-pointer"
+ className="h-10 rounded-md bg-inset px-4 text-xs font-semibold text-ink transition-colors hover:bg-accent-btn hover:text-accent-btn-fg disabled:opacity-50 whitespace-nowrap cursor-pointer"
  >
  {loadingSide === 'left' ? 'Loading...' : 'Load'}
  </button>
@@ -383,7 +460,7 @@ export function CompareView({
  <button
  type="submit"
  disabled={loadingSide === 'right' || !rightInput.trim()}
- className="h-10 rounded-md bg-inset text-ink hover:bg-accent-btn hover:text-accent-btn-fg disabled:opacity-50 whitespace-nowrap cursor-pointer"
+ className="h-10 rounded-md bg-inset px-4 text-xs font-semibold text-ink transition-colors hover:bg-accent-btn hover:text-accent-btn-fg disabled:opacity-50 whitespace-nowrap cursor-pointer"
  >
  {loadingSide === 'right' ? 'Loading...' : 'Load'}
  </button>

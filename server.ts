@@ -649,26 +649,29 @@ async function startServer(): Promise<void> {
     try {
       const periodRaw = typeof req.query.period === 'string' ? req.query.period.trim() : 'weekly';
       const metricRaw = typeof req.query.metric === 'string' ? req.query.metric.trim() : 'mmr_gained';
+      const modeRaw = typeof req.query.mode === 'string' ? req.query.mode.trim() : 'ranked';
       const regionRaw = typeof req.query.region === 'string' ? req.query.region.trim().toUpperCase() : 'ALL';
       const rankRaw = typeof req.query.rank === 'string' ? req.query.rank.trim() : '';
 
-      const period = VALID_PERIODS.has(periodRaw)
-        ? (periodRaw as 'daily' | 'weekly' | 'season')
-        : 'weekly';
+      const period =
+        periodRaw === 'all_time' || VALID_PERIODS.has(periodRaw)
+          ? (periodRaw as 'daily' | 'weekly' | 'season' | 'all_time')
+          : 'weekly';
       const metric = VALID_METRICS.has(metricRaw)
         ? (metricRaw as 'mmr_gained' | 'mmr' | 'kills' | 'wins' | 'headshots' | 'kd')
         : 'mmr_gained';
+      const mode: 'ranked' | 'casual' = modeRaw === 'casual' ? 'casual' : 'ranked';
       const region = regionRaw === 'ALL' || VALID_REGIONS.has(regionRaw) ? regionRaw : 'ALL';
       const rank = /^[0-8]$/.test(rankRaw) ? Number(rankRaw) : null;
 
-      const cacheKey = `community:board:${period}:${metric}:${region}:${rank ?? 'all'}`;
+      const cacheKey = `community:board:${period}:${mode}:${metric}:${region}:${rank ?? 'all'}`;
       const cached = getCached(cacheKey);
       if (cached) {
         res.json(cached);
         return;
       }
 
-      const data = await getCommunityBoard({ period, metric, region, rank });
+      const data = await getCommunityBoard({ period, metric, mode, region, rank });
       setCached(cacheKey, data, 45_000);
       res.json(data);
     } catch (err) {

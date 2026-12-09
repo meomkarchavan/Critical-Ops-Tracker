@@ -183,6 +183,23 @@ export async function getAdminOpsOverview() {
     .from(registeredPlayers);
   const verifiedPlayersCount = allPlayers.filter((p) => p.isVerified).length;
 
+  const verifiedPlayers = await db
+    .select({
+      copsUserId: registeredPlayers.copsUserId,
+      username: registeredPlayers.username,
+      clanTag: registeredPlayers.clanTag,
+      regionTag: registeredPlayers.regionTag,
+      currentRank: registeredPlayers.currentRank,
+      currentMmr: registeredPlayers.currentMmr,
+      consentGiven: registeredPlayers.consentGiven,
+      isHidden: registeredPlayers.isHidden,
+      ownerUid: registeredPlayers.ownerUid,
+      lastSyncedAt: registeredPlayers.lastSyncedAt,
+    })
+    .from(registeredPlayers)
+    .where(eq(registeredPlayers.isVerified, true))
+    .orderBy(desc(registeredPlayers.lastSyncedAt));
+
   const disputes = await db
     .select()
     .from(ownershipDisputes)
@@ -214,6 +231,7 @@ export async function getAdminOpsOverview() {
     recentLogs,
     disputes,
     pendingClaims,
+    verifiedPlayers,
     schemaAudit: VERIFIED_SCHEMA_AUDIT,
   };
 }

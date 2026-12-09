@@ -607,22 +607,6 @@ function AppShell() {
  <Suspense fallback={<PageSkeleton />}>
  <Routes>
  <Route
- path="/studio/*"
- element={
- <ComingSoonView
- badge="Coming Soon · Phase 2"
- title="CopsHub Creator Studio"
- description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
- highlights={[
- '4 Live OBS Overlays',
- 'Sniper-Proof Viewer Queues',
- 'Nightbot & Streamlabs Commands',
- 'ClipSync VOD Chapters',
- ]}
- />
- }
- />
- <Route
  path="/studio"
  element={
  <StudioShell lang={lang} onNotify={notify} banners={apiBannerNode} />

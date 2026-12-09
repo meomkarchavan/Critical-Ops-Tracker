@@ -52,11 +52,13 @@ export function decodeInputDevice(flags: number): string {
 }
 
 export async function getCommunityBoard(options: {
-  period: 'daily' | 'weekly' | 'season';
+  period: 'daily' | 'weekly' | 'season' | 'all_time';
   metric: 'mmr_gained' | 'mmr' | 'kills' | 'wins' | 'headshots' | 'kd';
+  mode?: 'ranked' | 'casual';
   region?: string;
   rank?: number | null;
 }) {
+  const mode = options.mode === 'casual' ? 'casual' : 'ranked';
   try {
     const players = await db
       .select()
@@ -69,7 +71,14 @@ export async function getCommunityBoard(options: {
       );
 
     const now = new Date();
-    const daysBack = options.period === 'daily' ? 1 : options.period === 'weekly' ? 7 : 365;
+    const daysBack =
+      options.period === 'daily'
+        ? 1
+        : options.period === 'weekly'
+          ? 7
+          : options.period === 'season'
+            ? 365
+            : 3650;
     const cutoffDate = new Date(now.getTime() - daysBack * 86400 * 1000).toISOString().slice(0, 10);
 
     const snaps = await db
@@ -97,12 +106,26 @@ export async function getCommunityBoard(options: {
       })
       .map((p) => {
         const base = earliestByPlayer.get(p.copsUserId);
-        const mmrGained = base ? p.currentMmr - base.mmr : 0;
-        const winsGained = base ? Math.max(0, p.rankedWins - base.wins) : p.rankedWins;
-        const killsGained = base ? Math.max(0, p.rankedKills - base.kills) : p.rankedKills;
-        const kd = p.rankedDeaths > 0 ? p.rankedKills / p.rankedDeaths : p.rankedKills;
+        const mmrGained = mode === 'casual' ? 0 : base ? p.currentMmr - base.mmr : 0;
+        const rawWins = mode === 'casual' ? p.seasonCasualWins : p.rankedWins;
+        const rawKills = mode === 'casual' ? p.seasonCasualKills : p.rankedKills;
+        const rawDeaths = mode === 'casual' ? p.seasonCasualDeaths : p.rankedDeaths;
+        const winsGained =
+          mode === 'casual'
+            ? rawWins
+            : base
+              ? Math.max(0, p.rankedWins - base.wins)
+              : p.rankedWins;
+        const killsGained =
+          mode === 'casual'
+            ? rawKills
+            : base
+              ? Math.max(0, p.rankedKills - base.kills)
+              : p.rankedKills;
+        const kd = rawDeaths > 0 ? rawKills / rawDeaths : rawKills;
         const hsPct =
           p.totalWeaponKills > 0 ? Math.min(100, (p.totalHeadshots / p.totalWeaponKills) * 100) : 0;
+        const useFullTotals = options.period === 'season' || options.period === 'all_time' || mode === 'casual';
 
         return {
           copsUserId: p.copsUserId,
@@ -115,10 +138,10 @@ export async function getCommunityBoard(options: {
           currentMmr: p.currentMmr,
           globalPosition: p.globalPosition,
           playerLevel: p.playerLevel,
-          rankedWins: options.period === 'season' ? p.rankedWins : winsGained,
-          rankedLosses: p.rankedLosses,
-          rankedKills: options.period === 'season' ? p.rankedKills : killsGained,
-          rankedDeaths: p.rankedDeaths,
+          rankedWins: useFullTotals ? rawWins : winsGained,
+          rankedLosses: mode === 'casual' ? p.seasonCasualLosses : p.rankedLosses,
+          rankedKills: useFullTotals ? rawKills : killsGained,
+          rankedDeaths: rawDeaths,
           totalHeadshots: p.totalHeadshots,
           hsPct: Number(hsPct.toFixed(1)),
           kd: Number(kd.toFixed(2)),

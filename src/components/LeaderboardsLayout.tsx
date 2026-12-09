@@ -177,6 +177,7 @@ export function LeaderboardsLayout({ lang, onNotify }: LeaderboardsLayoutProps) 
  onChange={(e) => updateParam('season', e.target.value)}
  className="cursor-pointer rounded-full bg-inset px-3 py-1.5 text-[12px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent"
  >
+ <option value="all">All Seasons</option>
  {SEASONS.map((s) => (
  <option key={s} value={String(s)}>
  Season {s}
@@ -248,6 +249,7 @@ export function LeaderboardsLayout({ lang, onNotify }: LeaderboardsLayoutProps) 
  Seasonal Recaps &amp; Archives
  </h2>
  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+ <option value="all">All Seasons</option>
  {SEASONS.map((s) => (
  <Link
  key={s}

@@ -405,6 +405,80 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
  </div>
  </section>
 
+ {/* Verified Users Directory */}
+ <section className="rounded-xl bg-surface pebble-card p-5 space-y-4">
+ <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+ <div>
+ <h2 className="font-display text-xl font-bold text-white">
+ Verified Users ({data.verifiedPlayers?.length ?? 0})
+ </h2>
+ <p className="text-xs text-ink-2">
+ All players with <span className="font-mono">isVerified = true</span> in the database.
+ </p>
+ </div>
+ </div>
+
+ {(!data.verifiedPlayers || data.verifiedPlayers.length === 0) ? (
+ <p className="text-xs text-ink-2">No verified users found.</p>
+ ) : (
+ <div className="overflow-x-auto">
+ <table className="w-full text-left text-xs">
+ <thead>
+ <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-ink-2">
+ <th className="px-3 py-2">Player</th>
+ <th className="px-3 py-2">User ID</th>
+ <th className="px-3 py-2">Region</th>
+ <th className="px-3 py-2">MMR</th>
+ <th className="px-3 py-2">Consent</th>
+ <th className="px-3 py-2">Visibility</th>
+ <th className="px-3 py-2">Last Synced</th>
+ </tr>
+ </thead>
+ <tbody className="divide-y divide-white/5">
+ {data.verifiedPlayers.map((vp) => (
+ <tr key={vp.copsUserId} className="hover:bg-white/[0.02]">
+ <td className="px-3 py-2 font-medium text-white">
+ {vp.clanTag ? `[${vp.clanTag}] ` : ''}
+ {vp.username}
+ </td>
+ <td className="px-3 py-2 font-mono text-ink-2">{vp.copsUserId}</td>
+ <td className="px-3 py-2 font-mono text-ink-2">{vp.regionTag}</td>
+ <td className="px-3 py-2 font-mono tabular-nums text-white">
+ {formatNumber(vp.currentMmr)}
+ </td>
+ <td className="px-3 py-2">
+ <span
+ className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+ vp.consentGiven
+ ? 'bg-emerald-500/15 text-emerald-300'
+ : 'bg-amber-500/15 text-amber-300'
+ }`}
+ >
+ {vp.consentGiven ? 'Yes' : 'No'}
+ </span>
+ </td>
+ <td className="px-3 py-2">
+ <span
+ className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+ vp.isHidden
+ ? 'bg-red-500/15 text-red-300'
+ : 'bg-sky-500/15 text-sky-300'
+ }`}
+ >
+ {vp.isHidden ? 'Hidden' : 'Visible'}
+ </span>
+ </td>
+ <td className="px-3 py-2 font-mono text-[11px] text-ink-2">
+ {vp.lastSyncedAt ? new Date(vp.lastSyncedAt).toLocaleString() : 'Never'}
+ </td>
+ </tr>
+ ))}
+ </tbody>
+ </table>
+ </div>
+ )}
+ </section>
+
  {/* Unified 4-Tab Moderation Queue */}
  <section className="rounded-xl bg-surface pebble-card p-5 space-y-5">
  <div className="flex flex-col justify-between gap-3 border-b border-transparent pb-4 lg:flex-row lg:items-center">

@@ -31,6 +31,8 @@ interface ProfileHeaderProps {
  overviewInsights: PlayerInsightsResponse | null;
  syncing: boolean;
  onManualSync: () => void;
+ selectedSeason: number | 'all';
+ onSeasonChange: (season: number | 'all') => void;
 }
 
 export function ProfileHeader({
@@ -38,20 +40,36 @@ export function ProfileHeader({
  overviewInsights,
  syncing,
  onManualSync,
+ selectedSeason,
+ onSeasonChange,
 }: ProfileHeaderProps) {
  const userId = profile.basic_info.user_id;
  const level = profile.basic_info.player_level?.level ?? 1;
 
  const ranked = profile.stats.ranked;
  const seasonal = profile.stats.seasonal_stats ?? [];
- const totalKills = seasonal.reduce((s, st) => s + (st.ranked?.k ?? 0), 0);
+ const availableSeasons = [...new Set(seasonal.map((st) => st.season))].sort((a, b) => b - a);
+ const filteredSeasonal =
+ selectedSeason === 'all'
+ ? seasonal
+ : seasonal.filter((st) => st.season === selectedSeason);
+
+ const totalKills = filteredSeasonal.reduce((s, st) => s + (st.ranked?.k ?? 0), 0);
  const totalDeaths = Math.max(
  1,
- seasonal.reduce((s, st) => s + (st.ranked?.d ?? 0), 0)
+ filteredSeasonal.reduce((s, st) => s + (st.ranked?.d ?? 0), 0)
  );
- const totalAssists = seasonal.reduce((s, st) => s + (st.ranked?.a ?? 0), 0);
- const totalWins = ranked.wins ?? 0;
- const totalLosses = ranked.losses ?? 0;
+ const totalAssists = filteredSeasonal.reduce((s, st) => s + (st.ranked?.a ?? 0), 0);
+ const seasonalWins = filteredSeasonal.reduce((s, st) => s + (st.ranked?.w ?? 0), 0);
+ const seasonalLosses = filteredSeasonal.reduce((s, st) => s + (st.ranked?.l ?? 0), 0);
+ const totalWins =
+ selectedSeason === 'all' && seasonalWins + seasonalLosses === 0
+ ? (ranked.wins ?? 0)
+ : seasonalWins;
+ const totalLosses =
+ selectedSeason === 'all' && seasonalWins + seasonalLosses === 0
+ ? (ranked.losses ?? 0)
+ : seasonalLosses;
  const totalGames = totalWins + totalLosses;
 
  const kd = totalKills / totalDeaths;
@@ -143,7 +161,30 @@ export function ProfileHeader({
  </div>
  </PebbleCard>
 
- {/* 2x2 KPI Grid */}
+ {/* Season Filter + 2x2 KPI Grid */}
+ {availableSeasons.length > 0 && (
+ <div className="flex items-center justify-between gap-2 px-1">
+ <span className="text-[11px] font-medium uppercase tracking-wider text-ink-2">
+ Stats Scope
+ </span>
+ <select
+ aria-label="Filter profile stats by season"
+ value={String(selectedSeason)}
+ onChange={(e) => {
+ const val = e.target.value;
+ onSeasonChange(val === 'all' ? 'all' : Number(val));
+ }}
+ className="cursor-pointer rounded-full bg-inset px-3 py-1 text-[12px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent"
+ >
+ <option value="all">All Seasons</option>
+ {availableSeasons.map((s) => (
+ <option key={s} value={String(s)}>
+ Season {s}
+ </option>
+ ))}
+ </select>
+ </div>
+ )}
  <div className="grid grid-cols-2 gap-3">
  <KpiCard
  icon={<Crosshair className="size-4" strokeWidth={1.75} />}
