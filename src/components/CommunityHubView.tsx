@@ -84,7 +84,8 @@ export function CommunityHubView({
  const verifiedPlayers = myPlayers.filter((p) => p.isVerified);
 
  // Community leaderboard state
- const [period, setPeriod] = useState<'daily' | 'weekly' | 'season'>('weekly');
+ const [period, setPeriod] = useState<'daily' | 'weekly' | 'season' | 'all_time'>('weekly');
+ const [mode, setMode] = useState<'ranked' | 'casual'>('ranked');
  const [metric, setMetric] = useState<
  'mmr_gained' | 'mmr' | 'kills' | 'wins' | 'headshots' | 'kd'
  >('mmr_gained');
@@ -122,6 +123,7 @@ export function CommunityHubView({
  const data = await fetchCommunityLeaderboard({
  period,
  metric,
+ mode,
  region: regionFilter,
  rank: rankFilter,
  });
@@ -131,7 +133,7 @@ export function CommunityHubView({
  } finally {
  setBoardLoading(false);
  }
- }, [period, metric, regionFilter, rankFilter]);
+ }, [period, metric, mode, regionFilter, rankFilter]);
 
  useEffect(() => {
  if (activeTab === 'leaderboard') {
@@ -368,7 +370,7 @@ export function CommunityHubView({
  <div>
  <p className="text-xs font-semibold text-accent-text">
  Rising Player of the{' '}
- {period === 'daily' ? 'Day' : period === 'weekly' ? 'Week' : 'Season'}
+ {period === 'daily' ? 'Day' : period === 'weekly' ? 'Week' : period === 'season' ? 'Season' : 'All Time'}
  </p>
  <button
  type="button"
@@ -420,18 +422,33 @@ export function CommunityHubView({
  {/* Filter Bar */}
  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface pebble-card p-3">
  <div className="flex flex-wrap items-center gap-1">
- {(['daily', 'weekly', 'season'] as const).map((p) => (
+ {(['daily', 'weekly', 'season', 'all_time'] as const).map((p) => (
  <button
  key={p}
  type="button"
  onClick={() => setPeriod(p)}
- className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-colors cursor-pointer ${
+ className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
  period === p
  ? 'bg-accent-btn text-accent-btn-fg'
  : 'text-ink-2 hover:text-white'
  }`}
  >
- {p}
+ {p === 'all_time' ? 'All Time' : p.charAt(0).toUpperCase() + p.slice(1)}
+ </button>
+ ))}
+ <span className="mx-1 h-4 w-px bg-white/10" aria-hidden="true" />
+ {(['ranked', 'casual'] as const).map((m) => (
+ <button
+ key={m}
+ type="button"
+ onClick={() => setMode(m)}
+ className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-colors cursor-pointer ${
+ mode === m
+ ? 'bg-inset text-white ring-1 ring-white/20'
+ : 'text-ink-2 hover:text-white'
+ }`}
+ >
+ {m}
  </button>
  ))}
  </div>

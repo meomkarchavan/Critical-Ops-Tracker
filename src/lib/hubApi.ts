@@ -356,14 +356,16 @@ async function apiJson<T>(
 }
 
 export function fetchCommunityLeaderboard(params: {
-  period: 'daily' | 'weekly' | 'season';
+  period: 'daily' | 'weekly' | 'season' | 'all_time';
   metric: 'mmr_gained' | 'mmr' | 'kills' | 'wins' | 'headshots' | 'kd';
+  mode?: 'ranked' | 'casual';
   region: string;
   rank: string;
 }) {
   const qs = new URLSearchParams({
     period: params.period,
     metric: params.metric,
+    mode: params.mode ?? 'ranked',
     region: params.region,
   });
   if (params.rank !== '') qs.set('rank', params.rank);
@@ -596,6 +598,18 @@ export interface AdminOpsOverview {
   recentLogs: SyncLogItem[];
   disputes: OwnershipDisputeItem[];
   pendingClaims: IgnClaimItem[];
+  verifiedPlayers?: Array<{
+    copsUserId: number;
+    username: string;
+    clanTag: string | null;
+    regionTag: string;
+    currentRank: number;
+    currentMmr: number;
+    consentGiven: boolean;
+    isHidden: boolean;
+    ownerUid: string | null;
+    lastSyncedAt: string | null;
+  }>;
   schemaAudit: {
     specUrl: string;
     verifiedAt: string;

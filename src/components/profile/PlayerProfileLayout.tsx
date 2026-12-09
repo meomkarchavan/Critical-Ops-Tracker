@@ -68,6 +68,7 @@ export function PlayerProfileLayout({
  const [goalsLoading, setGoalsLoading] = useState(false);
 
  const [syncing, setSyncing] = useState(false);
+ const [selectedSeason, setSelectedSeason] = useState<number | 'all'>('all');
 
  const resolvedUserId = profile?.basic_info.user_id ?? null;
 
@@ -244,6 +245,8 @@ export function PlayerProfileLayout({
  overviewInsights={overviewInsights}
  syncing={syncing}
  onManualSync={handleManualSync}
+ selectedSeason={selectedSeason}
+ onSeasonChange={setSelectedSeason}
  />
  </aside>
 
