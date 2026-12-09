@@ -8,10 +8,10 @@ Reference: **FleetX** Soft-Tactile Dashboard System adapted for **CopsHub** (`co
 
 - **Soft, tactile pebble cards:** Depth comes from tonal layering (`--surface` on `--app`, `--inset` inside `--surface`) and a faint top inner highlight (`inset 0 1px 0 var(--border-highlight)`), not hard borders.
 - **No hard borders:** `border-white/[0.08]` and dark strokes on inner cards are retired.
-- **Max-3-accent rule:** Keep 90% of every viewport neutral. Page content is strictly capped at **max 3 accent highlights per viewport** (e.g., Home = `Track` hero keyword + 1 focus chart bar + 1 primary CTA). The single active Left Rail icon (persistent shell chrome) is exempt.
+- **Max-3-accent rule:** Keep 90% of every viewport neutral. Page content is strictly capped at **max 3 accent highlights per viewport** (e.g., Home = `Track` hero keyword + 1 focus chart bar + 1 primary CTA). Persistent shell chrome (active Left Rail icon, Live indicator dot, notification badge, `CommandSearchBar` spark orb) is exempt.
 - **Single-gradient rule:** Zero CSS `linear-gradient`, `radial-gradient`, or `conic-gradient` anywhere in the app **except** the 28px spark orb inside `CommandSearchBar`.
   - *Allowed ambient lighting (dark mode only):* Single-hue `box-shadow` glow (`0 0 24px rgba(255, 87, 51, 0.35)`) on `.accent-glow` (active rail icon & focus chart bar), and a solid blurred disc (`bg-accent/12 blur-3xl rounded-full pointer-events-none`) behind the floating Hero Visual.
-- **Chart palette rule:** Use `--chart-lavender`, `--chart-periwinkle`, and `--chart-sage` inside `.hatch-track` tracks; ONLY the single top/focus bar uses `--accent` / `--accent-btn-bg`.
+- **Chart palette rule:** Use `--chart-lavender`, `--chart-periwinkle`, and `--chart-sage` inside `.hatch-track` tracks; ONLY the single top/focus bar uses `--accent` / `--accent-btn-bg`. **Chart text never sits directly on pastel bars** — bar labels sit below the track on `bg-surface`/`bg-inset`, and value pills sit inside `bg-surface`.
 - **Skeleton-first loading:** Replace spinners with layout-matched `SkeletonBlock` placeholders.
 - **Zero `dark:` prefixes:** Components use semantic Tailwind v4 tokens (`bg-app`, `bg-surface`, `bg-inset`, `text-ink`, `text-ink-2`, `bg-accent`, `text-accent`, `text-accent-text`, `bg-accent-btn`, `text-accent-btn-fg`).
 
@@ -86,10 +86,23 @@ All `<18px` body/label text tokens meet `>= 4.5:1` contrast against every surfac
 
 - **Text on Accent Surfaces:**
   - Never place `<18px` white text on `#ff5733` (`3.16:1`) or `#f04a2b` (`3.53:1`).
-  - All accent CTA buttons and labeled focus bars (`HatchedBarChart` highlighted bar) use `bg-accent-btn` + `text-accent-btn-fg`:
+  - All accent CTA buttons use `bg-accent-btn` + `text-accent-btn-fg`:
     - Dark: `#111111` on `#ff5733` = **5.95:1** (passes AA).
     - Light: `#ffffff` on `#c43214` = **5.51:1** (passes AA).
   - Icon-only active Left Rail button (`40px` squircle) uses `bg-accent` (`#ff5733` / `#f04a2b`) with white icon (`>= 3:1` non-text UI graphics).
+
+### Chart-Colour Contrast Reference (Why Chart Text Never Sits on Pastel Bars)
+
+| Chart Fill Token | Theme | `--ink` on Fill | `--ink-2` on Fill |
+|---|---|---:|---:|
+| `--chart-lavender` (`#6f6d96`) | Dark | 4.47:1 (fail) | 1.77:1 (fail) |
+| `--chart-periwinkle` (`#6c7596`) | Dark | 4.23:1 (fail) | 1.68:1 (fail) |
+| `--chart-sage` (`#6e9168`) | Dark | 3.28:1 (fail) | 1.30:1 (fail) |
+| `--chart-lavender` (`#b9b8d0`) | Light | 9.69:1 | 2.75:1 (fail) |
+| `--chart-periwinkle` (`#b7bcd0`) | Light | 9.90:1 | 2.81:1 (fail) |
+| `--chart-sage` (`#b5cdb0`) | Light | 10.97:1 | 3.11:1 (fail) |
+
+Because dark-theme pastel bars fall below `4.5:1` for `--ink` and both themes fail for `--ink-2`, `HatchedBarChart` renders bar labels below the track on `bg-surface`/`bg-inset` and renders value pills inside `bg-surface` (`15.81:1`–`18.01:1`).
 
 ---
 
@@ -126,7 +139,7 @@ Vertical rounded bars inside `.hatch-track` hatched tracks. Pastel palette (`--c
 ### 6.9 `StatusPill`
 Compact `11px` pill (`bg-inset`) for list rows and status metadata:
 - `win`: `--chart-sage` dot + `text-ink`
-- `loss`: neutral `text-ink-2` (no accent)
+- `loss`: neutral hollow dot (`bg-ink-2/40`) + `text-ink-2` (no accent)
 - `warn`: `text-accent-text` (reserved for actionable alerts/warnings)
 - `neutral`: `text-ink-2`
 - **Rule:** Repeated list pills (such as match history or leaderboard rows) must **never** use accent color so the max-3-accent viewport budget is preserved.

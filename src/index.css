@@ -143,6 +143,10 @@
   transition: background-color 200ms ease, color 200ms ease;
 }
 
+.pebble-card[data-interactive="true"] {
+  transition: background-color 200ms ease, color 200ms ease, transform 200ms ease;
+}
+
 [data-theme="dark"] .accent-glow {
   box-shadow: 0 0 24px rgba(255, 87, 51, 0.35);
 }

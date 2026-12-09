@@ -2,6 +2,7 @@ import { Search, Send, Sparkles, Swords, Tv, Users } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { cn } from '@/src/lib/cn';
 
 export interface OmniSearchItem {
   id: string;
@@ -13,22 +14,24 @@ export interface OmniSearchItem {
 
 export interface CommandSearchBarProps {
   onSearch?: (query: string) => void;
+  onQueryChange?: (query: string) => void;
   items?: OmniSearchItem[];
   className?: string;
 }
 
 const CYCLING_PLACEHOLDERS = [
   'Track player <IGN>',
-  'Track player Rofl',
-  'Search clans, streamers, or User ID...',
+  'Search player IGN or User ID',
+  'Search clans or streamers',
 ];
 
 // Live omni-search debounce (250ms) and AbortController request cancellation
-// will live in the TopHeader search fetch hook, passing resolved `items` here.
+// live in the TopHeader search fetch hook, passing server-ranked `items` here.
 export function CommandSearchBar({
   onSearch,
+  onQueryChange,
   items = [],
-  className = '',
+  className,
 }: CommandSearchBarProps) {
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
@@ -63,20 +66,9 @@ export function CommandSearchBar({
   }, []);
 
   const trimmed = query.trim();
-  const filtered =
-    trimmed.length > 0
-      ? items
-          .filter(
-            (item) =>
-              item.label.toLowerCase().includes(trimmed.toLowerCase()) ||
-              (item.sublabel?.toLowerCase().includes(trimmed.toLowerCase()) ?? false)
-          )
-          .slice(0, 6)
-      : [];
-
   const isOpen = focused && trimmed.length > 0;
-  // Total options = filtered items + 1 direct "Track player <query>" fallback option
-  const totalOptions = isOpen ? filtered.length + 1 : 0;
+  // Total options = caller-provided items + 1 direct "Track player <query>" fallback option
+  const totalOptions = isOpen ? items.length + 1 : 0;
 
   const getOptionId = (idx: number) => `${listboxId}-option-${idx}`;
   const activeDescendantId =
@@ -96,11 +88,12 @@ export function CommandSearchBar({
   };
 
   const selectOptionAt = (idx: number) => {
-    if (idx >= 0 && idx < filtered.length) {
-      const selected = filtered[idx];
+    if (idx >= 0 && idx < items.length) {
+      const selected = items[idx];
       setFocused(false);
       setActiveIndex(-1);
       setQuery('');
+      onQueryChange?.('');
       navigate(selected.href);
       return;
     }
@@ -134,6 +127,13 @@ export function CommandSearchBar({
       return;
     }
 
+    if (e.key === 'ArrowDown' && !isOpen && trimmed.length > 0) {
+      e.preventDefault();
+      setFocused(true);
+      setActiveIndex(0);
+      return;
+    }
+
     if (!isOpen || totalOptions === 0) return;
 
     if (e.key === 'ArrowDown') {
@@ -160,13 +160,13 @@ export function CommandSearchBar({
           setActiveIndex(-1);
         }
       }}
-      className={`relative w-full max-w-[380px] ${className}`.trim()}
+      className={cn('relative w-full max-w-[380px]', className)}
     >
       <form
         onSubmit={handleSubmit}
         role="search"
         aria-label="Omni-search players, clans, and streamers"
-        className="pebble-card flex h-9 w-full items-center gap-2 rounded-full bg-surface pl-1 pr-1.5"
+        className="pebble-card flex h-9 w-full items-center gap-2 rounded-full bg-surface pl-1 pr-1.5 focus-within:outline-2 focus-within:outline-accent"
       >
         {/* Single 28px gradient spark orb — the only CSS gradient permitted */}
         <span
@@ -188,9 +188,15 @@ export function CommandSearchBar({
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={activeDescendantId}
+          autoComplete="off"
+          spellCheck={false}
+          inputMode="search"
+          enterKeyHint="search"
           value={query}
           onChange={(e) => {
-            setQuery(e.target.value);
+            const nextVal = e.target.value;
+            setQuery(nextVal);
+            onQueryChange?.(nextVal);
             setFocused(true);
             setActiveIndex(-1);
           }}
@@ -214,14 +220,20 @@ export function CommandSearchBar({
         </button>
       </form>
 
+      <div aria-live="polite" className="sr-only">
+        {isOpen
+          ? `${items.length} ${items.length === 1 ? 'suggestion' : 'suggestions'} available`
+          : ''}
+      </div>
+
       {isOpen ? (
         <ul
           id={listboxId}
           role="listbox"
           aria-label="Search suggestions"
-          className="pebble-card absolute left-0 right-0 top-11 z-50 space-y-0.5 overflow-hidden rounded-[18px] bg-surface p-1.5 ring-1 ring-ink/10"
+          className="pebble-card absolute left-0 right-0 top-11 z-50 space-y-0.5 overflow-hidden rounded-[18px] bg-surface p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.24)]"
         >
-          {filtered.map((item, idx) => {
+          {items.map((item, idx) => {
             const isSelected = idx === activeIndex;
             return (
               <li
@@ -234,9 +246,10 @@ export function CommandSearchBar({
                   e.preventDefault();
                   selectOptionAt(idx);
                 }}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[12px] px-3 py-2 text-left transition-colors ${
+                className={cn(
+                  'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[12px] px-3 py-2 text-left transition-colors',
                   isSelected ? 'bg-inset' : 'hover:bg-inset'
-                }`}
+                )}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-inset">
@@ -254,19 +267,20 @@ export function CommandSearchBar({
           })}
 
           <li
-            id={getOptionId(filtered.length)}
+            id={getOptionId(items.length)}
             role="option"
-            aria-selected={activeIndex === filtered.length}
-            onMouseEnter={() => setActiveIndex(filtered.length)}
+            aria-selected={activeIndex === items.length}
+            onMouseEnter={() => setActiveIndex(items.length)}
             onMouseDown={(e) => {
               e.preventDefault();
-              selectOptionAt(filtered.length);
+              selectOptionAt(items.length);
             }}
-            className={`mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left text-[12px] text-ink transition-colors ${
-              activeIndex === filtered.length
+            className={cn(
+              'mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left text-[12px] text-ink transition-colors',
+              activeIndex === items.length
                 ? 'bg-skeleton/80'
                 : 'bg-inset hover:bg-skeleton/70'
-            }`}
+            )}
           >
             <span className="text-ink-2">
               Track player <strong className="font-semibold text-ink">{trimmed}</strong>

@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react';
+import { cn } from '@/src/lib/cn';
 
 export interface HatchedBarItem {
   label: string;
@@ -25,7 +26,7 @@ export function HatchedBarChart({
   highlightIndex,
   maxValue,
   heightClass = 'h-40',
-  className = '',
+  className,
 }: HatchedBarChartProps) {
   const prefersReducedMotion = useReducedMotion();
 
@@ -49,45 +50,60 @@ export function HatchedBarChart({
 
   return (
     <div
-      className={`grid gap-2.5 ${className}`.trim()}
+      className={cn('grid gap-2.5', className)}
       style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
       {items.map((item, idx) => {
         const isHighlighted = idx === resolvedHighlightIndex;
-        const pct = Math.max(
-          16,
-          Math.min(100, Math.round((item.value / Math.max(1, computedMax)) * 100))
-        );
+        const hasValue = item.value > 0;
+        const pct = hasValue
+          ? Math.min(100, Math.round((item.value / Math.max(1, computedMax)) * 100))
+          : 0;
+        const targetHeight = hasValue ? `max(4px, ${pct}%)` : '0px';
         const barColorClass = isHighlighted
           ? 'bg-accent-btn accent-glow'
           : PASTEL_COLORS[pastelCursor++ % PASTEL_COLORS.length];
 
         return (
-          <div
-            key={`${item.label}-${idx}`}
-            className={`hatch-track relative flex ${heightClass} flex-col justify-end overflow-hidden rounded-[16px] p-1.5`}
-          >
-            <motion.div
-              initial={prefersReducedMotion ? { height: `${pct}%` } : { height: '0%' }}
-              animate={{ height: `${pct}%` }}
-              transition={{
-                duration: prefersReducedMotion ? 0 : 0.45,
-                delay: prefersReducedMotion ? 0 : idx * 0.08,
-                ease: 'easeOut',
-              }}
-              className={`relative flex w-full flex-col justify-between rounded-[12px] p-2 ${barColorClass}`}
+          <div key={`${item.label}-${idx}`} className="flex min-w-0 flex-col">
+            <div
+              className={cn(
+                'hatch-track relative flex flex-col justify-end overflow-hidden rounded-row p-1.5',
+                heightClass
+              )}
             >
-              <span
-                className={`truncate text-[11px] font-medium leading-tight ${
-                  isHighlighted ? 'text-accent-btn-fg' : 'text-ink'
-                }`}
-              >
-                {item.label}
-              </span>
-              <span className="self-start rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink tabular-nums">
-                {item.displayValue ?? `${Math.round(item.value)}%`}
-              </span>
-            </motion.div>
+              {hasValue ? (
+                <motion.div
+                  initial={
+                    prefersReducedMotion
+                      ? { height: targetHeight }
+                      : { height: '0px' }
+                  }
+                  animate={{ height: targetHeight }}
+                  transition={{
+                    duration: prefersReducedMotion ? 0 : 0.45,
+                    delay: prefersReducedMotion ? 0 : idx * 0.08,
+                    ease: 'easeOut',
+                  }}
+                  className={cn(
+                    'relative flex w-full flex-col justify-end rounded-[10px] p-1.5',
+                    barColorClass
+                  )}
+                >
+                  <span className="self-start rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink tabular-nums">
+                    {item.displayValue ?? `${Math.round(item.value)}%`}
+                  </span>
+                </motion.div>
+              ) : null}
+            </div>
+            <span
+              className={cn(
+                'mt-1.5 truncate text-center text-[11px] font-medium',
+                isHighlighted ? 'text-ink' : 'text-ink-2'
+              )}
+            >
+              {item.label}
+            </span>
           </div>
         );
       })}

@@ -1,6 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { cn } from '@/src/lib/cn';
 import { PebbleCard } from './PebbleCard';
 
 export interface KpiCardProps {
@@ -20,41 +21,26 @@ export function KpiCard({
   subtext,
   onClick,
   ariaLabel,
-  className = '',
+  className,
 }: KpiCardProps) {
   const prefersReducedMotion = useReducedMotion();
-  const isClickable = typeof onClick === 'function';
 
   return (
-    <PebbleCard
-      interactive={isClickable}
-      onClick={onClick}
-      className={`flex flex-col justify-between ${className}`.trim()}
-    >
+    <PebbleCard className={cn('flex flex-col justify-between', className)}>
       <div className="flex items-start justify-between gap-2">
         <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-inset text-ink">
           {icon}
         </div>
-        {isClickable ? (
+        {onClick ? (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClick?.();
-            }}
+            onClick={onClick}
             aria-label={ariaLabel ?? `View details for ${label}`}
             className="grid size-9 shrink-0 place-items-center rounded-full bg-inset text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
           >
             <ArrowUpRight className="size-4" strokeWidth={1.75} />
           </button>
-        ) : (
-          <span
-            aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-inset/60 text-ink-2/60"
-          >
-            <ArrowUpRight className="size-4" strokeWidth={1.75} />
-          </span>
-        )}
+        ) : null}
       </div>
 
       <div className="mt-4">
