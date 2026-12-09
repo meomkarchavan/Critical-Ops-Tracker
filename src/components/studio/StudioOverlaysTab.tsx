@@ -3,15 +3,11 @@ import {
   Bell,
   Check,
   Copy,
-  Crosshair,
-  Dices,
   ExternalLink,
   Flame,
   Layers,
   Send,
-  Shield,
   Sparkles,
-  Swords,
   Users,
   X,
 } from 'lucide-react';
@@ -24,23 +20,9 @@ import { PebbleCard } from '../ui/PebbleCard';
 import { SpecRow } from '../ui/SpecRow';
 import { StatusPill } from '../ui/StatusPill';
 import type { StudioOutletContext } from './StudioLayout';
-import {
-  DuelStudioPanel,
-  GauntletStudioPanel,
-  HypeStudioPanel,
-  MarathonStudioPanel,
-  RouletteStudioPanel,
-} from './StudioLiveEventsPanels';
+import { HypeStudioPanel } from './StudioLiveEventsPanels';
 
-type OverlayId =
-  | 'stats'
-  | 'alerts'
-  | 'queue'
-  | 'marathon'
-  | 'duel'
-  | 'roulette'
-  | 'gauntlet'
-  | 'hype';
+type OverlayId = 'stats' | 'alerts' | 'queue' | 'hype';
 
 interface OverlayGalleryItem {
   id: OverlayId;
@@ -48,7 +30,7 @@ interface OverlayGalleryItem {
   dimensions: string;
   description: string;
   Icon: typeof Bell;
-  buildPath: (copsId: number, slug: string) => string;
+  buildPath: (copsId: number, streamerId: number | null, overlayToken: string) => string;
 }
 
 const OVERLAY_GALLERY: OverlayGalleryItem[] = [
@@ -62,11 +44,14 @@ const OVERLAY_GALLERY: OverlayGalleryItem[] = [
   },
   {
     id: 'alerts',
-    title: 'Live Alerts',
+    title: 'Alerts & Recap',
     dimensions: '500×180',
     description: 'Post-match recaps, rank ups, and win streak popups.',
     Icon: Bell,
-    buildPath: (copsId) => `/overlay/alerts/${copsId}`,
+    buildPath: (_copsId, streamerId, overlayToken) =>
+      streamerId && overlayToken
+        ? `/overlay/alerts/${streamerId}?token=${encodeURIComponent(overlayToken)}`
+        : '',
   },
   {
     id: 'queue',
@@ -74,39 +59,10 @@ const OVERLAY_GALLERY: OverlayGalleryItem[] = [
     dimensions: '380×480',
     description: 'Live lobby queue list for viewers waiting to play.',
     Icon: Users,
-    buildPath: (copsId) => `/overlay/queue/${copsId}`,
-  },
-  {
-    id: 'marathon',
-    title: 'Weapon Marathon',
-    dimensions: '460×220',
-    description: 'Track weapon kill goals live on stream.',
-    Icon: Crosshair,
-    buildPath: (_copsId, slug) => `/overlay/marathon/${slug}`,
-  },
-  {
-    id: 'duel',
-    title: 'Live Duel',
-    dimensions: '520×200',
-    description: 'Head-to-head 1v1 or match challenge tracker.',
-    Icon: Swords,
-    buildPath: (_copsId, slug) => `/overlay/duel/${slug}`,
-  },
-  {
-    id: 'roulette',
-    title: 'Chat Roulette',
-    dimensions: '420×420',
-    description: 'Viewer-triggered loadout or rule wheel.',
-    Icon: Dices,
-    buildPath: (copsId) => `/overlay/roulette/${copsId}`,
-  },
-  {
-    id: 'gauntlet',
-    title: 'Gauntlet & Tax',
-    dimensions: '480×240',
-    description: 'Escalating challenge runs and point tax rules.',
-    Icon: Shield,
-    buildPath: (_copsId, slug) => `/overlay/gauntlet/${slug}`,
+    buildPath: (_copsId, streamerId, overlayToken) =>
+      streamerId && overlayToken
+        ? `/overlay/queue/${streamerId}?token=${encodeURIComponent(overlayToken)}`
+        : '',
   },
   {
     id: 'hype',
@@ -114,7 +70,10 @@ const OVERLAY_GALLERY: OverlayGalleryItem[] = [
     dimensions: '400×120',
     description: 'Real-time chat & match momentum bar.',
     Icon: Flame,
-    buildPath: (copsId) => `/overlay/hype/${copsId}`,
+    buildPath: (_copsId, streamerId, overlayToken) =>
+      streamerId && overlayToken
+        ? `/overlay/hype/${streamerId}?token=${encodeURIComponent(overlayToken)}`
+        : '',
   },
 ];
 
@@ -131,9 +90,8 @@ export function StudioOverlaysTab() {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const copsId = typeof selectedPlayerId === 'number' ? selectedPlayerId : (streamerProfile?.copsUserId ?? 1);
-  const slug = streamerProfile?.displayName
-    ? encodeURIComponent(streamerProfile.displayName.toLowerCase().replace(/\s+/g, '-'))
-    : String(copsId);
+  const streamerId = streamerProfile?.id ?? null;
+  const overlayToken = streamerProfile?.overlayToken ?? '';
 
   const selectedOverlay =
     OVERLAY_GALLERY.find((o) => o.id === selectedId) ?? null;
@@ -174,26 +132,23 @@ export function StudioOverlaysTab() {
   };
 
   const handleTestTrigger = async (id: OverlayId) => {
-    if (id === 'alerts') {
-      const token = await getIdToken();
-      if (!token) {
-        onNotify('Sign in to send a test alert.');
-        return;
-      }
-      setTestingAlert(true);
-      try {
-        await sendStudioTestAlertApi(token, 'big_match');
-        onNotify('Test alert dispatched to your OBS overlay.');
-      } catch (err) {
-        onNotify(
-          err instanceof Error ? err.message : 'Unable to send test alert.'
-        );
-      } finally {
-        setTestingAlert(false);
-      }
+    if (id !== 'alerts') return;
+    const token = await getIdToken();
+    if (!token) {
+      onNotify('Sign in to send a test alert.');
       return;
     }
-    onNotify(`Test trigger queued for ${id} overlay.`);
+    setTestingAlert(true);
+    try {
+      await sendStudioTestAlertApi(token, 'big_match');
+      onNotify('Test alert dispatched to your OBS overlay.');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Unable to send test alert.'
+      );
+    } finally {
+      setTestingAlert(false);
+    }
   };
 
   const isLive = Boolean(streamerProfile?.queue?.status === 'open');
@@ -311,52 +266,64 @@ export function StudioOverlaysTab() {
             </div>
 
             {/* Masked OBS URL */}
-            <div className="space-y-2">
-              <SpecRow
-                label="OBS Browser Source URL"
-                value={
-                  <span data-clarity-mask="true" className="font-mono text-[11px]">
-                    {selectedOverlay.buildPath(copsId, slug)}
-                  </span>
-                }
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleCopyUrl(selectedOverlay.buildPath(copsId, slug))
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
-                >
-                  {copiedUrl ? (
-                    <Check className="size-3.5" strokeWidth={1.75} />
-                  ) : (
-                    <Copy className="size-3.5" strokeWidth={1.75} />
-                  )}
-                  {copiedUrl ? 'Copied URL' : 'Copy OBS URL'}
-                </button>
+            {(() => {
+              const overlayPath = selectedOverlay.buildPath(
+                copsId,
+                streamerId,
+                overlayToken
+              );
+              return (
+                <div className="space-y-2">
+                  <SpecRow
+                    label="OBS Browser Source URL"
+                    value={
+                      <span data-clarity-mask="true" className="font-mono text-[11px]">
+                        {overlayPath || 'Complete Streamer Profile to generate URL'}
+                      </span>
+                    }
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!overlayPath}
+                      onClick={() => handleCopyUrl(overlayPath)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+                    >
+                      {copiedUrl ? (
+                        <Check className="size-3.5" strokeWidth={1.75} />
+                      ) : (
+                        <Copy className="size-3.5" strokeWidth={1.75} />
+                      )}
+                      {copiedUrl ? 'Copied URL' : 'Copy OBS URL'}
+                    </button>
 
-                <button
-                  type="button"
-                  disabled={testingAlert}
-                  onClick={() => handleTestTrigger(selectedOverlay.id)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-inset px-4 py-2 text-[12px] font-medium text-ink transition-colors hover:bg-inset/80 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
-                >
-                  <Send className="size-3.5" strokeWidth={1.75} />
-                  {testingAlert ? 'Sending...' : 'Test Trigger'}
-                </button>
+                    {selectedOverlay.id === 'alerts' && (
+                      <button
+                        type="button"
+                        disabled={testingAlert}
+                        onClick={() => handleTestTrigger(selectedOverlay.id)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-inset px-4 py-2 text-[12px] font-medium text-ink transition-colors hover:bg-inset/80 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+                      >
+                        <Send className="size-3.5" strokeWidth={1.75} />
+                        {testingAlert ? 'Sending...' : 'Test Trigger'}
+                      </button>
+                    )}
 
-                <a
-                  href={selectedOverlay.buildPath(copsId, slug)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-inset px-3.5 py-2 text-[12px] font-medium text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  Open
-                  <ExternalLink className="size-3.5" strokeWidth={1.75} />
-                </a>
-              </div>
-            </div>
+                    {overlayPath && (
+                      <a
+                        href={overlayPath}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-inset px-3.5 py-2 text-[12px] font-medium text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        Open
+                        <ExternalLink className="size-3.5" strokeWidth={1.75} />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Live Preview */}
             {selectedOverlay.id === 'stats' && (
@@ -371,10 +338,6 @@ export function StudioOverlaysTab() {
             )}
 
             {/* Event-specific Studio Panel */}
-            {selectedOverlay.id === 'marathon' && <MarathonStudioPanel onNotify={onNotify} />}
-            {selectedOverlay.id === 'duel' && <DuelStudioPanel onNotify={onNotify} />}
-            {selectedOverlay.id === 'roulette' && <RouletteStudioPanel streamerProfile={streamerProfile} onNotify={onNotify} />}
-            {selectedOverlay.id === 'gauntlet' && <GauntletStudioPanel onNotify={onNotify} />}
             {selectedOverlay.id === 'hype' && <HypeStudioPanel streamerProfile={streamerProfile} onNotify={onNotify} />}
           </div>
         </div>

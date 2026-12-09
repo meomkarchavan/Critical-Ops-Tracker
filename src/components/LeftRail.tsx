@@ -5,12 +5,10 @@ import {
  Home,
  Radio,
  ShieldCheck,
- Sparkles,
  Swords,
  Trophy,
  User,
  Users,
- Video,
 } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -134,27 +132,22 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  );
 
  const tooltipClass = cn(
- 'pointer-events-none absolute left-14 z-50 whitespace-nowrap rounded-lg bg-surface px-2.5 py-1 text-[11px] font-medium text-ink opacity-0 shadow-pop transition-opacity',
+ 'pointer-events-none absolute left-[72px] z-50 whitespace-nowrap rounded-lg bg-surface px-2.5 py-1 text-[11px] font-medium text-ink opacity-0 shadow-pop transition-opacity',
  !tooltipsHidden &&
  'group-hover/rail:opacity-100 group-focus-within/rail:opacity-100'
  );
 
  const isLiveActive = pathname.startsWith('/live');
- const creatorHref = isStreamer ? '/studio/profile' : '/creators';
- const creatorLabel = isStreamer ? 'Streamer Studio' : 'Creators';
- const isCreatorActive = isStreamer
- ? pathname.startsWith('/studio')
- : pathname.startsWith('/creators');
 
  return (
  <nav
  aria-label="Primary"
  onMouseEnter={() => setTooltipsHidden(false)}
  onFocus={() => setTooltipsHidden(false)}
- className="hidden lg:flex lg:w-12 lg:shrink-0 lg:flex-col lg:items-center lg:justify-between lg:py-1"
+ className="hidden lg:flex lg:w-[68px] lg:shrink-0 lg:flex-col lg:items-center lg:justify-between lg:py-1"
  >
  <div className="flex flex-col items-center gap-2.5">
- <div className="group/rail relative flex items-center">
+ <div className="group/rail relative flex flex-col items-center gap-1">
  <Link
  to="/"
  aria-label="Home"
@@ -162,13 +155,16 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  className={navBtnClass(pathname === '/')}
  >
  <Home className="size-[18px]" strokeWidth={1.75} />
- </Link>
+            </Link>
+            <span className={cn('text-[10px] leading-none', pathname === '/' ? 'font-medium text-ink' : 'text-ink-2')}>
+              Home
+            </span>
  <span aria-hidden="true" className={tooltipClass}>
  Home
  </span>
  </div>
 
- <div className="group/rail relative flex items-center">
+ <div className="group/rail relative flex flex-col items-center gap-1">
  <Link
  to="/leaderboards"
  aria-label="Leaderboards"
@@ -176,13 +172,16 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  className={navBtnClass(pathname.startsWith('/leaderboards'))}
  >
  <Award className="size-[18px]" strokeWidth={1.75} />
- </Link>
+            </Link>
+            <span className={cn('text-[10px] leading-none', pathname.startsWith('/leaderboards') ? 'font-medium text-ink' : 'text-ink-2')}>
+              Ranks
+            </span>
  <span aria-hidden="true" className={tooltipClass}>
  Leaderboards
  </span>
  </div>
 
- <div className="group/rail relative flex items-center">
+ <div className="group/rail relative flex flex-col items-center gap-1">
  <Link
  to="/meta"
  aria-label="Meta"
@@ -190,13 +189,16 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  className={navBtnClass(pathname.startsWith('/meta'))}
  >
  <Activity className="size-[18px]" strokeWidth={1.75} />
- </Link>
+            </Link>
+            <span className={cn('text-[10px] leading-none', pathname.startsWith('/meta') ? 'font-medium text-ink' : 'text-ink-2')}>
+              Meta
+            </span>
  <span aria-hidden="true" className={tooltipClass}>
  Meta
  </span>
  </div>
 
- <div ref={competeContainerRef} className="group/rail relative flex items-center">
+ <div ref={competeContainerRef} className="group/rail relative flex flex-col items-center gap-1">
  <button
  ref={competeTriggerRef}
  type="button"
@@ -208,7 +210,10 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  className={navBtnClass(isCompeteActive || competeOpen)}
  >
  <Swords className="size-[18px]" strokeWidth={1.75} />
- </button>
+            </button>
+            <span className={cn('text-[10px] leading-none', isCompeteActive || competeOpen ? 'font-medium text-ink' : 'text-ink-2')}>
+              Compete
+            </span>
  {!competeOpen ? (
  <span aria-hidden="true" className={tooltipClass}>
  Compete
@@ -218,7 +223,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  {competeOpen ? (
  <ul
  id={competeListId}
- className="pebble-card absolute left-12 top-0 z-50 w-44 space-y-0.5 rounded-menu bg-surface p-1.5 shadow-pop"
+ className="pebble-card absolute left-[72px] top-0 z-50 w-44 space-y-0.5 rounded-menu bg-surface p-1.5 shadow-pop"
  >
  {COMPETE_ITEMS.map((item, idx) => {
  const Icon = item.icon;
@@ -249,7 +254,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  ) : null}
  </div>
 
- <div className="group/rail relative flex items-center">
+ <div className="group/rail relative flex flex-col items-center gap-1">
  <Link
  to="/live"
  aria-label={liveCount > 0 ? `Live (${liveCount} streaming)` : 'Live'}
@@ -268,12 +273,15 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  />
  ) : null}
  </Link>
+ <span className={cn('text-[10px] leading-none', isLiveActive ? 'font-medium text-ink' : 'text-ink-2')}>
+ Live
+ </span>
  <span aria-hidden="true" className={tooltipClass}>
  {liveCount > 0 ? `Live (${liveCount})` : 'Live'}
  </span>
  </div>
 
- <div className="group/rail relative flex items-center">
+ <div className="group/rail relative flex flex-col items-center gap-1">
  <Link
  to="/arena"
  aria-label="Arena"
@@ -281,34 +289,19 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  className={navBtnClass(pathname.startsWith('/arena'))}
  >
  <Flame className="size-[18px]" strokeWidth={1.75} />
- </Link>
+            </Link>
+            <span className={cn('text-[10px] leading-none', pathname.startsWith('/arena') ? 'font-medium text-ink' : 'text-ink-2')}>
+              Arena
+            </span>
  <span aria-hidden="true" className={tooltipClass}>
  Arena
- </span>
- </div>
-
- <div className="group/rail relative flex items-center">
- <Link
- to={creatorHref}
- aria-label={creatorLabel}
- aria-current={isCreatorActive ? 'page' : undefined}
- className={navBtnClass(isCreatorActive)}
- >
- {isStreamer ? (
- <Video className="size-[18px]" strokeWidth={1.75} />
- ) : (
- <Sparkles className="size-[18px]" strokeWidth={1.75} />
- )}
- </Link>
- <span aria-hidden="true" className={tooltipClass}>
- {creatorLabel}
  </span>
  </div>
  </div>
 
  <div className="mt-6 flex flex-col items-center gap-2.5">
  {isAdmin ? (
- <div className="group/rail relative flex items-center">
+ <div className="group/rail relative flex flex-col items-center gap-1">
  <Link
  to="/admin"
  aria-label="Ops Admin"
@@ -316,14 +309,17 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  className={navBtnClass(pathname.startsWith('/admin'))}
  >
  <ShieldCheck className="size-[18px]" strokeWidth={1.75} />
- </Link>
+              </Link>
+              <span className={cn('text-[10px] leading-none', pathname.startsWith('/admin') ? 'font-medium text-ink' : 'text-ink-2')}>
+                Admin
+              </span>
  <span aria-hidden="true" className={tooltipClass}>
  Admin
  </span>
  </div>
  ) : null}
 
- <div className="group/rail relative flex items-center">
+ <div className="group/rail relative flex flex-col items-center gap-1">
  <Link
  to="/account"
  aria-label="Account"
@@ -331,7 +327,10 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  className={navBtnClass(pathname.startsWith('/account'))}
  >
  <User className="size-[18px]" strokeWidth={1.75} />
- </Link>
+            </Link>
+            <span className={cn('text-[10px] leading-none', pathname.startsWith('/account') ? 'font-medium text-ink' : 'text-ink-2')}>
+              Account
+            </span>
  <span aria-hidden="true" className={tooltipClass}>
  Account
  </span>

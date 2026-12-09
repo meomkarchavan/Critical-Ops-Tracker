@@ -211,9 +211,11 @@
 }
 
 [data-theme="dark"] .weapon-silhouette {
-  filter: invert(1) opacity(0.9);
+  filter: invert(1) brightness(1.15);
+  opacity: 0.92;
 }
 
 [data-theme="light"] .weapon-silhouette {
+  filter: none;
   opacity: 0.85;
 }

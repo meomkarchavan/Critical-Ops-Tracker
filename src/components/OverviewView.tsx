@@ -155,7 +155,7 @@ export function OverviewView({
     if (list.length === 0) return null;
     return [...list].sort((a, b) => b.avgHsPct - a.avgHsPct)[0] ?? null;
   }, [meta?.weaponMeta]);
-  const rankedPlayersCount = topPlayers.length > 0 ? 114500 : 0;
+  const rankedPlayersCount = topPlayers.length;
 
   const displayedTopPlayers = useMemo(() => {
     if (boardMode === 'verified') {
@@ -192,7 +192,7 @@ export function OverviewView({
           className="pointer-events-none absolute inset-y-0 right-0 h-full w-2/3 select-none object-cover object-right opacity-35"
         />
 
-        <div className="relative z-10 max-w-xl">
+        <div className="relative z-10 max-w-xl p-7 md:p-9">
           <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight text-ink md:text-5xl">
             <span className="text-accent">Track</span>→ Your
             <br />
@@ -294,7 +294,7 @@ export function OverviewView({
           <KpiCard
             icon={<Sparkles className="size-4" strokeWidth={1.75} />}
             label="Creator Suite"
-            value="8 Overlays"
+            value="4 Live OBS Overlays"
             onClick={() => navigate('/creators')}
             ariaLabel="Open Creator Suite"
           />
@@ -534,12 +534,66 @@ export function OverviewView({
             <SpecRow
               icon={<Video className="size-4 text-ink-2" strokeWidth={1.75} />}
               label="Creator Studio & OBS Overlays"
-              value="8 Overlays →"
+              value="4 Live OBS Overlays →"
               onClick={() => navigate('/creators')}
             />
           </div>
         </PebbleCard>
       </div>
+
+      {/* Creator Suite Spotlight */}
+      <PebbleCard className="relative overflow-hidden">
+        <img
+          src="/assets/banner-squad.webp"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-right opacity-35"
+          style={{
+            maskImage: 'linear-gradient(to right, transparent 0%, transparent 30%, black 80%)',
+            WebkitMaskImage: 'linear-gradient(to right, transparent 0%, transparent 30%, black 80%)',
+          }}
+        />
+        <div className="relative z-10 max-w-xl p-7 md:p-9">
+          <p className="text-xs font-medium uppercase tracking-wider text-accent-text">
+            For Critical Ops Creators
+          </p>
+          <h2 className="mt-1 text-2xl font-semibold text-ink md:text-3xl">
+            Turn your stream into an interactive broadcast
+          </h2>
+          <p className="mt-2 text-sm text-ink-2">
+            Live OBS stats &amp; alert overlays, sniper-proof encrypted viewer queues, Nightbot commands, and automatic YouTube VOD chapters.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {[
+              '8 OBS Overlays',
+              'Encrypted Viewer Queues',
+              'Nightbot & Streamlabs Bot',
+              'ClipSync VOD Chapters',
+            ].map((chip) => (
+              <span
+                key={chip}
+                className="rounded-full bg-inset px-3 py-1 text-xs text-ink"
+              >
+                {chip}
+              </span>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link
+              to="/creators"
+              className="rounded-full bg-accent-btn px-5 py-2.5 text-sm font-medium text-accent-btn-fg transition-opacity hover:opacity-90"
+            >
+              Explore CopsHub Studio →
+            </Link>
+            <Link
+              to="/live"
+              className="rounded-full bg-inset px-5 py-2.5 text-sm font-medium text-ink transition-opacity hover:opacity-85"
+            >
+              Watch Live Streams
+            </Link>
+          </div>
+        </div>
+      </PebbleCard>
     </div>
   );
 }

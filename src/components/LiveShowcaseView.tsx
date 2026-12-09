@@ -13,6 +13,7 @@ import { useAuth } from '../lib/AuthContext';
 import { formatNumber } from '../lib/constants';
 import {
  fetchLiveDirectory,
+ fetchQueueRoomCode,
  fetchStreamerQueue,
  joinViewerQueueApi,
  type LiveStreamerItem,
@@ -81,13 +82,13 @@ export function LiveShowcaseView({
  setRevealedCode(null);
  return;
  }
- fetchStreamerQueue(activeStreamer.copsUserId)
+ fetchStreamerQueue(activeStreamer.id)
  .then((res) => setQueueData(res))
  .catch(() => setQueueData(null));
  }, [activeStreamer]);
 
  const handleJoinQueue = async () => {
- if (!activeStreamer) return;
+ if (!activeStreamer || !queueData?.queue?.id) return;
  const token = await getIdToken();
  if (!token) {
  await signInWithGoogle();
@@ -95,9 +96,9 @@ export function LiveShowcaseView({
  }
  setJoining(true);
  try {
- await joinViewerQueueApi(token, activeStreamer.copsUserId);
+ await joinViewerQueueApi(token, queueData.queue.id);
  onNotify('Joined viewer queue.');
- const res = await fetchStreamerQueue(activeStreamer.copsUserId);
+ const res = await fetchStreamerQueue(activeStreamer.id);
  setQueueData(res);
  } catch (err) {
  onNotify(err instanceof Error ? err.message : 'Unable to join queue.');
@@ -107,14 +108,15 @@ export function LiveShowcaseView({
  };
 
  const handleRevealRoomCode = async () => {
- if (!activeStreamer) return;
+ if (!activeStreamer || !queueData?.queue?.id) return;
  const token = await getIdToken();
  if (!token) {
  await signInWithGoogle();
  return;
  }
  try {
- setRevealedCode(queueData?.queue?.hasRoomCode ? 'ROOM-OPEN' : 'Hidden');
+ const res = await fetchQueueRoomCode(token, queueData.queue.id);
+ setRevealedCode(res.roomCode || 'Hidden');
  } catch (err) {
  onNotify(
  err instanceof Error ? err.message : 'Unable to reveal room code.'
@@ -174,9 +176,50 @@ export function LiveShowcaseView({
  )}
  </div>
 
- <div className="flex aspect-video items-center justify-center rounded-row bg-inset p-6 text-center">
- {streamUrl ? (
- <div className="space-y-3">
+ <div className="aspect-video overflow-hidden rounded-row bg-inset">
+ {(() => {
+ const twitchChannel = activeStreamer?.twitchLogin?.trim();
+ const kickSlug = activeStreamer?.kickSlug?.trim();
+ const youtubeUrl = activeStreamer?.customStreamUrl?.trim();
+ const ytMatch = youtubeUrl?.match(
+ /(?:youtube\.com\/(?:watch\?v=|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/
+ );
+ const ytId = ytMatch?.[1];
+
+ if (ytId) {
+ return (
+ <iframe
+ title={`${activeStreamer?.displayName ?? 'Stream'} YouTube`}
+ src={`https://www.youtube.com/embed/${ytId}`}
+ className="h-full w-full border-0"
+ allow="autoplay; encrypted-media; picture-in-picture"
+ allowFullScreen
+ />
+ );
+ }
+ if (twitchChannel) {
+ return (
+ <iframe
+ title={`${activeStreamer?.displayName ?? 'Stream'} Twitch`}
+ src={`https://player.twitch.tv/?channel=${encodeURIComponent(twitchChannel)}&parent=${encodeURIComponent(window.location.hostname)}`}
+ className="h-full w-full border-0"
+ allowFullScreen
+ />
+ );
+ }
+ if (kickSlug) {
+ return (
+ <iframe
+ title={`${activeStreamer?.displayName ?? 'Stream'} Kick`}
+ src={`https://player.kick.com/${encodeURIComponent(kickSlug)}`}
+ className="h-full w-full border-0"
+ allowFullScreen
+ />
+ );
+ }
+ if (streamUrl) {
+ return (
+ <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
  <Tv className="mx-auto size-8 text-ink-2" strokeWidth={1.75} />
  <p className="text-[13px] text-ink-2">
  Stream broadcast active on external platform
@@ -187,15 +230,20 @@ export function LiveShowcaseView({
  rel="noopener noreferrer"
  className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-ink"
  >
- Watch Stream
+ Watch on Platform ↗
  <ExternalLink className="size-3.5" strokeWidth={1.75} />
  </a>
  </div>
- ) : (
+ );
+ }
+ return (
+ <div className="flex h-full items-center justify-center p-6 text-center">
  <p className="text-[13px] text-ink-2">
  Stream offline or embed URL not configured.
  </p>
- )}
+ </div>
+ );
+ })()}
  </div>
  </PebbleCard>
  </div>

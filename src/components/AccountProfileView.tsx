@@ -16,6 +16,7 @@ import {
  UserMinus,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { formatNumber, getRankLabel } from '../lib/constants';
 import {
@@ -80,6 +81,24 @@ export function AccountProfileView({
 }: AccountProfileViewProps) {
  const { firebaseUser, account, myPlayers, signInWithGoogle, signOut, getIdToken, refreshAccount } =
  useAuth();
+ const navigate = useNavigate();
+ const [searchParams] = useSearchParams();
+ const rawNext = searchParams.get('next');
+ const nextPath =
+ rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//')
+ ? rawNext
+ : null;
+
+ useEffect(() => {
+ if (!firebaseUser || !nextPath) return;
+ if (nextPath.startsWith('/studio')) {
+ if (myPlayers.length > 0) {
+ navigate(nextPath, { replace: true });
+ }
+ return;
+ }
+ navigate(nextPath, { replace: true });
+ }, [firebaseUser, nextPath, myPlayers.length, navigate]);
  const { t } = useI18n();
  const [activeTab, setActiveTab] = useState<'profiles' | 'alerts' | 'socials'>('profiles');
 
@@ -479,6 +498,11 @@ export function AccountProfileView({
  match history, daily MMR snapshots, C-Ops Rating, Goals, Squads, and Viewer Queue
  access are activated automatically.
  </p>
+ {nextPath?.startsWith('/studio') ? (
+ <p className="mt-3 text-xs font-medium text-accent-text">
+ Sign in with Google to open CopsHub Studio.
+ </p>
+ ) : null}
  <button
  type="button"
  onClick={signInWithGoogle}
@@ -549,7 +573,7 @@ export function AccountProfileView({
  : 'text-ink hover:bg-inset hover:text-white'
  }`}
  >
- Alerts &amp; Following
+ Following
  </button>
  <button
  type="button"
@@ -567,6 +591,11 @@ export function AccountProfileView({
  {/* Tab 1: Profiles & IGN */}
  {activeTab === 'profiles' && (
  <>
+ {firebaseUser && nextPath?.startsWith('/studio') && myPlayers.length === 0 && (
+ <div className="rounded-xl border border-accent/30 bg-accent/10 p-4 text-[13px] font-medium text-ink">
+ Step 2 of 2: Verify your Critical Ops IGN below to unlock CopsHub Studio.
+ </div>
+ )}
  {/* Claimed & Verified Critical Ops Profiles */}
  <section className="rounded-xl bg-surface pebble-card p-6">
  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-transparent pb-3">
@@ -943,175 +972,10 @@ export function AccountProfileView({
  </section>
  )}
 
- {/* Tab 2: Alerts & Following */}
+ {/* Tab 2: Following */}
  {activeTab === 'alerts' && (
- <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
- <div className="rounded-xl bg-surface pebble-card p-6 lg:col-span-7 space-y-4">
- <div className="flex flex-wrap items-center justify-between gap-2">
- <div>
- <div className="flex items-center gap-2">
- <Bell className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">
- {t('account_alert_channels')}
- </h2>
- </div>
- <p className="mt-1 text-xs text-ink-2">
- Receive instant alerts when players you follow rank up, hit new peak MMR, go on a win streak, or go live on /live.
- </p>
- </div>
- <button
- type="button"
- disabled={testingChannels}
- onClick={handleSendTestPing}
- className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-inset px-3 py-1.5 text-xs font-semibold text-accent-text hover:opacity-90/25 disabled:opacity-50 whitespace-nowrap cursor-pointer"
- >
- <Send className="h-3.5 w-3.5" />
- {testingChannels ? 'Sending...' : 'Send Test Ping'}
- </button>
- </div>
-
- {/* Phase 3B: Browser / Phone Push Alerts Card */}
- <div className="flex flex-col justify-between gap-3 rounded-lg border border-transparent bg-inset p-3.5 sm:flex-row sm:items-center">
- <div className="flex items-start gap-2.5">
- <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
- <div>
- <p className="text-xs font-semibold text-white">{t('account_push_title')}</p>
- <p className="mt-0.5 text-[11px] text-ink-2">
- {!pushSupported
- ? 'This browser does not support Web Push notifications.'
- : !vapidPublicKey && !channels?.serverCapabilities.webPushConfigured
- ? 'Optional · Requires server VAPID_PUBLIC_KEY & VAPID_PRIVATE_KEY.'
- : pushSubscribed || (channels?.webPushSubscriptionCount ?? 0) > 0
- ? `Active on ${Math.max(1, channels?.webPushSubscriptionCount ?? 0)} device(s). Alerts fire even when the tab is closed.`
- : 'Get instant rank-up, peak MMR, and live creator alerts on Android, desktop, or installed iOS PWA.'}
- </p>
- </div>
- </div>
- <button
- type="button"
- disabled={
- pushBusy ||
- !pushSupported ||
- (!pushSubscribed && !vapidPublicKey && !channels?.serverCapabilities.webPushConfigured)
- }
- onClick={handleToggleWebPush}
- className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer ${
- pushSubscribed
- ? 'border border-red-500/35 bg-red-500/10 text-red-300 hover:bg-red-500/20'
- : 'bg-accent-btn text-accent-btn-fg hover:opacity-90'
- }`}
- >
- {pushBusy
- ? 'Updating...'
- : pushSubscribed
- ? t('account_push_disable')
- : t('account_push_enable')}
- </button>
- </div>
-
- <form onSubmit={handleSaveAlertChannels} className="space-y-4">
- <label className="flex items-center justify-between rounded-lg bg-inset px-3.5 py-2.5 text-xs text-ink cursor-pointer">
- <span>In-App Navbar Notification Bell</span>
- <input
- type="checkbox"
- checked={inAppEnabled}
- onChange={(e) => setInAppEnabled(e.target.checked)}
- className="h-4 w-4 accent-[var(--accent)]"
- />
- </label>
-
- <div className="space-y-1.5" data-clarity-mask="true">
- <div className="flex items-center justify-between">
- <label className="text-[11px] font-medium text-ink">Discord Webhook URL</label>
- {channels?.hasDiscordWebhook && (
- <button
- type="button"
- onClick={handleClearDiscordWebhook}
- className="text-[11px] text-red-400 hover:underline cursor-pointer"
- >
- Remove saved webhook
- </button>
- )}
- </div>
- {channels?.discordWebhookMasked && (
- <p className="font-mono text-[11px] text-emerald-400">
- Saved: {channels.discordWebhookMasked}
- </p>
- )}
- <input
- type="url"
- value={discordWebhookInput}
- onChange={(e) => setDiscordWebhookInput(e.target.value)}
- placeholder="https://discord.com/api/webhooks/..."
- className="h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
- />
- <p className="text-[11px] text-ink-2">
- Strictly validated Discord webhook URLs only. Your token is masked after saving.
- </p>
- </div>
-
- <div className="space-y-1.5" data-clarity-mask="true">
- <div className="flex items-center justify-between">
- <label className="text-[11px] font-medium text-ink">Telegram Chat ID</label>
- <span className="font-mono text-[10px] text-ink-2">
- {channels?.serverCapabilities.telegramConfigured
- ? 'Bot Ready'
- : 'Optional · Requires server TELEGRAM_BOT_TOKEN'}
- </span>
- </div>
- <div className="flex gap-2">
- <input
- type="text"
- value={telegramChatInput}
- onChange={(e) => setTelegramChatInput(e.target.value)}
- placeholder="e.g. 123456789"
- className="h-9 flex-1 rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
- />
- <button
- type="button"
- onClick={handleGenerateTelegramCode}
- disabled={channelsSaving}
- className="rounded-md border border-transparent bg-inset px-3 text-xs font-medium text-ink hover:opacity-90 whitespace-nowrap cursor-pointer"
- >
- Generate Code
- </button>
- </div>
- {channels?.telegramLinkCode && (
- <p className="font-mono text-[11px] text-accent-text">
- Link Code: {channels.telegramLinkCode}
- </p>
- )}
- </div>
-
- <div className="space-y-1.5">
- <div className="flex items-center justify-between">
- <label className="text-[11px] font-medium text-ink">WhatsApp Phone (E.164)</label>
- <span className="font-mono text-[10px] text-ink-2">
- {channels?.serverCapabilities.whatsappConfigured
- ? 'Enabled'
- : 'Optional · Admin-Enabled'}
- </span>
- </div>
- <input
- type="text"
- value={whatsappInput}
- onChange={(e) => setWhatsappInput(e.target.value)}
- placeholder="+919876543210"
- className="h-9 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
- />
- </div>
-
- <button
- type="submit"
- disabled={channelsSaving}
- className="rounded-md bg-accent-btn text-accent-btn-fg px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
- >
- {channelsSaving ? 'Saving Channels...' : 'Save Alert Channels'}
- </button>
- </form>
- </div>
-
- <div className="rounded-xl bg-surface pebble-card p-6 lg:col-span-5 space-y-3">
+ <section className="space-y-6">
+ <div className="rounded-xl bg-surface pebble-card p-6 space-y-3">
  <h3 className="font-display text-2xl font-bold text-white">
  Followed Players ({follows.length})
  </h3>

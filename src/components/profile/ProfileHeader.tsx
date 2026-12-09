@@ -119,6 +119,7 @@ export function ProfileHeader({
  Compare vs. Me
  </Link>
 
+ {overviewInsights?.isRegistered ? (
  <button
  type="button"
  disabled={syncing}
@@ -131,6 +132,14 @@ export function ProfileHeader({
  />
  Sync
  </button>
+ ) : (
+ <Link
+ to="/account"
+ className="inline-flex items-center justify-center gap-1.5 rounded-full bg-accent-btn px-3.5 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent whitespace-nowrap"
+ >
+ Claim &amp; Auto-Sync →
+ </Link>
+ )}
  </div>
  </PebbleCard>
 

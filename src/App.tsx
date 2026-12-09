@@ -22,6 +22,7 @@ import { MatchDetailView } from './components/MatchDetailView';
 import { MetaView } from './components/MetaView';
 import { NotFoundView } from './components/NotFoundView';
 import { OverviewView } from './components/OverviewView';
+import { ServerWakeLoader } from './components/ui/ServerWakeLoader';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { RedirectKeepSearch } from './components/RedirectKeepSearch';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
@@ -115,8 +116,18 @@ const TournamentDetailView = lazy(() =>
  default: m.TournamentDetailView,
  }))
 );
-const StudioLayout = lazy(() =>
- import('./components/studio/StudioLayout').then((m) => ({ default: m.StudioLayout }))
+const StudioShell = lazy(() =>
+  import('./components/StudioShell').then((m) => ({ default: m.StudioShell }))
+);
+const StudioDashboardTab = lazy(() =>
+  import('./components/studio/StudioDashboardTab').then((m) => ({
+    default: m.StudioDashboardTab,
+  }))
+);
+const StudioBotTab = lazy(() =>
+  import('./components/studio/StudioBotTab').then((m) => ({
+    default: m.StudioBotTab,
+  }))
 );
 const StudioProfileTab = lazy(() =>
  import('./components/studio/StudioProfileTab').then((m) => ({
@@ -586,6 +597,33 @@ function AppShell() {
  return (
  <I18nContext.Provider value={i18nValue}>
  <AnalyticsTracker />
+ <ServerWakeLoader
+ isLoading={apiConfigured === null || serversLoading || topPlayersLoading}
+ onRetry={refreshOverview}
+ />
+ {location.pathname.startsWith('/studio') ? (
+ <RouteErrorBoundary>
+ <Suspense fallback={<PageSkeleton />}>
+ <Routes>
+ <Route
+ path="/studio"
+ element={
+ <StudioShell lang={lang} onNotify={notify} banners={apiBannerNode} />
+ }
+ >
+ <Route index element={<Navigate to="/studio/dashboard" replace />} />
+ <Route path="dashboard" element={<StudioDashboardTab />} />
+ <Route path="profile" element={<StudioProfileTab />} />
+ <Route path="queue" element={<StudioQueueTab />} />
+ <Route path="overlays" element={<StudioOverlaysTab />} />
+ <Route path="vods" element={<StudioVodsTab />} />
+ <Route path="engagement" element={<StudioEngagementTab />} />
+ <Route path="bot" element={<StudioBotTab />} />
+ </Route>
+ </Routes>
+ </Suspense>
+ </RouteErrorBoundary>
+ ) : (
  <FleetAppShell
  lang={lang}
  onChangeLang={setLang}
@@ -778,17 +816,6 @@ function AppShell() {
  />
  <Route path="/rooms" element={<RedirectKeepSearch to="/servers" />} />
 
- {/* Modular 5-Tab Streamer Studio */}
- <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
- <Route index element={<Navigate to="profile" replace />} />
- <Route path="dashboard" element={<Navigate to="/studio/profile" replace />} />
- <Route path="profile" element={<StudioProfileTab />} />
- <Route path="queue" element={<StudioQueueTab />} />
- <Route path="overlays" element={<StudioOverlaysTab />} />
- <Route path="vods" element={<StudioVodsTab />} />
- <Route path="engagement" element={<StudioEngagementTab />} />
- </Route>
-
  {/* Account & IGN Verification */}
  <Route
  path="/account"
@@ -810,6 +837,7 @@ function AppShell() {
  </Suspense>
  </RouteErrorBoundary>
  </FleetAppShell>
+ )}
 
  <PWAInstallBanner />
 

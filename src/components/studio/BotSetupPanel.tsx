@@ -164,7 +164,7 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
  </div>
 
  {!streamerProfile ? (
- <div className="rounded-lg border border-transparent bg-accent-btn text-accent-btn-fg/5 p-4 text-xs text-accent-text flex flex-wrap items-center justify-between gap-3">
+ <div className="rounded-lg bg-inset p-4 text-xs text-ink-2 flex flex-wrap items-center justify-between gap-3">
  <span>
  Create your Streamer Profile first to generate your private channel bot token and
  one-click Nightbot / StreamElements / BotRix commands.

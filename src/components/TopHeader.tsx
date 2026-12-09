@@ -219,6 +219,15 @@ export function TopHeader({
  <span>{statusText}</span>
  </Link>
 
+ {/* Studio Switcher */}
+ <Link
+ to={firebaseUser ? '/studio/dashboard' : '/creators'}
+ className="pebble-card hidden items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-inset md:inline-flex focus-visible:outline-2 focus-visible:outline-accent"
+ >
+ <Video className="size-3.5 text-accent-text" strokeWidth={1.75} />
+ <span>{firebaseUser ? 'Open Studio ↗' : 'Streamer Suite ↗'}</span>
+ </Link>
+
  {/* Notifications (backed by GET /api/hub/notifications) */}
  <div ref={notifRef} className="relative">
  <button

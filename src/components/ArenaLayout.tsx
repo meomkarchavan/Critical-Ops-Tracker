@@ -1,4 +1,4 @@
-import { Coins, Flame, ShoppingBag, Trophy } from 'lucide-react';
+import { Coins, Flame, ShoppingBag } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { PebbleCard } from '@/src/components/ui/PebbleCard';
 import { StatusPill } from '@/src/components/ui/StatusPill';
@@ -6,8 +6,7 @@ import { useAuth } from '@/src/lib/AuthContext';
 import { cn } from '@/src/lib/cn';
 
 const ARENA_TABS = [
- { to: '/arena/predictions', label: 'Predictions & Duels', icon: Flame },
- { to: '/arena/challenges', label: 'Challenges & Marathons', icon: Trophy },
+ { to: '/arena/predictions', label: 'Predictions', icon: Flame },
  { to: '/arena/shop', label: 'Points Shop', icon: ShoppingBag },
 ] as const;
 

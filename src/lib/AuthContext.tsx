@@ -177,23 +177,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  setMyPlayers([]);
  }, []);
 
- return (
- <AuthContext.Provider
- value={{
- firebaseUser,
- account,
- myPlayers,
- authLoading,
- authError,
- signInWithGoogle,
- signOut,
- getIdToken,
- refreshAccount,
- }}
- >
- {children}
- </AuthContext.Provider>
- );
+  return (
+    <AuthContext.Provider
+      value={{
+        firebaseUser,
+        account,
+        myPlayers,
+        authLoading,
+        authError,
+        signInWithGoogle,
+        signOut,
+        getIdToken,
+        refreshAccount,
+      }}
+    >
+      {children}
+      {authError && (
+        <div
+          role="alert"
+          className="fixed bottom-4 right-4 z-[100] flex max-w-sm items-start gap-3 rounded-xl border border-loss/30 bg-surface p-3.5 text-[12px] text-loss shadow-lg"
+        >
+          <span className="flex-1">{authError}</span>
+          <button
+            type="button"
+            onClick={() => setAuthError(null)}
+            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-2 hover:text-ink cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {
