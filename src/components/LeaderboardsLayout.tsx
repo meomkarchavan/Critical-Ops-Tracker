@@ -57,7 +57,7 @@ export function LeaderboardsLayout({ lang, onNotify }: LeaderboardsLayoutProps) 
  navigate(`/compare?a=${encodeURIComponent(q)}`);
 
  const tabs: Array<{ id: LeaderboardTab; label: string; icon: typeof Trophy }> = [
- { id: 'ranked', label: 'Ranked', icon: Trophy },
+ { id: 'ranked', label: 'Standings', icon: Trophy },
  { id: 'hall-of-fame', label: 'Hall of Fame', icon: Award },
  { id: 'seasons', label: 'Seasons', icon: Calendar },
  ];
