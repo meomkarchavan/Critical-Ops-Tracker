@@ -1,21 +1,48 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        var lightEnabled = __ENABLE_LIGHT_THEME__;
+        var theme = 'dark';
+        if (lightEnabled) {
+          try {
+            var saved = localStorage.getItem('copshub-theme');
+            if (saved === 'light' || saved === 'dark') {
+              theme = saved;
+            }
+          } catch (e) {
+            theme = 'dark';
+          }
+        }
+        document.documentElement.dataset.theme = theme;
+        if (
+          window.location.pathname.startsWith('/overlay') ||
+          window.location.pathname.startsWith('/embed')
+        ) {
+          document.documentElement.dataset.noSplash = '1';
+        }
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', theme === 'dark' ? '#111113' : '#ededed');
+        }
+      })();
+    </script>
     <title>CopsHub — Critical Ops Stats Tracker, C-Ops Leaderboards & Live Streams</title>
     <meta
       name="description"
       content="Free Critical Ops stats tracker and C-Ops player lookup. Check ranked MMR, C-Ops Rating, match history, weapon mastery, India & global leaderboards, clans, and live streamers on CopsHub."
     />
-    <meta name="theme-color" content="#0A0D12" />
+    <meta name="theme-color" content="#111113" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="CopsHub" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/favicon.svg?v=2" />
     <meta property="og:site_name" content="CopsHub" />
     <meta property="og:title" content="CopsHub — Critical Ops Stats Tracker, C-Ops Leaderboards & Live Streams" />
     <meta
@@ -56,12 +83,104 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      [data-no-splash='1'] #pre-hydration-splash {
+        display: none !important;
+      }
+      @keyframes copsPulse {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(0.95); opacity: 0.82; }
+      }
+      @keyframes copsSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(260%); }
+      }
+      .cops-splash-pulse {
+        animation: copsPulse 1.8s ease-in-out infinite;
+      }
+      .cops-splash-slide {
+        animation: copsSlide 1.3s ease-in-out infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cops-splash-pulse,
+        .cops-splash-slide {
+          animation: none !important;
+        }
+      }
+    </style>
   </head>
-  <body class="bg-[#0A0D12] text-[#EDF2F7] antialiased selection:bg-amber-500/30 selection:text-amber-100">
-    <div id="root"></div>
+  <body class="antialiased selection:bg-accent/25 selection:text-ink">
+    <div id="root">
+      <div
+        id="pre-hydration-splash"
+        style="
+          position: fixed;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 24px;
+          background: var(--app, #111113);
+          color: var(--ink, #f4f4f5);
+          font-family: 'Outfit', system-ui, sans-serif;
+        "
+      >
+        <div
+          style="
+            width: 100%;
+            max-width: 280px;
+            border-radius: 22px;
+            background: var(--surface, #1a1a1e);
+            padding: 22px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.35);
+          "
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 64 64"
+            fill="none"
+            width="40"
+            height="40"
+            class="cops-splash-pulse"
+            aria-hidden="true"
+          >
+            <rect width="64" height="64" rx="16" fill="#FF5733" />
+            <path d="M45.1 22.8A16 16 0 1 0 45.1 41.2" stroke="#FAFAFA" stroke-width="6.5" stroke-linecap="butt" />
+            <path d="M32 8.5V21.5M32 42.5V55.5M8.5 32H21.5M41.5 32H55.5" stroke="#FAFAFA" stroke-width="3.8" stroke-linecap="butt" />
+            <circle cx="32" cy="32" r="4.6" fill="#FAFAFA" />
+          </svg>
+          <div style="font-size: 13px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink, #f4f4f5);">
+            Waking up CopsHub…
+          </div>
+          <div
+            style="
+              width: 100%;
+              height: 3px;
+              border-radius: 9999px;
+              background: var(--inset, rgba(255, 255, 255, 0.06));
+              overflow: hidden;
+            "
+          >
+            <div
+              class="cops-splash-slide"
+              style="
+                height: 100%;
+                width: 42%;
+                border-radius: 9999px;
+                background: var(--accent, #ff5733);
+              "
+            ></div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

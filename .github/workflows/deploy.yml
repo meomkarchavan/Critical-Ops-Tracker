@@ -7,7 +7,36 @@ on:
       - dev
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run E2E tests
+        run: npm run test:e2e
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -20,9 +49,11 @@ jobs:
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             echo "service=copshub" >> "$GITHUB_OUTPUT"
             echo "direct_db=${{ secrets.PROD_DIRECT_DATABASE_URL }}" >> "$GITHUB_OUTPUT"
+            echo "enable_studio=false" >> "$GITHUB_OUTPUT"
           else
             echo "service=copshub-dev" >> "$GITHUB_OUTPUT"
             echo "direct_db=${{ secrets.DEV_DIRECT_DATABASE_URL }}" >> "$GITHUB_OUTPUT"
+            echo "enable_studio=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Setup Node.js
@@ -49,6 +80,7 @@ jobs:
 
       - name: Deploy to Cloud Run
         run: |
+          sed -i "s/ARG VITE_ENABLE_STUDIO=false/ARG VITE_ENABLE_STUDIO=${{ steps.env.outputs.enable_studio }}/" Dockerfile
           gcloud run deploy "${{ steps.env.outputs.service }}" \
             --project=copshub-in \
             --region=asia-southeast1 \
@@ -60,3 +92,49 @@ jobs:
             --cpu=1 \
             --port=8080 \
             --quiet
+
+  e2e-qa:
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Set QA target URL
+        id: qa_env
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "url=https://copshub.in" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=https://dev.copshub.in" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Warm up Cloud Run instance
+        run: curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "${{ steps.qa_env.outputs.url }}/" > /dev/null
+
+      - name: Run Playwright E2E QA suite
+        env:
+          QA_BASE_URL: ${{ steps.qa_env.outputs.url }}
+        run: node scripts/qa-tracker-full-flows.mjs
+
+      - name: Upload QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-artifacts-${{ github.run_id }}
+          path: qa-artifacts/
+          retention-days: 7
