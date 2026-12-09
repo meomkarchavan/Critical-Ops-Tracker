@@ -242,6 +242,7 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
  roster: typeof players
  ) => {
  const isWinner = match.winningTeam === teamIdx;
+    const isDraw = match.winningTeam !== 0 && match.winningTeam !== 1;
  const isCoalition = factionId === 0;
  return (
  <section className="overflow-hidden rounded-xl bg-surface pebble-card">
@@ -249,13 +250,13 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
  <div className="flex items-center gap-3">
  <h2
  className={`font-display text-xl font-bold ${
- isCoalition ? 'text-sky-400' : 'text-accent-text'
+ isCoalition ? 'inline-flex items-center gap-1.5 text-sky-400' : 'inline-flex items-center gap-1.5 text-accent-text'
  }`}
  >
  {getFactionName(factionId, teamIdx)}
  </h2>
  <span className="font-mono text-xs font-semibold text-ink-2">
- {isWinner ? 'VICTORY' : 'DEFEAT'}
+ {isDraw ? 'DRAW' : isWinner ? 'VICTORY' : 'DEFEAT'}
  </span>
  </div>
  <span className="font-mono text-2xl font-bold text-white tabular-nums">{score}</span>
@@ -268,7 +269,7 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
  return (
  <div
  key={p.copsUserId}
- className={`p-4 space-y-2.5 ${isViewer ? 'bg-accent-btn text-accent-btn-fg/[0.06]' : ''}`}
+ className={`p-4 space-y-2.5 ${isViewer ? 'bg-accent/12 border-l-2 border-accent text-ink/[0.06]' : ''}`}
  >
  <div className="flex items-center justify-between gap-2">
  <div className="flex items-center gap-2 min-w-0">
@@ -350,7 +351,7 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
  <tr
  key={p.copsUserId}
  className={`transition-colors hover:bg-inset ${
- isViewer ? 'bg-accent-btn text-accent-btn-fg/[0.06]' : ''
+ isViewer ? 'bg-accent/12 border-l-2 border-accent text-ink/[0.06]' : ''
  }`}
  >
  <td className="py-3 pl-5 pr-3">
@@ -463,7 +464,7 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
  <button
  type="button"
  onClick={() => copyText('share', window.location.href, 'match link')}
- className="inline-flex items-center gap-1.5 rounded-md bg-accent-btn text-accent-btn-fg px-3.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
+ className="inline-flex items-center gap-1.5 rounded-md bg-accent/12 border-l-2 border-accent text-ink px-3.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
  >
  {copiedKey === 'share' ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
  Share Match
@@ -563,7 +564,7 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
  <button
  type="submit"
  disabled={vaultBusy}
- className="rounded-md bg-accent-btn text-accent-btn-fg px-4 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+ className="rounded-md bg-accent/12 border-l-2 border-accent text-ink px-4 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
  >
  {vaultBusy ? 'Publishing...' : 'Publish to Vault'}
  </button>

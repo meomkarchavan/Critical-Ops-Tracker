@@ -313,7 +313,7 @@ export function CompareView({
  <button
  type="submit"
  disabled={loadingSide === 'left' || !leftInput.trim()}
- className="h-10 rounded-md bg-sky-500 px-4 text-xs font-semibold transition-colors hover:bg-sky-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+ className="h-10 rounded-md bg-inset text-ink hover:bg-accent-btn hover:text-accent-btn-fg disabled:opacity-50 whitespace-nowrap cursor-pointer"
  >
  {loadingSide === 'left' ? 'Loading...' : 'Load'}
  </button>
@@ -383,7 +383,7 @@ export function CompareView({
  <button
  type="submit"
  disabled={loadingSide === 'right' || !rightInput.trim()}
- className="h-10 rounded-md bg-red-500 px-4 text-xs font-semibold text-white transition-colors hover:bg-red-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+ className="h-10 rounded-md bg-inset text-ink hover:bg-accent-btn hover:text-accent-btn-fg disabled:opacity-50 whitespace-nowrap cursor-pointer"
  >
  {loadingSide === 'right' ? 'Loading...' : 'Load'}
  </button>

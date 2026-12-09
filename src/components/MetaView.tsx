@@ -1,3 +1,4 @@
+import { WeaponIcon } from '@/src/components/ui/WeaponIcon';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -548,7 +549,7 @@ export const MetaView: React.FC = () => {
  onClick={() => toggleMapSort('coalitionWinRatePct')}
  className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
  >
- Coalition vs. Breach <ArrowUpDown className="h-3 w-3" />
+ <img src="/assets/emblem-coalition.png" alt="" aria-hidden="true" loading="lazy" decoding="async" className="size-4 faction-emblem" /> Coalition vs. Breach <img src="/assets/emblem-breach.png" alt="" aria-hidden="true" loading="lazy" decoding="async" className="size-4 faction-emblem" /> <ArrowUpDown className="h-3 w-3" />
  </button>
  </th>
  <th className="px-3 py-3 font-semibold text-right">
@@ -573,7 +574,7 @@ export const MetaView: React.FC = () => {
  </thead>
  <tbody className="divide-y divide-[var(--border-highlight)]">
  {filteredMaps.map((m) => (
- <tr key={m.mapId} className="hover:bg-[#161D29] transition">
+ <tr key={m.mapId} className="hover:bg-inset/60 transition">
  <td className="px-4 py-3">
  <div className="font-semibold text-ink">{m.mapName}</div>
  <div className="text-xs text-ink-2 tabular-nums">
@@ -699,7 +700,7 @@ export const MetaView: React.FC = () => {
  : `No weapons match "${weaponSearch}".`}
  </div>
  ) : (
- <div className="divide-y divide-[var(--border-highlight)] max-h-[540px] overflow-y-auto">
+ <div className={`divide-y divide-[var(--border-highlight)] ${isWeaponsOnly ? "" : "max-h-[540px] overflow-y-auto"}`}>
  {filteredWeapons.map((w, idx) => (
  <div
  key={w.name}
@@ -711,7 +712,7 @@ export const MetaView: React.FC = () => {
  #{idx + 1}
  </span>
  <span className="font-semibold text-ink truncate">
- {formatWeaponName(w.name)}
+ <span className="inline-flex items-center gap-2"><WeaponIcon name={w.name} className="h-5 w-14" /><span>{formatWeaponName(w.name)}</span></span>
  </span>
  </div>
  <div className="mt-1.5 h-1.5 rounded-full bg-inset overflow-hidden max-w-[200px]">
