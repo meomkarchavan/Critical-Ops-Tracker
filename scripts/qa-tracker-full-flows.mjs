@@ -108,7 +108,7 @@ async function run() {
     }
     record('3. Leaderboards', 'Dynamic player link found', Boolean(dynamicPlayerHref), dynamicPlayerHref || 'None');
 
-    for (const tab of ['Ranked', 'Hall of Fame', 'Seasons']) {
+    for (const tab of ['Standings', 'Hall of Fame', 'Seasons']) {
       const btn = page.locator(`button:has-text("${tab}"), a:has-text("${tab}")`).first();
       const exists = (await btn.count()) > 0;
       if (exists) {
