@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RankEmblem } from '@/src/components/RankEmblem';
+import { ComingSoonView } from '@/src/components/ui/ComingSoonView';
 import { PebbleCard } from '@/src/components/ui/PebbleCard';
 import { StatusPill } from '@/src/components/ui/StatusPill';
 import { WeaponIcon } from '@/src/components/ui/WeaponIcon';
@@ -40,6 +41,21 @@ const BOT_DEMO_RESPONSES: Record<BotDemoCmd, string> = {
 };
 
 export function CreatorsLandingView() {
+ if (import.meta.env.VITE_ENABLE_STUDIO !== 'true') {
+   return (
+     <ComingSoonView
+       badge="Coming Soon · Phase 2"
+       title="CopsHub Creator Studio"
+       description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
+       highlights={[
+         '4 Live OBS Overlays',
+         'Sniper-Proof Viewer Queues',
+         'Nightbot & Streamlabs Commands',
+         'ClipSync VOD Chapters',
+       ]}
+     />
+   );
+ }
   const { firebaseUser } = useAuth();
   const [overlayTab, setOverlayTab] = useState<OverlayStageTab>('stats');
   const [alertKey, setAlertKey] = useState(0);

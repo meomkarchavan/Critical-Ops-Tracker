@@ -202,6 +202,16 @@ async function run() {
       const hasComingSoon = await page.locator('text=Coming Soon · Phase 2').first().isVisible().catch(() => false);
       record('8. Utilities & Coming Soon', `Coming Soon on ${csRoute}`, hasComingSoon);
     }
+
+    // Studio Gating (enabled on dev, Coming Soon on main/prod)
+    const isProd = BASE_URL === 'https://copshub.in';
+    await page.goto(`${BASE_URL}/creators`, { waitUntil: 'networkidle', timeout: 20000 });
+    const creatorsComingSoon = await page.locator('text=Coming Soon · Phase 2').first().isVisible().catch(() => false);
+    record(
+      '8. Utilities & Coming Soon',
+      isProd ? 'Studio Coming Soon on /creators (main)' : 'Studio active on /creators (dev)',
+      isProd ? creatorsComingSoon : !creatorsComingSoon
+    );
   } catch (err) {
     record('8. Utilities & Coming Soon', 'Flow execution', false, err.message);
   }

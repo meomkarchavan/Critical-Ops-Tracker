@@ -220,6 +220,7 @@ export function TopHeader({
  </Link>
 
  {/* Studio Switcher */}
+ {import.meta.env.VITE_ENABLE_STUDIO === 'true' ? (
  <Link
  to={firebaseUser ? '/studio/dashboard' : '/creators'}
  className="pebble-card hidden items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-inset md:inline-flex focus-visible:outline-2 focus-visible:outline-accent"
@@ -227,6 +228,15 @@ export function TopHeader({
  <Video className="size-3.5 text-accent-text" strokeWidth={1.75} />
  <span>{firebaseUser ? 'Open Studio ↗' : 'Streamer Suite ↗'}</span>
  </Link>
+ ) : (
+ <Link
+ to="/studio"
+ className="hidden items-center gap-1.5 rounded-full bg-inset px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:text-ink md:inline-flex focus-visible:outline-2 focus-visible:outline-accent"
+ >
+ <Video className="size-3.5 text-ink-2" strokeWidth={1.75} />
+ <span>Studio · Soon</span>
+ </Link>
+ )}
 
  {/* Notifications (backed by GET /api/hub/notifications) */}
  <div ref={notifRef} className="relative">
