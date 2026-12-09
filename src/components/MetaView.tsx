@@ -14,7 +14,9 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { fetchMetaOverview, type MetaOverviewData } from '../lib/hubApi';
-import { shiftHeatmapToLocal } from '../lib/phase3Helpers';
+import { NavLink, useLocation } from 'react-router-dom';
+import { convertUtcHourToZone } from '../lib/localHours';
+import { PebbleCard } from './ui/PebbleCard';
 import { formatNumber } from '../lib/constants';
 
 function formatHourLabel(hour: number): string {
@@ -48,6 +50,11 @@ function heatCellClass(intensity: number): string {
 }
 
 export const MetaView: React.FC = () => {
+  const { pathname } = useLocation();
+  const isWeaponsOnly = pathname === '/meta/weapons';
+  const isMapsOnly = pathname === '/meta/maps';
+  const showOverview = !isWeaponsOnly && !isMapsOnly;
+  void showOverview;
   const [data, setData] = useState<MetaOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -116,13 +123,16 @@ export const MetaView: React.FC = () => {
         intensity: h.intensity,
       }));
     }
-    return shiftHeatmapToLocal(activeHeatmap.hours, tzOffsetMinutes).map((h) => ({
-      displayHour: h.localHour,
-      hourUtc: h.hourUtc,
-      matches: h.matches,
-      intensity: h.intensity,
-    }));
-  }, [activeHeatmap, useLocalTime, tzOffsetMinutes]);
+    return activeHeatmap.hours.map((h) => {
+      const slot = convertUtcHourToZone(h.hourUtc);
+      return {
+        displayHour: slot.localHour,
+        hourUtc: h.hourUtc,
+        matches: h.matches,
+        intensity: h.intensity,
+      };
+    });
+  }, [activeHeatmap, useLocalTime]);
 
   const peakWindowLabel = useMemo(() => {
     if (!activeHeatmap || activeHeatmap.peakMatches === 0) return 'Collecting match data';
@@ -224,6 +234,46 @@ export const MetaView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Sub-route Navigation Tabs */}
+      <PebbleCard className="p-2">
+        <nav aria-label="Meta sections" className="flex items-center gap-1.5 overflow-x-auto">
+          <NavLink
+            to="/meta"
+            end
+            state={{ keepScroll: true }}
+            className={({ isActive }) =>
+              `rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${
+                isActive ? 'bg-accent-btn text-accent-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
+              }`
+            }
+          >
+            Overview &amp; Heatmap
+          </NavLink>
+          <NavLink
+            to="/meta/weapons"
+            state={{ keepScroll: true }}
+            className={({ isActive }) =>
+              `rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${
+                isActive ? 'bg-accent-btn text-accent-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
+              }`
+            }
+          >
+            Weapons
+          </NavLink>
+          <NavLink
+            to="/meta/maps"
+            state={{ keepScroll: true }}
+            className={({ isActive }) =>
+              `rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${
+                isActive ? 'bg-accent-btn text-accent-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
+              }`
+            }
+          >
+            Maps
+          </NavLink>
+        </nav>
+      </PebbleCard>
 
       {error && (
         <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-sm text-red-300">

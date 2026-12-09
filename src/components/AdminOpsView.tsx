@@ -597,7 +597,21 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
                     No Streamer Mode applications yet. Verified players can apply from Streamer Studio.
                   </p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <>
+                    <div className="md:hidden space-y-2">
+                      {streamers.map((s) => (
+                        <div key={s.userUid} className="rounded-row bg-inset p-3 space-y-1.5 text-[12px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-ink">{s.displayName || `User ${s.userUid}`}</span>
+                            <span className="font-mono text-[11px] text-ink-2">{s.isVerifiedIgn ? 'Verified' : 'Pending'}</span>
+                          </div>
+                          <p className="text-[11px] text-ink-2">
+                            Reports: {s.reportCount ?? 0}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
                     <table className="w-full min-w-[760px] border-collapse text-left text-xs">
                       <thead>
                         <tr className="border-b border-white/[0.08] text-slate-400">
@@ -713,6 +727,7 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
               </div>
             )}
@@ -1033,7 +1048,21 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
                 No moderation actions recorded yet. Approvals, IGN transfers, Vault moderations, and match overrides will be logged here automatically.
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                <div className="md:hidden space-y-2">
+                  {auditLogs.map((log) => (
+                    <div key={log.id} className="rounded-row bg-inset p-3 space-y-1 text-[12px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-ink">{log.action}</span>
+                        <span className="font-mono text-[11px] text-ink-2">Admin</span>
+                      </div>
+                      <p className="text-[11px] text-ink-2 truncate">
+                        {log.targetId ?? '—'} {log.note ? `· ${log.note}` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
                 <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-white/[0.08] text-slate-400">
@@ -1063,6 +1092,7 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </section>
 
@@ -1080,7 +1110,20 @@ export function AdminOpsView({ onNotify }: AdminOpsViewProps) {
               </span>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="md:hidden space-y-2">
+              {data.recentLogs.map((log, idx) => (
+                <div key={idx} className="rounded-row bg-inset p-3 space-y-1 text-[12px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-ink truncate">{log.endpoint}</span>
+                    <span className="font-mono text-[11px] text-ink-2">{log.httpStatus}</span>
+                  </div>
+                  <p className="text-[11px] text-ink-2 truncate">
+                    {log.status} · Queue {log.queueWaitMs}ms · Total {log.durationMs}ms
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full min-w-[720px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-white/[0.08] text-slate-400">

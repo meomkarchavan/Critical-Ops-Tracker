@@ -721,6 +721,8 @@ function AppShell() {
 
           {/* Phase 3A & 3B: Queue Heatmap & Meta, Clan Scouting, Tournaments, Season Recaps, Developers */}
           <Route path="/meta" element={<MetaView />} />
+          <Route path="/meta/weapons" element={<MetaView />} />
+          <Route path="/meta/maps" element={<MetaView />} />
           <Route path="/clan/:clanId" element={<ClanDetailView />} />
           <Route path="/tournaments" element={<TournamentsView />} />
           <Route path="/tournaments/:slug" element={<TournamentDetailView />} />

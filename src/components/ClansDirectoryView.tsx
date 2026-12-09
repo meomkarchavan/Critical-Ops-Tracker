@@ -87,7 +87,7 @@ export function ClansDirectoryView() {
             </button>
           </div>
 
-          <div className="flex min-w-[180px] items-center rounded-full bg-inset px-3 py-1.5">
+          <div className="flex min-w-[180px] items-center rounded-full bg-inset px-3 py-1.5 focus-within:outline-2 focus-within:outline-accent">
             <Search className="mr-2 size-3.5 shrink-0 text-ink-2" />
             <input
               type="search"

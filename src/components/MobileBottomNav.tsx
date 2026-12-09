@@ -48,6 +48,7 @@ export function MobileBottomNav({
   const [query, setQuery] = useState('');
   const { items } = useOmniSearch({ query, recentPlayers, liveStreamers });
 
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const moreDialogRef = useRef<HTMLDivElement>(null);
   const moreCloseRef = useRef<HTMLButtonElement>(null);
@@ -62,6 +63,7 @@ export function MobileBottomNav({
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setSearchSheetOpen(false);
+        searchTriggerRef.current?.focus();
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -154,6 +156,7 @@ export function MobileBottomNav({
           </Link>
 
           <button
+            ref={searchTriggerRef}
             type="button"
             aria-label="Search"
             aria-expanded={searchSheetOpen}
@@ -215,7 +218,10 @@ export function MobileBottomNav({
             <button
               type="button"
               aria-label="Close search"
-              onClick={() => setSearchSheetOpen(false)}
+              onClick={() => {
+                setSearchSheetOpen(false);
+                searchTriggerRef.current?.focus();
+              }}
               className="grid size-11 place-items-center rounded-full bg-surface text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
             >
               <X className="size-4" strokeWidth={1.75} />

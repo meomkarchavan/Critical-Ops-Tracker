@@ -1,4 +1,4 @@
-import { ChevronRight, Download, ExternalLink, Swords, Video } from 'lucide-react';
+import { ChevronRight, Download, ExternalLink, Swords, Video, ArrowUpRight, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../../lib/AuthContext';
@@ -14,6 +14,9 @@ import { triggerPlayerHistoryDownload } from '../../lib/hubApi';
 import { useI18n } from '../../lib/i18n';
 import type { MatchHistoryEntry } from '../../lib/types';
 import { ApiBanner } from '../ApiBanner';
+import { PebbleCard } from '../ui/PebbleCard';
+import { SkeletonBlock } from '../ui/SkeletonBlock';
+import { StatusPill } from '../ui/StatusPill';
 import type { PlayerProfileOutletContext } from './PlayerProfileLayout';
 
 export function ProfileMatchesTab() {
@@ -192,63 +195,77 @@ export function ProfileMatchesTab() {
       ) : loading && combinedMatches.length === 0 ? (
         <div className="space-y-2.5">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-16 animate-pulse rounded-lg border border-white/[0.08] bg-[#121720]"
-            />
+            <SkeletonBlock key={i} className="h-16 rounded-row" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-lg border border-white/[0.08] bg-[#121720] px-4 py-12 text-center text-sm text-slate-400">
-          <Swords className="mx-auto mb-2 h-6 w-6 text-slate-600" />
-          No matches found for this filter.
-        </div>
+        !overviewInsights?.isRegistered ? (
+          <PebbleCard className="space-y-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="size-4 text-accent-text" strokeWidth={1.75} />
+              <h3 className="text-[15px] font-medium text-ink">
+                No Archived Matches Yet
+              </h3>
+            </div>
+            <p className="text-[13px] text-ink-2">
+              Claim this IGN in 30s to auto-archive every match &amp; unlock MMR graphs.
+            </p>
+            <Link
+              to="/account"
+              className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              Claim IGN
+              <ArrowUpRight className="size-3.5" strokeWidth={1.75} />
+            </Link>
+          </PebbleCard>
+        ) : (
+          <PebbleCard className="px-4 py-12 text-center text-[13px] text-ink-2">
+            <Swords className="mx-auto mb-2 size-6 text-ink-2" strokeWidth={1.75} />
+            No matches found for this filter.
+          </PebbleCard>
+        )
       ) : (
-        <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121720]">
+        <PebbleCard className="space-y-2 p-3">
           {filtered.map((m) => {
             const rating = ratingsByMatchId[m.id];
             const vod = vodLinks[m.id];
             return (
               <div
                 key={m.id}
-                className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-row bg-inset px-4 py-3 transition-colors hover:bg-inset/80"
               >
                 <Link
                   to={`/match/${m.id}?viewer=${userId}`}
-                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1.5"
+                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5 focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  <div className="min-w-[150px]">
+                  <div className="min-w-[140px]">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-white">
+                      <span className="font-medium text-ink">
                         {getMapName(m.mapId)}
                       </span>
                       {typeof m.won === 'boolean' && (
-                        <span
-                          className={`font-mono text-xs font-bold ${
-                            m.won ? 'text-emerald-400' : 'text-red-400'
-                          }`}
-                        >
-                          {m.won ? 'WIN' : 'LOSS'}
-                        </span>
+                        <StatusPill variant={m.won ? 'win' : 'loss'}>
+                          {m.won ? 'Win' : 'Loss'}
+                        </StatusPill>
                       )}
                       {m.scoreText && (
-                        <span className="font-mono text-xs text-slate-300 tabular-nums">
+                        <span className="font-mono text-[12px] tabular-nums text-ink-2">
                           {m.scoreText}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-400">
+                    <p className="mt-0.5 text-[11px] text-ink-2">
                       {m.gameType === 1 ? 'Ranked' : 'Casual'} · {getGameModeName(m.gameModeId)} ·{' '}
                       {formatRelativeTimestamp(m.endedAt)}
                     </p>
                   </div>
 
                   {typeof m.kills === 'number' && (
-                    <div className="font-mono text-xs tabular-nums">
-                      <span className="text-white font-semibold">
+                    <div className="font-mono text-[12px] tabular-nums">
+                      <span className="font-semibold text-ink">
                         {m.kills}/{m.deaths}/{m.assists}
                       </span>
-                      <span className="ml-2 text-slate-500">K/D/A</span>
+                      <span className="ml-1.5 text-ink-2">K/D/A</span>
                     </div>
                   )}
 
@@ -302,7 +319,7 @@ export function ProfileMatchesTab() {
               </div>
             );
           })}
-        </div>
+        </PebbleCard>
       )}
     </section>
   );
