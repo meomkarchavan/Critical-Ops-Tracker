@@ -1,15 +1,15 @@
 import { ShieldAlert } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BrowserRouter,
-  Link,
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
+ BrowserRouter,
+ Link,
+ Navigate,
+ Route,
+ Routes,
+ useLocation,
+ useNavigate,
+ useParams,
+ useSearchParams,
 } from 'react-router-dom';
 import { AccountProfileView } from './components/AccountProfileView';
 import { ApiBanner } from './components/ApiBanner';
@@ -38,900 +38,900 @@ import { ProfileOverviewTab } from './components/profile/ProfileOverviewTab';
 import { initAnalytics, trackEvent, trackPageView } from './lib/analytics';
 import { AuthProvider, useAuth } from './lib/AuthContext';
 import {
-  checkApiHealth,
-  fetchLeaderboard,
-  fetchServerStatus,
-  getHumanErrorMessage,
-  lookupSinglePlayer,
-  subscribeRateLimit,
+ checkApiHealth,
+ fetchLeaderboard,
+ fetchServerStatus,
+ getHumanErrorMessage,
+ lookupSinglePlayer,
+ subscribeRateLimit,
 } from './lib/copsApi';
 import { fetchLiveDirectory, type LiveStreamerItem } from './lib/hubApi';
 import {
-  I18nContext,
-  applyDocumentLocale,
-  normalizeUiLang,
-  t as translateKey,
-  type UiLang,
+ I18nContext,
+ applyDocumentLocale,
+ normalizeUiLang,
+ t as translateKey,
+ type UiLang,
 } from './lib/i18n';
 import type {
-  LeaderboardEntry,
-  Profile,
-  RateLimitInfo,
-  RecentPlayer,
-  ServerStatusMap,
+ LeaderboardEntry,
+ Profile,
+ RateLimitInfo,
+ RecentPlayer,
+ ServerStatusMap,
 } from './lib/types';
 
 // Lazy-loaded Phase 2 IA routes
 const LeaderboardsLayout = lazy(() =>
-  import('./components/LeaderboardsLayout').then((m) => ({
-    default: m.LeaderboardsLayout,
-  }))
+ import('./components/LeaderboardsLayout').then((m) => ({
+ default: m.LeaderboardsLayout,
+ }))
 );
 const ClansDirectoryView = lazy(() =>
-  import('./components/ClansDirectoryView').then((m) => ({
-    default: m.ClansDirectoryView,
-  }))
+ import('./components/ClansDirectoryView').then((m) => ({
+ default: m.ClansDirectoryView,
+ }))
 );
 const LfgBoardView = lazy(() =>
-  import('./components/LfgBoardView').then((m) => ({ default: m.LfgBoardView }))
+ import('./components/LfgBoardView').then((m) => ({ default: m.LfgBoardView }))
 );
 const SquadsView = lazy(() =>
-  import('./components/SquadsView').then((m) => ({ default: m.SquadsView }))
+ import('./components/SquadsView').then((m) => ({ default: m.SquadsView }))
 );
 const ArenaLayout = lazy(() =>
-  import('./components/ArenaLayout').then((m) => ({ default: m.ArenaLayout }))
+ import('./components/ArenaLayout').then((m) => ({ default: m.ArenaLayout }))
 );
 const PredictionsArenaView = lazy(() =>
-  import('./components/PredictionsArenaView').then((m) => ({
-    default: m.PredictionsArenaView,
-  }))
+ import('./components/PredictionsArenaView').then((m) => ({
+ default: m.PredictionsArenaView,
+ }))
 );
 const ChallengesArenaView = lazy(() =>
-  import('./components/ChallengesArenaView').then((m) => ({
-    default: m.ChallengesArenaView,
-  }))
+ import('./components/ChallengesArenaView').then((m) => ({
+ default: m.ChallengesArenaView,
+ }))
 );
 const ShopArenaView = lazy(() =>
-  import('./components/ShopArenaView').then((m) => ({ default: m.ShopArenaView }))
+ import('./components/ShopArenaView').then((m) => ({ default: m.ShopArenaView }))
 );
 const CreatorsLandingView = lazy(() =>
-  import('./components/CreatorsLandingView').then((m) => ({
-    default: m.CreatorsLandingView,
-  }))
+ import('./components/CreatorsLandingView').then((m) => ({
+ default: m.CreatorsLandingView,
+ }))
 );
 
 // Lazy-loaded heavy routes (Studio, Admin, Tournaments, Developers, Embeds, 8 Overlays)
 const AdminOpsView = lazy(() =>
-  import('./components/AdminOpsView').then((m) => ({ default: m.AdminOpsView }))
+ import('./components/AdminOpsView').then((m) => ({ default: m.AdminOpsView }))
 );
 const DevelopersView = lazy(() =>
-  import('./components/DevelopersView').then((m) => ({ default: m.DevelopersView }))
+ import('./components/DevelopersView').then((m) => ({ default: m.DevelopersView }))
 );
 const TournamentsView = lazy(() =>
-  import('./components/TournamentsView').then((m) => ({ default: m.TournamentsView }))
+ import('./components/TournamentsView').then((m) => ({ default: m.TournamentsView }))
 );
 const TournamentDetailView = lazy(() =>
-  import('./components/TournamentDetailView').then((m) => ({
-    default: m.TournamentDetailView,
-  }))
+ import('./components/TournamentDetailView').then((m) => ({
+ default: m.TournamentDetailView,
+ }))
 );
 const StudioLayout = lazy(() =>
-  import('./components/studio/StudioLayout').then((m) => ({ default: m.StudioLayout }))
+ import('./components/studio/StudioLayout').then((m) => ({ default: m.StudioLayout }))
 );
 const StudioProfileTab = lazy(() =>
-  import('./components/studio/StudioProfileTab').then((m) => ({
-    default: m.StudioProfileTab,
-  }))
+ import('./components/studio/StudioProfileTab').then((m) => ({
+ default: m.StudioProfileTab,
+ }))
 );
 const StudioQueueTab = lazy(() =>
-  import('./components/studio/StudioQueueTab').then((m) => ({ default: m.StudioQueueTab }))
+ import('./components/studio/StudioQueueTab').then((m) => ({ default: m.StudioQueueTab }))
 );
 const StudioOverlaysTab = lazy(() =>
-  import('./components/studio/StudioOverlaysTab').then((m) => ({
-    default: m.StudioOverlaysTab,
-  }))
+ import('./components/studio/StudioOverlaysTab').then((m) => ({
+ default: m.StudioOverlaysTab,
+ }))
 );
 const StudioVodsTab = lazy(() =>
-  import('./components/studio/StudioVodsTab').then((m) => ({ default: m.StudioVodsTab }))
+ import('./components/studio/StudioVodsTab').then((m) => ({ default: m.StudioVodsTab }))
 );
 const StudioEngagementTab = lazy(() =>
-  import('./components/studio/StudioEngagementTab').then((m) => ({
-    default: m.StudioEngagementTab,
-  }))
+ import('./components/studio/StudioEngagementTab').then((m) => ({
+ default: m.StudioEngagementTab,
+ }))
 );
 
 const EmbedPlayerView = lazy(() =>
-  import('./components/EmbedViews').then((m) => ({ default: m.EmbedPlayerView }))
+ import('./components/EmbedViews').then((m) => ({ default: m.EmbedPlayerView }))
 );
 const EmbedClanView = lazy(() =>
-  import('./components/EmbedViews').then((m) => ({ default: m.EmbedClanView }))
+ import('./components/EmbedViews').then((m) => ({ default: m.EmbedClanView }))
 );
 const EmbedLeaderboardView = lazy(() =>
-  import('./components/EmbedViews').then((m) => ({ default: m.EmbedLeaderboardView }))
+ import('./components/EmbedViews').then((m) => ({ default: m.EmbedLeaderboardView }))
 );
 
 const ObsOverlayView = lazy(() =>
-  import('./components/ObsOverlayView').then((m) => ({ default: m.ObsOverlayView }))
+ import('./components/ObsOverlayView').then((m) => ({ default: m.ObsOverlayView }))
 );
 const QueueOverlayView = lazy(() =>
-  import('./components/QueueOverlayView').then((m) => ({ default: m.QueueOverlayView }))
+ import('./components/QueueOverlayView').then((m) => ({ default: m.QueueOverlayView }))
 );
 const AlertsOverlayView = lazy(() =>
-  import('./components/AlertsOverlayView').then((m) => ({ default: m.AlertsOverlayView }))
+ import('./components/AlertsOverlayView').then((m) => ({ default: m.AlertsOverlayView }))
 );
 const MarathonOverlayView = lazy(() =>
-  import('./components/overlays/MarathonOverlayView').then((m) => ({
-    default: m.MarathonOverlayView,
-  }))
+ import('./components/overlays/MarathonOverlayView').then((m) => ({
+ default: m.MarathonOverlayView,
+ }))
 );
 const DuelOverlayView = lazy(() =>
-  import('./components/overlays/DuelOverlayView').then((m) => ({
-    default: m.DuelOverlayView,
-  }))
+ import('./components/overlays/DuelOverlayView').then((m) => ({
+ default: m.DuelOverlayView,
+ }))
 );
 const RouletteOverlayView = lazy(() =>
-  import('./components/overlays/RouletteOverlayView').then((m) => ({
-    default: m.RouletteOverlayView,
-  }))
+ import('./components/overlays/RouletteOverlayView').then((m) => ({
+ default: m.RouletteOverlayView,
+ }))
 );
 const GauntletOverlayView = lazy(() =>
-  import('./components/overlays/GauntletOverlayView').then((m) => ({
-    default: m.GauntletOverlayView,
-  }))
+ import('./components/overlays/GauntletOverlayView').then((m) => ({
+ default: m.GauntletOverlayView,
+ }))
 );
 const HypeOverlayView = lazy(() =>
-  import('./components/overlays/HypeOverlayView').then((m) => ({
-    default: m.HypeOverlayView,
-  }))
+ import('./components/overlays/HypeOverlayView').then((m) => ({
+ default: m.HypeOverlayView,
+ }))
 );
 
 const STORAGE_RECENT_PLAYERS = 'cops_tracker_recent_players_v1';
 const STORAGE_UI_LANG = 'cops_tracker_lang_v1';
 
 function loadStoredJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
+ try {
+ const raw = localStorage.getItem(key);
+ if (!raw) return fallback;
+ return JSON.parse(raw) as T;
+ } catch {
+ return fallback;
+ }
 }
 
 /** Isolated OBS Player Stats Overlay (zero shell chrome or AuthProvider) */
 function ObsOverlayRoute() {
-  const { copsUserId } = useParams<{ copsUserId: string }>();
-  const [searchParams] = useSearchParams();
-  const id = Number(copsUserId);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid player overlay ID.</div>;
-  }
-  return <ObsOverlayView copsUserId={id} transparent={searchParams.get('transparent') === '1'} />;
+ const { copsUserId } = useParams<{ copsUserId: string }>();
+ const [searchParams] = useSearchParams();
+ const id = Number(copsUserId);
+ if (!Number.isSafeInteger(id) || id <= 0) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid player overlay ID.</div>;
+ }
+ return <ObsOverlayView copsUserId={id} transparent={searchParams.get('transparent') === '1'} />;
 }
 
 /** Isolated OBS Viewer Queue Overlay (zero shell chrome or AuthProvider) */
 function QueueOverlayRoute() {
-  const { streamerId } = useParams<{ streamerId: string }>();
-  const [searchParams] = useSearchParams();
-  const id = Number(streamerId);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid queue overlay ID.</div>;
-  }
-  return <QueueOverlayView streamerId={id} overlayToken={searchParams.get('token') ?? ''} />;
+ const { streamerId } = useParams<{ streamerId: string }>();
+ const [searchParams] = useSearchParams();
+ const id = Number(streamerId);
+ if (!Number.isSafeInteger(id) || id <= 0) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid queue overlay ID.</div>;
+ }
+ return <QueueOverlayView streamerId={id} overlayToken={searchParams.get('token') ?? ''} />;
 }
 
 /** Isolated OBS Alert Widget Overlay (zero shell chrome or AuthProvider) */
 function AlertsOverlayRoute() {
-  const { streamerId } = useParams<{ streamerId: string }>();
-  const [searchParams] = useSearchParams();
-  const id = Number(streamerId);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid alert overlay ID.</div>;
-  }
-  return <AlertsOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
+ const { streamerId } = useParams<{ streamerId: string }>();
+ const [searchParams] = useSearchParams();
+ const id = Number(streamerId);
+ if (!Number.isSafeInteger(id) || id <= 0) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid alert overlay ID.</div>;
+ }
+ return <AlertsOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
 }
 
 function MarathonOverlayRoute() {
-  const { slug } = useParams<{ slug: string }>();
-  if (!slug) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid marathon slug.</div>;
-  }
-  return <MarathonOverlayView slug={slug} />;
+ const { slug } = useParams<{ slug: string }>();
+ if (!slug) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid marathon slug.</div>;
+ }
+ return <MarathonOverlayView slug={slug} />;
 }
 
 function DuelOverlayRoute() {
-  const { slug } = useParams<{ slug: string }>();
-  if (!slug) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid duel slug.</div>;
-  }
-  return <DuelOverlayView slug={slug} />;
+ const { slug } = useParams<{ slug: string }>();
+ if (!slug) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid duel slug.</div>;
+ }
+ return <DuelOverlayView slug={slug} />;
 }
 
 function RouletteOverlayRoute() {
-  const { streamerId } = useParams<{ streamerId: string }>();
-  const [searchParams] = useSearchParams();
-  const id = Number(streamerId);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid roulette overlay ID.</div>;
-  }
-  return <RouletteOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
+ const { streamerId } = useParams<{ streamerId: string }>();
+ const [searchParams] = useSearchParams();
+ const id = Number(streamerId);
+ if (!Number.isSafeInteger(id) || id <= 0) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid roulette overlay ID.</div>;
+ }
+ return <RouletteOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
 }
 
 function GauntletOverlayRoute() {
-  const { slug } = useParams<{ slug: string }>();
-  if (!slug) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid gauntlet slug.</div>;
-  }
-  return <GauntletOverlayView slug={slug} />;
+ const { slug } = useParams<{ slug: string }>();
+ if (!slug) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid gauntlet slug.</div>;
+ }
+ return <GauntletOverlayView slug={slug} />;
 }
 
 function HypeOverlayRoute() {
-  const { streamerId } = useParams<{ streamerId: string }>();
-  const [searchParams] = useSearchParams();
-  const id = Number(streamerId);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return <div className="p-4 font-mono text-xs text-red-400">Invalid hype overlay ID.</div>;
-  }
-  return <HypeOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
+ const { streamerId } = useParams<{ streamerId: string }>();
+ const [searchParams] = useSearchParams();
+ const id = Number(streamerId);
+ if (!Number.isSafeInteger(id) || id <= 0) {
+ return <div className="p-4 font-mono text-xs text-red-400">Invalid hype overlay ID.</div>;
+ }
+ return <HypeOverlayView streamerId={id} token={searchParams.get('token') ?? ''} />;
 }
 
 function AdminGuard({ onNotify }: { onNotify: (msg: string) => void }) {
-  const { account, authLoading, firebaseUser, signInWithGoogle } = useAuth();
+ const { account, authLoading, firebaseUser, signInWithGoogle } = useAuth();
 
-  if (authLoading) {
-    return (
-      <div className="h-48 animate-pulse rounded-xl border border-white/[0.08] bg-[#121720]" />
-    );
-  }
+ if (authLoading) {
+ return (
+ <div className="h-48 animate-pulse rounded-xl bg-surface pebble-card" />
+ );
+ }
 
-  if (!firebaseUser) {
-    return (
-      <div className="mx-auto max-w-md rounded-xl border border-white/[0.08] bg-[#121720] p-8 text-center space-y-4">
-        <ShieldAlert className="mx-auto h-9 w-9 text-amber-400" />
-        <h1 className="font-display text-2xl font-bold text-white">Admin Sign-In Required</h1>
-        <p className="text-xs text-slate-400">
-          Sign in with an authorized administrator account to access Ops Admin telemetry.
-        </p>
-        <button
-          type="button"
-          onClick={signInWithGoogle}
-          className="rounded-md bg-amber-500 px-4 py-2 text-xs font-semibold text-[#0A0D12] hover:bg-amber-400 cursor-pointer"
-        >
-          Sign In with Google
-        </button>
-      </div>
-    );
-  }
+ if (!firebaseUser) {
+ return (
+ <div className="mx-auto max-w-md rounded-xl bg-surface pebble-card p-8 text-center space-y-4">
+ <ShieldAlert className="mx-auto h-9 w-9 text-accent-text" />
+ <h1 className="font-display text-2xl font-bold text-white">Admin Sign-In Required</h1>
+ <p className="text-xs text-ink-2">
+ Sign in with an authorized administrator account to access Ops Admin telemetry.
+ </p>
+ <button
+ type="button"
+ onClick={signInWithGoogle}
+ className="rounded-md bg-accent-btn text-accent-btn-fg px-4 py-2 text-xs font-semibold hover:opacity-90 cursor-pointer"
+ >
+ Sign In with Google
+ </button>
+ </div>
+ );
+ }
 
-  if (!account?.isAdmin) {
-    return (
-      <div className="mx-auto max-w-md rounded-xl border border-red-500/25 bg-[#121720] p-8 text-center space-y-3">
-        <ShieldAlert className="mx-auto h-9 w-9 text-red-400" />
-        <h1 className="font-display text-2xl font-bold text-white">Restricted Console</h1>
-        <p className="text-xs text-slate-400">
-          Your account does not have administrator permissions for the Ops Admin console.
-        </p>
-        <Link
-          to="/"
-          className="inline-flex rounded-md border border-white/15 bg-[#0A0D12] px-4 py-2 text-xs font-semibold text-white hover:border-amber-500/40"
-        >
-          Return Home
-        </Link>
-      </div>
-    );
-  }
+ if (!account?.isAdmin) {
+ return (
+ <div className="mx-auto max-w-md rounded-xl border border-red-500/25 bg-surface pebble-card p-8 text-center space-y-3">
+ <ShieldAlert className="mx-auto h-9 w-9 text-red-400" />
+ <h1 className="font-display text-2xl font-bold text-white">Restricted Console</h1>
+ <p className="text-xs text-ink-2">
+ Your account does not have administrator permissions for the Ops Admin console.
+ </p>
+ <Link
+ to="/"
+ className="inline-flex rounded-md border border-transparent bg-inset px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+ >
+ Return Home
+ </Link>
+ </div>
+ );
+ }
 
-  return <AdminOpsView onNotify={onNotify} />;
+ return <AdminOpsView onNotify={onNotify} />;
 }
 
 function AnalyticsTracker() {
-  const location = useLocation();
+ const location = useLocation();
 
-  useEffect(() => {
-    initAnalytics();
-  }, []);
+ useEffect(() => {
+ initAnalytics();
+ }, []);
 
-  useEffect(() => {
-    trackPageView(location.pathname, document.title);
-  }, [location.pathname]);
+ useEffect(() => {
+ trackPageView(location.pathname, document.title);
+ }, [location.pathname]);
 
-  return null;
+ return null;
 }
 
 function AppShell() {
-  const { account } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
+ const { account } = useAuth();
+ const navigate = useNavigate();
+ const location = useLocation();
 
-  const [lang, setLang] = useState<UiLang>(() =>
-    normalizeUiLang(loadStoredJson<string>(STORAGE_UI_LANG, 'en'))
-  );
+ const [lang, setLang] = useState<UiLang>(() =>
+ normalizeUiLang(loadStoredJson<string>(STORAGE_UI_LANG, 'en'))
+ );
 
-  // Global API configuration & quota state
-  const [apiConfigured, setApiConfigured] = useState<boolean | null>(null);
-  const [rateLimit, setRateLimit] = useState<RateLimitInfo | null>(null);
+ // Global API configuration & quota state
+ const [apiConfigured, setApiConfigured] = useState<boolean | null>(null);
+ const [rateLimit, setRateLimit] = useState<RateLimitInfo | null>(null);
 
-  // Shared Server Directory, Top Players & Live Streamers
-  const [servers, setServers] = useState<ServerStatusMap>({});
-  const [serversLoading, setServersLoading] = useState<boolean>(false);
-  const [serversLastCheckedAt, setServersLastCheckedAt] = useState<number | null>(null);
+ // Shared Server Directory, Top Players & Live Streamers
+ const [servers, setServers] = useState<ServerStatusMap>({});
+ const [serversLoading, setServersLoading] = useState<boolean>(false);
+ const [serversLastCheckedAt, setServersLastCheckedAt] = useState<number | null>(null);
 
-  const [topPlayers, setTopPlayers] = useState<LeaderboardEntry[]>([]);
-  const [topPlayersLoading, setTopPlayersLoading] = useState<boolean>(false);
-  const [topPlayersError, setTopPlayersError] = useState<{
-    title: string;
-    message: string;
-    code: string;
-  } | null>(null);
+ const [topPlayers, setTopPlayers] = useState<LeaderboardEntry[]>([]);
+ const [topPlayersLoading, setTopPlayersLoading] = useState<boolean>(false);
+ const [topPlayersError, setTopPlayersError] = useState<{
+ title: string;
+ message: string;
+ code: string;
+ } | null>(null);
 
-  const [liveStreamers, setLiveStreamers] = useState<LiveStreamerItem[]>([]);
+ const [liveStreamers, setLiveStreamers] = useState<LiveStreamerItem[]>([]);
 
-  // Quick-search & recent players state
-  const [searching, setSearching] = useState<boolean>(false);
-  const [searchError, setSearchError] = useState<{
-    title: string;
-    message: string;
-    code: string;
-  } | null>(null);
-  const [recentPlayers, setRecentPlayers] = useState<RecentPlayer[]>(() =>
-    loadStoredJson<RecentPlayer[]>(STORAGE_RECENT_PLAYERS, [])
-  );
+ // Quick-search & recent players state
+ const [searching, setSearching] = useState<boolean>(false);
+ const [searchError, setSearchError] = useState<{
+ title: string;
+ message: string;
+ code: string;
+ } | null>(null);
+ const [recentPlayers, setRecentPlayers] = useState<RecentPlayer[]>(() =>
+ loadStoredJson<RecentPlayer[]>(STORAGE_RECENT_PLAYERS, [])
+ );
 
-  // Transient toast message
-  const [toast, setToast] = useState<string | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
+ // Transient toast message
+ const [toast, setToast] = useState<string | null>(null);
+ const toastTimerRef = useRef<number | null>(null);
 
-  const notify = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-    }, 3400);
-  }, []);
+ const notify = useCallback((message: string) => {
+ setToast(message);
+ if (toastTimerRef.current) {
+ window.clearTimeout(toastTimerRef.current);
+ }
+ toastTimerRef.current = window.setTimeout(() => {
+ setToast(null);
+ }, 3400);
+ }, []);
 
-  // Scroll to top on top-level route transitions
-  const prevTopSegmentRef = useRef<string>('');
-  useEffect(() => {
-    const topSeg = location.pathname.split('/')[1] ?? '';
-    if (prevTopSegmentRef.current !== topSeg) {
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-      prevTopSegmentRef.current = topSeg;
-    }
-    setSearchError(null);
-  }, [location.pathname]);
+ // Scroll to top on top-level route transitions
+ const prevTopSegmentRef = useRef<string>('');
+ useEffect(() => {
+ const topSeg = location.pathname.split('/')[1] ?? '';
+ if (prevTopSegmentRef.current !== topSeg) {
+ window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+ prevTopSegmentRef.current = topSeg;
+ }
+ setSearchError(null);
+ }, [location.pathname]);
 
-  useEffect(() => {
-    return subscribeRateLimit((info) => setRateLimit(info));
-  }, []);
+ useEffect(() => {
+ return subscribeRateLimit((info) => setRateLimit(info));
+ }, []);
 
-  useEffect(() => {
-    applyDocumentLocale(lang);
-    try {
-      localStorage.setItem(STORAGE_UI_LANG, JSON.stringify(lang));
-    } catch {
-      // Ignore
-    }
-  }, [lang]);
+ useEffect(() => {
+ applyDocumentLocale(lang);
+ try {
+ localStorage.setItem(STORAGE_UI_LANG, JSON.stringify(lang));
+ } catch {
+ // Ignore
+ }
+ }, [lang]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_RECENT_PLAYERS, JSON.stringify(recentPlayers.slice(0, 12)));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [recentPlayers]);
+ useEffect(() => {
+ try {
+ localStorage.setItem(STORAGE_RECENT_PLAYERS, JSON.stringify(recentPlayers.slice(0, 12)));
+ } catch {
+ // Ignore storage quota errors
+ }
+ }, [recentPlayers]);
 
-  const loadServers = useCallback(async () => {
-    setServersLoading(true);
-    try {
-      const data = await fetchServerStatus();
-      setServers(data ?? {});
-      setServersLastCheckedAt(Date.now());
-    } catch {
-      // Non-fatal
-    } finally {
-      setServersLoading(false);
-    }
-  }, []);
+ const loadServers = useCallback(async () => {
+ setServersLoading(true);
+ try {
+ const data = await fetchServerStatus();
+ setServers(data ?? {});
+ setServersLastCheckedAt(Date.now());
+ } catch {
+ // Non-fatal
+ } finally {
+ setServersLoading(false);
+ }
+ }, []);
 
-  const loadTopPlayers = useCallback(async () => {
-    setTopPlayersLoading(true);
-    setTopPlayersError(null);
-    try {
-      const data = await fetchLeaderboard('mmr', 1);
-      setTopPlayers(data.entries ?? []);
-    } catch (err) {
-      setTopPlayersError(getHumanErrorMessage(err));
-    } finally {
-      setTopPlayersLoading(false);
-    }
-  }, []);
+ const loadTopPlayers = useCallback(async () => {
+ setTopPlayersLoading(true);
+ setTopPlayersError(null);
+ try {
+ const data = await fetchLeaderboard('mmr', 1);
+ setTopPlayers(data.entries ?? []);
+ } catch (err) {
+ setTopPlayersError(getHumanErrorMessage(err));
+ } finally {
+ setTopPlayersLoading(false);
+ }
+ }, []);
 
-  const loadLiveStreamers = useCallback(async () => {
-    try {
-      const data = await fetchLiveDirectory();
-      setLiveStreamers(data.live ?? []);
-    } catch {
-      // Non-fatal
-    }
-  }, []);
+ const loadLiveStreamers = useCallback(async () => {
+ try {
+ const data = await fetchLiveDirectory();
+ setLiveStreamers(data.live ?? []);
+ } catch {
+ // Non-fatal
+ }
+ }, []);
 
-  const refreshOverview = useCallback(async () => {
-    try {
-      const health = await checkApiHealth();
-      setApiConfigured(health.configured);
-      if (health.configured) {
-        await Promise.all([loadServers(), loadTopPlayers(), loadLiveStreamers()]);
-      }
-    } catch {
-      setApiConfigured(false);
-    }
-  }, [loadServers, loadTopPlayers, loadLiveStreamers]);
+ const refreshOverview = useCallback(async () => {
+ try {
+ const health = await checkApiHealth();
+ setApiConfigured(health.configured);
+ if (health.configured) {
+ await Promise.all([loadServers(), loadTopPlayers(), loadLiveStreamers()]);
+ }
+ } catch {
+ setApiConfigured(false);
+ }
+ }, [loadServers, loadTopPlayers, loadLiveStreamers]);
 
-  useEffect(() => {
-    refreshOverview();
+ useEffect(() => {
+ refreshOverview();
 
-    let liveTimer: number | null = null;
-    const startPolling = () => {
-      if (liveTimer !== null || document.hidden) return;
-      liveTimer = window.setInterval(() => {
-        if (!document.hidden) {
-          void loadLiveStreamers();
-        }
-      }, 90_000);
-    };
-    const stopPolling = () => {
-      if (liveTimer !== null) {
-        window.clearInterval(liveTimer);
-        liveTimer = null;
-      }
-    };
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        stopPolling();
-      } else {
-        void loadLiveStreamers();
-        startPolling();
-      }
-    };
+ let liveTimer: number | null = null;
+ const startPolling = () => {
+ if (liveTimer !== null || document.hidden) return;
+ liveTimer = window.setInterval(() => {
+ if (!document.hidden) {
+ void loadLiveStreamers();
+ }
+ }, 90_000);
+ };
+ const stopPolling = () => {
+ if (liveTimer !== null) {
+ window.clearInterval(liveTimer);
+ liveTimer = null;
+ }
+ };
+ const handleVisibilityChange = () => {
+ if (document.hidden) {
+ stopPolling();
+ } else {
+ void loadLiveStreamers();
+ startPolling();
+ }
+ };
 
-    startPolling();
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      stopPolling();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [refreshOverview, loadLiveStreamers]);
+ startPolling();
+ document.addEventListener('visibilitychange', handleVisibilityChange);
+ return () => {
+ stopPolling();
+ document.removeEventListener('visibilitychange', handleVisibilityChange);
+ };
+ }, [refreshOverview, loadLiveStreamers]);
 
-  const recordRecentPlayer = useCallback((profile: Profile) => {
-    const entry: RecentPlayer = {
-      userId: profile.basic_info.user_id,
-      name: profile.basic_info.name,
-      clanTag: profile.clan?.basic_info?.tag,
-      mmr: profile.stats?.ranked?.mmr,
-      rank: profile.stats?.ranked?.rank,
-      searchedAt: Date.now(),
-    };
-    setRecentPlayers((prev) =>
-      [entry, ...prev.filter((item) => item.userId !== entry.userId)].slice(0, 12)
-    );
-  }, []);
+ const recordRecentPlayer = useCallback((profile: Profile) => {
+ const entry: RecentPlayer = {
+ userId: profile.basic_info.user_id,
+ name: profile.basic_info.name,
+ clanTag: profile.clan?.basic_info?.tag,
+ mmr: profile.stats?.ranked?.mmr,
+ rank: profile.stats?.ranked?.rank,
+ searchedAt: Date.now(),
+ };
+ setRecentPlayers((prev) =>
+ [entry, ...prev.filter((item) => item.userId !== entry.userId)].slice(0, 12)
+ );
+ }, []);
 
-  const handleQuickSearch = useCallback(
-    async (query: string) => {
-      const trimmed = query.trim();
-      if (!trimmed) return;
-      setSearchError(null);
-      if (/^\d+$/.test(trimmed)) {
-        trackEvent('player_search', { query_type: 'id' });
-        navigate(`/p/${trimmed}`);
-        return;
-      }
-      setSearching(true);
-      try {
-        const prof = await lookupSinglePlayer(trimmed);
-        trackEvent('player_search', { query_type: 'ign' });
-        recordRecentPlayer(prof);
-        navigate(`/p/${prof.basic_info.user_id}`);
-      } catch (err) {
-        const human = getHumanErrorMessage(err);
-        setSearchError(human);
-        notify(human.message);
-      } finally {
-        setSearching(false);
-      }
-    },
-    [navigate, recordRecentPlayer, notify]
-  );
+ const handleQuickSearch = useCallback(
+ async (query: string) => {
+ const trimmed = query.trim();
+ if (!trimmed) return;
+ setSearchError(null);
+ if (/^\d+$/.test(trimmed)) {
+ trackEvent('player_search', { query_type: 'id' });
+ navigate(`/p/${trimmed}`);
+ return;
+ }
+ setSearching(true);
+ try {
+ const prof = await lookupSinglePlayer(trimmed);
+ trackEvent('player_search', { query_type: 'ign' });
+ recordRecentPlayer(prof);
+ navigate(`/p/${prof.basic_info.user_id}`);
+ } catch (err) {
+ const human = getHumanErrorMessage(err);
+ setSearchError(human);
+ notify(human.message);
+ } finally {
+ setSearching(false);
+ }
+ },
+ [navigate, recordRecentPlayer, notify]
+ );
 
-  const handleSelectPlayerId = useCallback(
-    (userId: number) => {
-      navigate(`/p/${userId}`);
-    },
-    [navigate]
-  );
+ const handleSelectPlayerId = useCallback(
+ (userId: number) => {
+ navigate(`/p/${userId}`);
+ },
+ [navigate]
+ );
 
-  const i18nValue = {
-    lang,
-    dir: (lang === 'ar' ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
-    setLang,
-    t: (key: string, vars?: Record<string, string | number>) => translateKey(lang, key, vars),
-  };
+ const i18nValue = {
+ lang,
+ dir: (lang === 'ar' ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
+ setLang,
+ t: (key: string, vars?: Record<string, string | number>) => translateKey(lang, key, vars),
+ };
 
-  const isApiDegraded =
-    apiConfigured === false || (rateLimit !== null && rateLimit.remaining === 0);
+ const isApiDegraded =
+ apiConfigured === false || (rateLimit !== null && rateLimit.remaining === 0);
 
-  const apiBannerNode = isApiDegraded ? (
-    <div className="mb-3">
-      <ApiBanner
-        title={
-          apiConfigured === false
-            ? 'Critical Ops API unavailable'
-            : 'Rate limit reached'
-        }
-        message={
-          apiConfigured === false
-            ? 'Live stats lookups are temporarily degraded. Cached data remains accessible.'
-            : 'API quota is temporarily exhausted. Requests will resume shortly.'
-        }
-        code={apiConfigured === false ? 'api_key_not_configured' : 'rate_limited'}
-        variant="warning"
-        onRetry={refreshOverview}
-      />
-    </div>
-  ) : null;
+ const apiBannerNode = isApiDegraded ? (
+ <div className="mb-3">
+ <ApiBanner
+ title={
+ apiConfigured === false
+ ? 'Critical Ops API unavailable'
+ : 'Rate limit reached'
+ }
+ message={
+ apiConfigured === false
+ ? 'Live stats lookups are temporarily degraded. Cached data remains accessible.'
+ : 'API quota is temporarily exhausted. Requests will resume shortly.'
+ }
+ code={apiConfigured === false ? 'api_key_not_configured' : 'rate_limited'}
+ variant="warning"
+ onRetry={refreshOverview}
+ />
+ </div>
+ ) : null;
 
-  return (
-    <I18nContext.Provider value={i18nValue}>
-      <AnalyticsTracker />
-      <FleetAppShell
-        lang={lang}
-        onChangeLang={setLang}
-        liveStreamers={liveStreamers}
-        recentPlayers={recentPlayers}
-        servers={servers}
-        serversLoading={serversLoading}
-        onQuickSearch={handleQuickSearch}
-        banners={apiBannerNode}
-      >
-        <RouteErrorBoundary>
-          <Suspense fallback={<PageSkeleton />}>
-            <Routes>
-          <Route
-            path="/"
-            element={
-              <OverviewView
-                apiConfigured={apiConfigured}
-                servers={servers}
-                serversLoading={serversLoading}
-                topPlayers={topPlayers}
-                topPlayersLoading={topPlayersLoading}
-                topPlayersError={topPlayersError}
-                liveStreamers={liveStreamers}
-                rateLimit={rateLimit}
-                recentPlayers={recentPlayers}
-                searchError={searchError}
-                searching={searching}
-                onSearchPlayer={handleQuickSearch}
-                onSelectPlayerId={handleSelectPlayerId}
-                onRefreshOverview={refreshOverview}
-              />
-            }
-          />
+ return (
+ <I18nContext.Provider value={i18nValue}>
+ <AnalyticsTracker />
+ <FleetAppShell
+ lang={lang}
+ onChangeLang={setLang}
+ liveStreamers={liveStreamers}
+ recentPlayers={recentPlayers}
+ servers={servers}
+ serversLoading={serversLoading}
+ onQuickSearch={handleQuickSearch}
+ banners={apiBannerNode}
+ >
+ <RouteErrorBoundary>
+ <Suspense fallback={<PageSkeleton />}>
+ <Routes>
+ <Route
+ path="/"
+ element={
+ <OverviewView
+ apiConfigured={apiConfigured}
+ servers={servers}
+ serversLoading={serversLoading}
+ topPlayers={topPlayers}
+ topPlayersLoading={topPlayersLoading}
+ topPlayersError={topPlayersError}
+ liveStreamers={liveStreamers}
+ rateLimit={rateLimit}
+ recentPlayers={recentPlayers}
+ searchError={searchError}
+ searching={searching}
+ onSearchPlayer={handleQuickSearch}
+ onSelectPlayerId={handleSelectPlayerId}
+ onRefreshOverview={refreshOverview}
+ />
+ }
+ />
 
-          {/* Modular 4-Tab Player Profile */}
-          <Route
-            path="/p/:copsUserId"
-            element={
-              <PlayerProfileLayout onRecordRecent={recordRecentPlayer} onNotify={notify} />
-            }
-          >
-            <Route index element={<ProfileOverviewTab />} />
-            <Route path="matches" element={<ProfileMatchesTab />} />
-            <Route path="arsenal" element={<ProfileArsenalTab />} />
-            <Route path="goals" element={<ProfileGoalsTab />} />
-          </Route>
+ {/* Modular 4-Tab Player Profile */}
+ <Route
+ path="/p/:copsUserId"
+ element={
+ <PlayerProfileLayout onRecordRecent={recordRecentPlayer} onNotify={notify} />
+ }
+ >
+ <Route index element={<ProfileOverviewTab />} />
+ <Route path="matches" element={<ProfileMatchesTab />} />
+ <Route path="arsenal" element={<ProfileArsenalTab />} />
+ <Route path="goals" element={<ProfileGoalsTab />} />
+ </Route>
 
-          {/* Dedicated Shareable Match Detail */}
-          <Route path="/match/:matchId" element={<MatchDetailView onNotify={notify} />} />
+ {/* Dedicated Shareable Match Detail */}
+ <Route path="/match/:matchId" element={<MatchDetailView onNotify={notify} />} />
 
-          {/* Leaderboards Hub (3-tab unified layout) */}
-          <Route
-            path="/leaderboards"
-            element={<LeaderboardsLayout lang={lang} onNotify={notify} />}
-          />
-          <Route
-            path="/leaderboards/global"
-            element={<RedirectKeepSearch to="/leaderboards?scope=official" />}
-          />
-          <Route
-            path="/leaderboards/india"
-            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=india" />}
-          />
-          <Route
-            path="/leaderboards/sea"
-            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=sea" />}
-          />
-          <Route
-            path="/leaderboards/eu"
-            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=eu" />}
-          />
-          <Route
-            path="/leaderboards/na"
-            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=na" />}
-          />
-          <Route
-            path="/leaderboards/community"
-            element={<RedirectKeepSearch to="/leaderboards?scope=community" />}
-          />
-          <Route
-            path="/leaderboards/clans"
-            element={<RedirectKeepSearch to="/clans" />}
-          />
-          <Route
-            path="/leaderboards/hall-of-fame"
-            element={<RedirectKeepSearch to="/leaderboards?tab=hall-of-fame" />}
-          />
+ {/* Leaderboards Hub (3-tab unified layout) */}
+ <Route
+ path="/leaderboards"
+ element={<LeaderboardsLayout lang={lang} onNotify={notify} />}
+ />
+ <Route
+ path="/leaderboards/global"
+ element={<RedirectKeepSearch to="/leaderboards?scope=official" />}
+ />
+ <Route
+ path="/leaderboards/india"
+ element={<RedirectKeepSearch to="/leaderboards?scope=community&region=india" />}
+ />
+ <Route
+ path="/leaderboards/sea"
+ element={<RedirectKeepSearch to="/leaderboards?scope=community&region=sea" />}
+ />
+ <Route
+ path="/leaderboards/eu"
+ element={<RedirectKeepSearch to="/leaderboards?scope=community&region=eu" />}
+ />
+ <Route
+ path="/leaderboards/na"
+ element={<RedirectKeepSearch to="/leaderboards?scope=community&region=na" />}
+ />
+ <Route
+ path="/leaderboards/community"
+ element={<RedirectKeepSearch to="/leaderboards?scope=community" />}
+ />
+ <Route
+ path="/leaderboards/clans"
+ element={<RedirectKeepSearch to="/clans" />}
+ />
+ <Route
+ path="/leaderboards/hall-of-fame"
+ element={<RedirectKeepSearch to="/leaderboards?tab=hall-of-fame" />}
+ />
 
-          {/* Live Streamer Showcase */}
-          <Route
-            path="/live"
-            element={
-              <LiveShowcaseView
-                onSelectPlayerId={handleSelectPlayerId}
-                onOpenAccount={() => navigate('/account')}
-                onOpenStreamerStudio={() => navigate('/studio/profile')}
-                onNotify={notify}
-              />
-            }
-          />
-          <Route
-            path="/live/:streamerSlug"
-            element={
-              <LiveShowcaseView
-                onSelectPlayerId={handleSelectPlayerId}
-                onOpenAccount={() => navigate('/account')}
-                onOpenStreamerStudio={() => navigate('/studio/profile')}
-                onNotify={notify}
-              />
-            }
-          />
+ {/* Live Streamer Showcase */}
+ <Route
+ path="/live"
+ element={
+ <LiveShowcaseView
+ onSelectPlayerId={handleSelectPlayerId}
+ onOpenAccount={() => navigate('/account')}
+ onOpenStreamerStudio={() => navigate('/studio/profile')}
+ onNotify={notify}
+ />
+ }
+ />
+ <Route
+ path="/live/:streamerSlug"
+ element={
+ <LiveShowcaseView
+ onSelectPlayerId={handleSelectPlayerId}
+ onOpenAccount={() => navigate('/account')}
+ onOpenStreamerStudio={() => navigate('/studio/profile')}
+ onNotify={notify}
+ />
+ }
+ />
 
-          {/* Standalone Compete Pages */}
-          <Route path="/clans" element={<ClansDirectoryView />} />
-          <Route path="/lfg" element={<LfgBoardView lang={lang} onNotify={notify} />} />
-          <Route path="/squads" element={<SquadsView lang={lang} onNotify={notify} />} />
+ {/* Standalone Compete Pages */}
+ <Route path="/clans" element={<ClansDirectoryView />} />
+ <Route path="/lfg" element={<LfgBoardView lang={lang} onNotify={notify} />} />
+ <Route path="/squads" element={<SquadsView lang={lang} onNotify={notify} />} />
 
-          {/* Arena Hub */}
-          <Route path="/arena" element={<ArenaLayout />}>
-            <Route index element={<PredictionsArenaView onNotify={notify} />} />
-            <Route path="predictions" element={<PredictionsArenaView onNotify={notify} />} />
-            <Route path="challenges" element={<ChallengesArenaView onNotify={notify} />} />
-            <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
-          </Route>
+ {/* Arena Hub */}
+ <Route path="/arena" element={<ArenaLayout />}>
+ <Route index element={<PredictionsArenaView onNotify={notify} />} />
+ <Route path="predictions" element={<PredictionsArenaView onNotify={notify} />} />
+ <Route path="challenges" element={<ChallengesArenaView onNotify={notify} />} />
+ <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
+ </Route>
 
-          {/* Public Creators Landing */}
-          <Route path="/creators" element={<CreatorsLandingView />} />
+ {/* Public Creators Landing */}
+ <Route path="/creators" element={<CreatorsLandingView />} />
 
-          {/* Legacy Community Redirects */}
-          <Route path="/community" element={<RedirectKeepSearch to="/squads" />} />
-          <Route path="/community/squads" element={<RedirectKeepSearch to="/squads" />} />
-          <Route path="/community/vault" element={<RedirectKeepSearch to="/squads" />} />
-          <Route path="/community/lfg" element={<RedirectKeepSearch to="/lfg" />} />
-          <Route
-            path="/community/predictions"
-            element={<RedirectKeepSearch to="/arena/predictions" />}
-          />
-          <Route path="/community/shop" element={<RedirectKeepSearch to="/arena/shop" />} />
-          <Route
-            path="/community/challenges"
-            element={<RedirectKeepSearch to="/arena/challenges" />}
-          />
+ {/* Legacy Community Redirects */}
+ <Route path="/community" element={<RedirectKeepSearch to="/squads" />} />
+ <Route path="/community/squads" element={<RedirectKeepSearch to="/squads" />} />
+ <Route path="/community/vault" element={<RedirectKeepSearch to="/squads" />} />
+ <Route path="/community/lfg" element={<RedirectKeepSearch to="/lfg" />} />
+ <Route
+ path="/community/predictions"
+ element={<RedirectKeepSearch to="/arena/predictions" />}
+ />
+ <Route path="/community/shop" element={<RedirectKeepSearch to="/arena/shop" />} />
+ <Route
+ path="/community/challenges"
+ element={<RedirectKeepSearch to="/arena/challenges" />}
+ />
 
-          {/* Phase 3A & 3B: Queue Heatmap & Meta, Clan Scouting, Tournaments, Season Recaps, Developers */}
-          <Route path="/meta" element={<MetaView />} />
-          <Route path="/meta/weapons" element={<MetaView />} />
-          <Route path="/meta/maps" element={<MetaView />} />
-          <Route path="/clan/:clanId" element={<ClanDetailView />} />
-          <Route path="/tournaments" element={<TournamentsView />} />
-          <Route path="/tournaments/:slug" element={<TournamentDetailView />} />
-          <Route path="/seasons/:seasonNumber" element={<SeasonRecapView />} />
-          <Route path="/developers" element={<DevelopersView />} />
-          <Route path="/terms" element={<TermsView />} />
-          <Route path="/privacy" element={<PrivacyView />} />
+ {/* Phase 3A & 3B: Queue Heatmap & Meta, Clan Scouting, Tournaments, Season Recaps, Developers */}
+ <Route path="/meta" element={<MetaView />} />
+ <Route path="/meta/weapons" element={<MetaView />} />
+ <Route path="/meta/maps" element={<MetaView />} />
+ <Route path="/clan/:clanId" element={<ClanDetailView />} />
+ <Route path="/tournaments" element={<TournamentsView />} />
+ <Route path="/tournaments/:slug" element={<TournamentDetailView />} />
+ <Route path="/seasons/:seasonNumber" element={<SeasonRecapView />} />
+ <Route path="/developers" element={<DevelopersView />} />
+ <Route path="/terms" element={<TermsView />} />
+ <Route path="/privacy" element={<PrivacyView />} />
 
-          {/* Shareable Squad Detail */}
-          <Route
-            path="/squad/:slug"
-            element={
-              <SquadView
-                onBack={() => navigate('/community/squads')}
-                onSelectPlayerId={handleSelectPlayerId}
-                onNotify={notify}
-              />
-            }
-          />
+ {/* Shareable Squad Detail */}
+ <Route
+ path="/squad/:slug"
+ element={
+ <SquadView
+ onBack={() => navigate('/community/squads')}
+ onSelectPlayerId={handleSelectPlayerId}
+ onNotify={notify}
+ />
+ }
+ />
 
-          {/* Tools: Compare, Standing Checker, Live Server Status */}
-          <Route
-            path="/compare"
-            element={
-              <CompareView
-                recentPlayers={recentPlayers}
-                onSelectPlayerId={handleSelectPlayerId}
-              />
-            }
-          />
-          <Route path="/tools/standing" element={<StandingCheckerView />} />
-          <Route
-            path="/servers"
-            element={
-              <ServerStatusView
-                servers={servers}
-                serversLoading={serversLoading}
-                lastCheckedAt={serversLastCheckedAt}
-                onRefreshServers={loadServers}
-              />
-            }
-          />
-          <Route path="/rooms" element={<RedirectKeepSearch to="/servers" />} />
+ {/* Tools: Compare, Standing Checker, Live Server Status */}
+ <Route
+ path="/compare"
+ element={
+ <CompareView
+ recentPlayers={recentPlayers}
+ onSelectPlayerId={handleSelectPlayerId}
+ />
+ }
+ />
+ <Route path="/tools/standing" element={<StandingCheckerView />} />
+ <Route
+ path="/servers"
+ element={
+ <ServerStatusView
+ servers={servers}
+ serversLoading={serversLoading}
+ lastCheckedAt={serversLastCheckedAt}
+ onRefreshServers={loadServers}
+ />
+ }
+ />
+ <Route path="/rooms" element={<RedirectKeepSearch to="/servers" />} />
 
-          {/* Modular 5-Tab Streamer Studio */}
-          <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
-            <Route index element={<Navigate to="profile" replace />} />
-            <Route path="dashboard" element={<Navigate to="/studio/profile" replace />} />
-            <Route path="profile" element={<StudioProfileTab />} />
-            <Route path="queue" element={<StudioQueueTab />} />
-            <Route path="overlays" element={<StudioOverlaysTab />} />
-            <Route path="vods" element={<StudioVodsTab />} />
-            <Route path="engagement" element={<StudioEngagementTab />} />
-          </Route>
+ {/* Modular 5-Tab Streamer Studio */}
+ <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
+ <Route index element={<Navigate to="profile" replace />} />
+ <Route path="dashboard" element={<Navigate to="/studio/profile" replace />} />
+ <Route path="profile" element={<StudioProfileTab />} />
+ <Route path="queue" element={<StudioQueueTab />} />
+ <Route path="overlays" element={<StudioOverlaysTab />} />
+ <Route path="vods" element={<StudioVodsTab />} />
+ <Route path="engagement" element={<StudioEngagementTab />} />
+ </Route>
 
-          {/* Account & IGN Verification */}
-          <Route
-            path="/account"
-            element={
-              <AccountProfileView
-                onSelectPlayerId={handleSelectPlayerId}
-                onOpenAdmin={account?.isAdmin ? () => navigate('/admin') : undefined}
-                onNotify={notify}
-              />
-            }
-          />
+ {/* Account & IGN Verification */}
+ <Route
+ path="/account"
+ element={
+ <AccountProfileView
+ onSelectPlayerId={handleSelectPlayerId}
+ onOpenAdmin={account?.isAdmin ? () => navigate('/admin') : undefined}
+ onNotify={notify}
+ />
+ }
+ />
 
-          {/* Ops Admin Console */}
-          <Route path="/admin" element={<AdminGuard onNotify={notify} />} />
+ {/* Ops Admin Console */}
+ <Route path="/admin" element={<AdminGuard onNotify={notify} />} />
 
-          {/* 404 Catch-All */}
-          <Route path="*" element={<NotFoundView />} />
-        </Routes>
-          </Suspense>
-        </RouteErrorBoundary>
-      </FleetAppShell>
+ {/* 404 Catch-All */}
+ <Route path="*" element={<NotFoundView />} />
+ </Routes>
+ </Suspense>
+ </RouteErrorBoundary>
+ </FleetAppShell>
 
-      <PWAInstallBanner />
+ <PWAInstallBanner />
 
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pebble-card fixed bottom-20 right-5 z-50 max-w-sm rounded-row bg-surface px-4 py-3 text-xs font-medium text-ink shadow-pop md:bottom-5"
-        >
-          {toast}
-        </div>
-      )}
-    </I18nContext.Provider>
-  );
+ {toast && (
+ <div
+ role="status"
+ aria-live="polite"
+ className="pebble-card fixed bottom-20 right-5 z-50 max-w-sm rounded-row bg-surface px-4 py-3 text-xs font-medium text-ink shadow-pop md:bottom-5"
+ >
+ {toast}
+ </div>
+ )}
+ </I18nContext.Provider>
+ );
 }
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        {/* Standalone OBS Overlays — completely isolated from AuthProvider, AppShell, Footer & Analytics */}
-        <Route
-          path="/overlay/alerts/:streamerId"
-          element={
-            <Suspense fallback={null}>
-              <AlertsOverlayRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/overlay/queue/:streamerId"
-          element={
-            <Suspense fallback={null}>
-              <QueueOverlayRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/overlay/marathon/:slug"
-          element={
-            <Suspense fallback={null}>
-              <MarathonOverlayRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/overlay/duel/:slug"
-          element={
-            <Suspense fallback={null}>
-              <DuelOverlayRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/overlay/roulette/:streamerId"
-          element={
-            <Suspense fallback={null}>
-              <RouletteOverlayRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/overlay/gauntlet/:slug"
-          element={
-            <Suspense fallback={null}>
-              <GauntletOverlayRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/overlay/hype/:streamerId"
-          element={
-            <Suspense fallback={null}>
-              <HypeOverlayRoute />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/overlay/:copsUserId"
-          element={
-            <Suspense fallback={null}>
-              <ObsOverlayRoute />
-            </Suspense>
-          }
-        />
+ return (
+ <BrowserRouter>
+ <Routes>
+ {/* Standalone OBS Overlays — completely isolated from AuthProvider, AppShell, Footer & Analytics */}
+ <Route
+ path="/overlay/alerts/:streamerId"
+ element={
+ <Suspense fallback={null}>
+ <AlertsOverlayRoute />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/overlay/queue/:streamerId"
+ element={
+ <Suspense fallback={null}>
+ <QueueOverlayRoute />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/overlay/marathon/:slug"
+ element={
+ <Suspense fallback={null}>
+ <MarathonOverlayRoute />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/overlay/duel/:slug"
+ element={
+ <Suspense fallback={null}>
+ <DuelOverlayRoute />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/overlay/roulette/:streamerId"
+ element={
+ <Suspense fallback={null}>
+ <RouletteOverlayRoute />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/overlay/gauntlet/:slug"
+ element={
+ <Suspense fallback={null}>
+ <GauntletOverlayRoute />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/overlay/hype/:streamerId"
+ element={
+ <Suspense fallback={null}>
+ <HypeOverlayRoute />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/overlay/:copsUserId"
+ element={
+ <Suspense fallback={null}>
+ <ObsOverlayRoute />
+ </Suspense>
+ }
+ />
 
-        {/* Standalone Embeddable Iframe Widgets — zero AppShell/Footer/AuthProvider */}
-        <Route
-          path="/embed/player/:copsUserId"
-          element={
-            <Suspense fallback={null}>
-              <EmbedPlayerView />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/embed/clan/:clanId"
-          element={
-            <Suspense fallback={null}>
-              <EmbedClanView />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/embed/leaderboard"
-          element={
-            <Suspense fallback={null}>
-              <EmbedLeaderboardView />
-            </Suspense>
-          }
-        />
+ {/* Standalone Embeddable Iframe Widgets — zero AppShell/Footer/AuthProvider */}
+ <Route
+ path="/embed/player/:copsUserId"
+ element={
+ <Suspense fallback={null}>
+ <EmbedPlayerView />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/embed/clan/:clanId"
+ element={
+ <Suspense fallback={null}>
+ <EmbedClanView />
+ </Suspense>
+ }
+ />
+ <Route
+ path="/embed/leaderboard"
+ element={
+ <Suspense fallback={null}>
+ <EmbedLeaderboardView />
+ </Suspense>
+ }
+ />
 
-        {/* Main Application Shell */}
-        <Route
-          path="*"
-          element={
-            <AuthProvider>
-              <AppShell />
-            </AuthProvider>
-          }
-        />
-      </Routes>
-    </BrowserRouter>
-  );
+ {/* Main Application Shell */}
+ <Route
+ path="*"
+ element={
+ <AuthProvider>
+ <AppShell />
+ </AuthProvider>
+ }
+ />
+ </Routes>
+ </BrowserRouter>
+ );
 }

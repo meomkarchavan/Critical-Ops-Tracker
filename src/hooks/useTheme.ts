@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 export type Theme = 'dark' | 'light';
 
 export const LIGHT_THEME_ENABLED =
-  import.meta.env.VITE_ENABLE_LIGHT_THEME === 'true';
+  import.meta.env.VITE_ENABLE_LIGHT_THEME !== 'false';
 
 const STORAGE_KEY = 'copshub-theme';
 const listeners = new Set<() => void>();
