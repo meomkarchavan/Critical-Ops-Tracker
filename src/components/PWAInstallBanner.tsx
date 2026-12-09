@@ -96,7 +96,7 @@ export function PWAInstallBanner() {
  <div
  role="status"
  aria-live="polite"
- className="pebble-card fixed bottom-16 right-6 z-40 w-[calc(100%-2rem)] max-w-xs rounded-card bg-surface p-3 shadow-pop"
+ className="pebble-card fixed inset-x-4 bottom-20 z-40 rounded-card bg-surface p-3 shadow-pop md:inset-x-auto md:right-6 md:bottom-16 md:w-full md:max-w-xs"
  >
  <div className="flex items-center justify-between gap-3">
  <div className="flex min-w-0 items-center gap-2.5">

@@ -121,7 +121,7 @@ export function AppShell({
  const isAdmin = Boolean(account?.isAdmin);
 
  return (
- <div className="min-h-dvh bg-app text-ink lg:bg-stage lg:p-3">
+ <div className="min-h-dvh bg-app text-ink lg:bg-stage lg:p-0 md:p-3">
  <a
  href="#main"
  className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-accent-btn focus:px-4 focus:py-2 focus:text-[13px] focus:font-medium focus:text-accent-btn-fg"
@@ -140,7 +140,7 @@ export function AppShell({
 
  {banners ? <div className="px-4 lg:px-6">{banners}</div> : null}
 
- <div className="flex flex-1 gap-4 px-4 pt-2 lg:px-6">
+ <div className="flex flex-1 lg:gap-4 px-4 pt-2 lg:px-6">
  <LeftRail
  liveCount={liveStreamers.length}
  isStreamer={isStreamer}
@@ -175,7 +175,7 @@ export function AppShell({
  </span>
  </div>
 
- <div className="flex flex-wrap items-center justify-center gap-4">
+ <div className="flex flex-wrap items-center justify-center lg:gap-4">
  <Link
  to="/compare"
  className="transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
