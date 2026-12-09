@@ -46,7 +46,7 @@ export function EmbedPlayerView() {
   }, [copsUserId]);
 
   return (
-    <div className="min-h-screen bg-[#0A0D12] p-3 text-[#EDF2F7]">
+    <div className="min-h-screen w-full bg-[#0A0D12] p-3 text-[#EDF2F7]">
       <div className="mx-auto max-w-md rounded-xl border border-white/10 bg-[#121720] p-4 shadow-xl">
         {error ? (
           <p className="text-xs text-red-400">{error}</p>
@@ -140,7 +140,7 @@ export function EmbedClanView() {
   }, [clanId]);
 
   return (
-    <div className="min-h-screen bg-[#0A0D12] p-3 text-[#EDF2F7]">
+    <div className="min-h-screen w-full bg-[#0A0D12] p-3 text-[#EDF2F7]">
       <div className="mx-auto max-w-md rounded-xl border border-white/10 bg-[#121720] p-4 shadow-xl">
         {error ? (
           <p className="text-xs text-red-400">{error}</p>
@@ -223,7 +223,7 @@ export function EmbedLeaderboardView() {
   }, [region, limit]);
 
   return (
-    <div className="min-h-screen bg-[#0A0D12] p-3 text-[#EDF2F7]">
+    <div className="min-h-screen w-full bg-[#0A0D12] p-3 text-[#EDF2F7]">
       <div className="mx-auto max-w-lg rounded-xl border border-white/10 bg-[#121720] p-4 shadow-xl">
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
           <div className="flex items-center gap-2">
