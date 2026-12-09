@@ -171,7 +171,15 @@ export function AppShell({
  <span>CopsHub · Unofficial Critical Ops Tracker</span>
  <span aria-hidden="true">·</span>
  <span>
- Created by <strong className="font-medium text-ink">Katsura</strong>
+ Created by{' '}
+            <a
+              href="https://www.youtube.com/@kat2ura"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-accent-text hover:underline"
+            >
+              Katsura
+            </a>
  </span>
  </div>
 

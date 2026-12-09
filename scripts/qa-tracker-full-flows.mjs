@@ -96,9 +96,14 @@ async function run() {
   // =========================================================================
   let dynamicPlayerHref = process.env.QA_TEST_PLAYER_ID ? `/p/${process.env.QA_TEST_PLAYER_ID}` : null;
   try {
+    // Check Home first if not already found, then /leaderboards
+    const homePlayerLink = page.locator('a[href^="/p/"]').first();
+    if ((await homePlayerLink.count()) > 0) {
+      dynamicPlayerHref = await homePlayerLink.getAttribute('href');
+    }
     await page.goto(`${BASE_URL}/leaderboards`, { waitUntil: 'networkidle', timeout: 25000 });
     const firstPlayerLink = page.locator('a[href^="/p/"]').first();
-    if ((await firstPlayerLink.count()) > 0) {
+    if (!dynamicPlayerHref && (await firstPlayerLink.count()) > 0) {
       dynamicPlayerHref = await firstPlayerLink.getAttribute('href');
     }
     record('3. Leaderboards', 'Dynamic player link found', Boolean(dynamicPlayerHref), dynamicPlayerHref || 'None');
