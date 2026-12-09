@@ -1,112 +1,266 @@
-import { Award, Flame, Globe, History, Shield, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
-import { fetchSeasonRecapsList } from '../lib/hubApi';
-import { t, type UiLang } from '../lib/i18n';
+import { Award, Calendar, Search, Trophy } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CommunityHubView } from '@/src/components/CommunityHubView';
+import { LeaderboardsView } from '@/src/components/LeaderboardsView';
+import { RegionalLeaderboardView } from '@/src/components/RegionalLeaderboardView';
+import { PebbleCard } from '@/src/components/ui/PebbleCard';
+import { cn } from '@/src/lib/cn';
+import type { UiLang } from '@/src/lib/i18n';
 
-interface LeaderboardsLayoutProps {
+export interface LeaderboardsLayoutProps {
   lang: UiLang;
+  onNotify?: (msg: string) => void;
 }
 
-export function LeaderboardsLayout({ lang }: LeaderboardsLayoutProps) {
-  const [latestSeason, setLatestSeason] = useState<number>(1);
+type LeaderboardTab = 'ranked' | 'hall-of-fame' | 'seasons';
+type LeaderboardScope = 'official' | 'community';
+type LeaderboardRegion = 'all' | 'india' | 'sea' | 'eu' | 'na';
 
-  useEffect(() => {
-    fetchSeasonRecapsList()
-      .then((res) => {
-        if (res.seasons.length > 0) {
-          setLatestSeason(res.seasons[0].seasonNumber);
-        }
-      })
-      .catch(() => {});
-  }, []);
+const SEASONS = [15, 14, 13, 12, 11];
 
-  const tabs = [
-    { to: '/leaderboards/global', label: t(lang, 'lb_global'), icon: Globe },
-    { to: '/leaderboards/community', label: t(lang, 'lb_community'), icon: Users },
-    { to: '/leaderboards/hall-of-fame', label: t(lang, 'hall_of_fame'), icon: Award },
-    { to: '/leaderboards/clans', label: t(lang, 'lb_clans'), icon: Shield },
-  ];
+export function LeaderboardsLayout({ lang, onNotify }: LeaderboardsLayoutProps) {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const regionalLinks = [
-    { to: '/leaderboards/india', label: 'India' },
-    { to: '/leaderboards/sea', label: 'SEA' },
-    { to: '/leaderboards/eu', label: 'EU' },
-    { to: '/leaderboards/na', label: 'NA' },
+  const rawTab = searchParams.get('tab');
+  const activeTab: LeaderboardTab =
+    rawTab === 'hall-of-fame' || rawTab === 'seasons' ? rawTab : 'ranked';
+
+  const rawScope = searchParams.get('scope');
+  const scope: LeaderboardScope =
+    rawScope === 'community' ? 'community' : 'official';
+
+  const rawRegion = searchParams.get('region');
+  const region: LeaderboardRegion =
+    rawRegion === 'india' ||
+    rawRegion === 'sea' ||
+    rawRegion === 'eu' ||
+    rawRegion === 'na'
+      ? rawRegion
+      : 'all';
+
+  const season = searchParams.get('season') ?? '15';
+  const query = searchParams.get('q') ?? '';
+
+  const updateParam = (key: string, value: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (!value || value === 'all') {
+      next.delete(key);
+    } else {
+      next.set(key, value);
+    }
+    setSearchParams(next, { replace: true, state: { keepScroll: true } });
+  };
+
+  const handleSelectPlayerId = (userId: number) => navigate(`/p/${userId}`);
+  const handleComparePlayer = (q: string) =>
+    navigate(`/compare?a=${encodeURIComponent(q)}`);
+
+  const tabs: Array<{ id: LeaderboardTab; label: string; icon: typeof Trophy }> = [
+    { id: 'ranked', label: 'Ranked', icon: Trophy },
+    { id: 'hall-of-fame', label: 'Hall of Fame', icon: Award },
+    { id: 'seasons', label: 'Seasons', icon: Calendar },
   ];
 
   return (
-    <div className="space-y-6 pb-16">
-      <header className="space-y-3 border-b border-white/[0.08] pb-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="space-y-3">
+      <PebbleCard className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-              {t(lang, 'lb_title')}
+            <h1 className="text-[22px] font-semibold tracking-tight text-ink">
+              Leaderboards
             </h1>
-            <p className="mt-1 text-sm text-slate-400">{t(lang, 'lb_subtitle')}</p>
+            <p className="text-[12px] text-ink-2">
+              Official global ladder, verified regional ranks, Hall of Fame &amp; seasonal recaps.
+            </p>
           </div>
 
-          <nav
+          <div
+            role="tablist"
             aria-label="Leaderboard sections"
-            className="flex flex-wrap items-center gap-1.5"
+            className="flex flex-wrap items-center gap-1.5 rounded-full bg-inset p-1"
           >
             {tabs.map((tab) => {
               const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
               return (
-                <NavLink
-                  key={tab.to}
-                  to={tab.to}
-                  className={({ isActive }) =>
-                    `inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      isActive
-                        ? 'bg-amber-500 text-[#0A0D12]'
-                        : 'border border-white/10 bg-[#121720] text-slate-300 hover:border-white/25 hover:text-white'
-                    }`
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() =>
+                    updateParam('tab', tab.id === 'ranked' ? null : tab.id)
                   }
+                  className={cn(
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+                    isActive
+                      ? 'bg-surface text-ink'
+                      : 'text-ink-2 hover:text-ink'
+                  )}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </NavLink>
+                  <Icon className="size-3.5" strokeWidth={1.75} />
+                  <span>{tab.label}</span>
+                </button>
               );
             })}
-            <Link
-              to="/meta"
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#121720] px-2.5 py-1.5 text-xs font-semibold text-amber-400 hover:border-amber-500/40 whitespace-nowrap shrink-0"
-            >
-              <Flame className="h-3.5 w-3.5" />
-              {t(lang, 'lb_meta')}
-            </Link>
-            <Link
-              to={`/seasons/${latestSeason}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#121720] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:border-white/25 hover:text-white whitespace-nowrap shrink-0"
-            >
-              <History className="h-3.5 w-3.5" />
-              {t(lang, 'lb_seasons')}
-            </Link>
-          </nav>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="text-slate-500">Regional Standings:</span>
-          {regionalLinks.map((r) => (
-            <NavLink
-              key={r.to}
-              to={r.to}
-              className={({ isActive }) =>
-                `rounded px-2.5 py-1 font-semibold transition-colors ${
-                  isActive
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                    : 'border border-white/[0.08] bg-[#121720] text-slate-300 hover:border-amber-500/30 hover:text-amber-300'
-                }`
-              }
+        {activeTab === 'ranked' ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {/* Scope */}
+            <div
+              role="group"
+              aria-label="Leaderboard scope"
+              className="flex items-center rounded-full bg-inset p-0.5"
             >
-              {r.label}
-            </NavLink>
-          ))}
-        </div>
-      </header>
+              <button
+                type="button"
+                aria-pressed={scope === 'official'}
+                onClick={() => updateParam('scope', null)}
+                className={cn(
+                  'cursor-pointer rounded-full px-3 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+                  scope === 'official'
+                    ? 'bg-surface text-ink'
+                    : 'text-ink-2 hover:text-ink'
+                )}
+              >
+                Official Global
+              </button>
+              <button
+                type="button"
+                aria-pressed={scope === 'community'}
+                onClick={() => updateParam('scope', 'community')}
+                className={cn(
+                  'cursor-pointer rounded-full px-3 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+                  scope === 'community'
+                    ? 'bg-surface text-ink'
+                    : 'text-ink-2 hover:text-ink'
+                )}
+              >
+                CopsHub Verified
+              </button>
+            </div>
 
-      <Outlet />
+            {/* Region */}
+            <select
+              aria-label="Filter by region"
+              value={region}
+              onChange={(e) => {
+                const val = e.target.value;
+                const next = new URLSearchParams(searchParams);
+                if (val === 'all') {
+                  next.delete('region');
+                } else {
+                  next.set('region', val);
+                  next.set('scope', 'community');
+                }
+                setSearchParams(next, {
+                  replace: true,
+                  state: { keepScroll: true },
+                });
+              }}
+              className="cursor-pointer rounded-full bg-inset px-3 py-1.5 text-[12px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <option value="all">All Regions</option>
+              <option value="india">India</option>
+              <option value="sea">SEA</option>
+              <option value="eu">EU</option>
+              <option value="na">NA</option>
+            </select>
+
+            {/* Season */}
+            <select
+              aria-label="Filter by season"
+              value={season}
+              onChange={(e) => updateParam('season', e.target.value)}
+              className="cursor-pointer rounded-full bg-inset px-3 py-1.5 text-[12px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {SEASONS.map((s) => (
+                <option key={s} value={String(s)}>
+                  Season {s}
+                </option>
+              ))}
+            </select>
+
+            {/* IGN Search */}
+            <div className="relative flex min-w-[180px] flex-1 items-center rounded-full bg-inset px-3 py-1.5 sm:max-w-xs">
+              <Search className="mr-2 size-3.5 shrink-0 text-ink-2" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) =>
+                  updateParam('q', e.target.value.trim() || null)
+                }
+                placeholder="Filter IGN..."
+                aria-label="Filter leaderboard by IGN"
+                className="w-full bg-transparent text-[12px] text-ink placeholder:text-ink-2 focus:outline-none"
+              />
+            </div>
+          </div>
+        ) : null}
+      </PebbleCard>
+
+      {activeTab === 'ranked' ? (
+        region !== 'all' ? (
+          <RegionalLeaderboardView regionSlug={region} />
+        ) : scope === 'community' ? (
+          <CommunityHubView
+            lang={lang}
+            forcedTab="leaderboard"
+            hideHeader
+            onSelectPlayerId={handleSelectPlayerId}
+            onComparePlayer={handleComparePlayer}
+            onOpenAccount={() => navigate('/account')}
+            onOpenSquad={(slug) =>
+              navigate(`/squad/${encodeURIComponent(slug)}`)
+            }
+            onNotify={onNotify ?? (() => {})}
+          />
+        ) : (
+          <LeaderboardsView
+            section="global"
+            onSelectPlayerId={handleSelectPlayerId}
+            onComparePlayer={handleComparePlayer}
+          />
+        )
+      ) : null}
+
+      {activeTab === 'hall-of-fame' ? (
+        <CommunityHubView
+          lang={lang}
+          forcedTab="hall_of_fame"
+          hideHeader
+          onSelectPlayerId={handleSelectPlayerId}
+          onComparePlayer={handleComparePlayer}
+          onOpenAccount={() => navigate('/account')}
+          onOpenSquad={(slug) =>
+            navigate(`/squad/${encodeURIComponent(slug)}`)
+          }
+          onNotify={onNotify ?? (() => {})}
+        />
+      ) : null}
+
+      {activeTab === 'seasons' ? (
+        <PebbleCard className="space-y-3">
+          <h2 className="text-[16px] font-medium text-ink">
+            Seasonal Recaps &amp; Archives
+          </h2>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {SEASONS.map((s) => (
+              <Link
+                key={s}
+                to={`/seasons/${s}`}
+                className="flex items-center justify-between rounded-row bg-inset px-4 py-3 text-[13px] font-medium text-ink transition-colors hover:bg-skeleton/70 focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span>Season {s}</span>
+                <span className="text-[12px] text-ink-2">View Recap →</span>
+              </Link>
+            ))}
+          </div>
+        </PebbleCard>
+      ) : null}
     </div>
   );
 }

@@ -278,7 +278,7 @@ export function LeaderboardsView({
       {subTab === 'players' && (
         <div className="space-y-4">
           {/* Mobile Cards */}
-          <div className="block sm:hidden rounded-lg border border-white/[0.08] bg-[#121720] divide-y divide-white/[0.06]">
+          <div className="md:hidden space-y-2">
             {loading ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="p-4">
@@ -393,7 +393,7 @@ export function LeaderboardsView({
           </div>
 
           {/* Desktop Table */}
-          <div className="hidden sm:block overflow-x-auto rounded-lg border border-white/[0.08] bg-[#121720]">
+          <div className="hidden md:block overflow-x-auto rounded-card bg-surface">
             <table className="w-full min-w-[700px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-white/[0.08] text-xs font-medium text-slate-400">

@@ -31,6 +31,8 @@ import {
   type FullMatchDetailResponse,
   type VaultEntryItem,
 } from '../lib/hubApi';
+import { PebbleCard } from './ui/PebbleCard';
+import { StatusPill } from './ui/StatusPill';
 import { ApiBanner } from './ApiBanner';
 
 interface MatchDetailViewProps {
@@ -223,13 +225,15 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
   }
 
   const { match, players, vodLink } = detail;
-  const durationSec = Math.max(0, match.endedAt - match.startedAt);
   const team0Players = [...players]
     .filter((p) => p.team === 0)
     .sort((a, b) => (b.rating?.finalRating ?? 0) - (a.rating?.finalRating ?? 0) || b.kills - a.kills);
   const team1Players = [...players]
     .filter((p) => p.team === 1)
     .sort((a, b) => (b.rating?.finalRating ?? 0) - (a.rating?.finalRating ?? 0) || b.kills - a.kills);
+  const mvpPlayer = [...players].sort(
+    (a, b) => (b.rating?.finalRating ?? 0) - (a.rating?.finalRating ?? 0) || b.kills - a.kills
+  )[0];
 
   const renderTeamTable = (
     teamIdx: 0 | 1,
@@ -622,7 +626,30 @@ export function MatchDetailView({ onNotify }: MatchDetailViewProps) {
 
       {/* Two Team Scoreboards */}
       <div className="space-y-6">
-        {renderTeamTable(0, match.factionTeam0, match.scoreTeam0, team0Players)}
+        {mvpPlayer && (
+        <PebbleCard className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <StatusPill variant="win">Match MVP</StatusPill>
+            <Link
+              to={`/p/${mvpPlayer.copsUserId}`}
+              className="font-display text-[18px] font-semibold text-ink hover:text-accent-text"
+            >
+              {mvpPlayer.username}
+            </Link>
+          </div>
+          <div className="flex items-center gap-4 font-mono text-[13px] tabular-nums text-ink-2">
+            <span>
+              <strong className="text-ink">{mvpPlayer.kills}</strong>/{mvpPlayer.deaths}/{mvpPlayer.assists} K/D/A
+            </span>
+            {mvpPlayer.rating?.finalRating != null && (
+              <span className="font-semibold text-accent-text">
+                {mvpPlayer.rating.finalRating.toFixed(2)} Rating
+              </span>
+            )}
+          </div>
+        </PebbleCard>
+      )}
+      {renderTeamTable(0, match.factionTeam0, match.scoreTeam0, team0Players)}
         {renderTeamTable(1, match.factionTeam1, match.scoreTeam1, team1Players)}
       </div>
 

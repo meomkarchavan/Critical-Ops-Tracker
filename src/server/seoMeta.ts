@@ -100,7 +100,7 @@ export async function resolveSeoMeta(
           title: `${displayIgn}${tabSuffix} Critical Ops Stats, MMR & C-Ops Rating | CopsHub`,
           description: `${displayIgn} (${player.regionTag}) Critical Ops profile: ${rankLabel} · ${formatNumber(player.currentMmr)} MMR${ratingPart}. View full match history, arsenal stats, and rank goals.`,
           canonicalUrl: `${baseUrl}/p/${copsUserId}`,
-          ogImage: `${baseUrl}/api/badge/${copsUserId}.svg`,
+          ogImage: `${baseUrl}/api/og/player/${copsUserId}`,
           ogType: 'profile',
         };
       } else {
@@ -108,7 +108,7 @@ export async function resolveSeoMeta(
           title: `Player #${copsUserId} — Critical Ops Stats & Match History | CopsHub`,
           description: `View Critical Ops ranked stats, C-Ops Rating, weapon mastery, and archived match scoreboards for Player #${copsUserId}.`,
           canonicalUrl: `${baseUrl}/p/${copsUserId}`,
-          ogImage: `${baseUrl}/pwa-512x512.png`,
+          ogImage: `${baseUrl}/api/og/player/${copsUserId}`,
           ogType: 'profile',
         };
       }
@@ -258,6 +258,94 @@ export async function resolveSeoMeta(
         description:
           '24-hour regional ranked queue heatmap plus 8-week Critical Ops map balance (Coalition vs. Breach) and weapon kill-share trends.',
         canonicalUrl: `${baseUrl}/meta`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/compare') {
+      resolved = {
+        title: 'Compare Critical Ops Players Head-to-Head | CopsHub',
+        description:
+          'Side-by-side comparison of Critical Ops ranked MMR, K/D, win rate, and weapon headshot accuracy.',
+        canonicalUrl: `${baseUrl}/compare`,
+        ogImage: `${baseUrl}/api/og/compare`,
+      };
+    } else if (cleanPath === '/creators') {
+      resolved = {
+        title: 'CopsHub for Critical Ops Creators & Streamers | CopsHub',
+        description:
+          'Transparent OBS overlays, automated viewer queues, chat bot commands, and live stream challenges for Critical Ops creators.',
+        canonicalUrl: `${baseUrl}/creators`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/arena') {
+      resolved = {
+        title: 'Critical Ops Stream Arena — Predictions, Challenges & Shop | CopsHub',
+        description:
+          'Back live stream predictions, complete community challenges, and redeem channel points in the CopsHub Arena.',
+        canonicalUrl: `${baseUrl}/arena`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/arena/predictions') {
+      resolved = {
+        title: 'Live Critical Ops Match Predictions | CopsHub Arena',
+        description: 'Vote on live ranked match outcomes and earn arena points.',
+        canonicalUrl: `${baseUrl}/arena/predictions`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/arena/challenges') {
+      resolved = {
+        title: 'Critical Ops Stream Challenges | CopsHub Arena',
+        description: 'Track and back live in-match Critical Ops creator challenges.',
+        canonicalUrl: `${baseUrl}/arena/challenges`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/arena/shop') {
+      resolved = {
+        title: 'Creator Points Shop | CopsHub Arena',
+        description: 'Redeem channel points for priority queue passes, map picks, and custom rewards.',
+        canonicalUrl: `${baseUrl}/arena/shop`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/clans') {
+      resolved = {
+        title: 'Critical Ops Clans Directory | CopsHub',
+        description: 'Browse verified Critical Ops clans, average MMR, and active rosters.',
+        canonicalUrl: `${baseUrl}/clans`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/lfg') {
+      resolved = {
+        title: 'Critical Ops LFG & Ranked Party Finder | CopsHub',
+        description: 'Find ranked Critical Ops teammates by region, division, and mic availability.',
+        canonicalUrl: `${baseUrl}/lfg`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/squads') {
+      resolved = {
+        title: 'Critical Ops Squads & Scrims | CopsHub',
+        description: 'Manage your Critical Ops competitive squad and scrim roster.',
+        canonicalUrl: `${baseUrl}/squads`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/meta/weapons') {
+      resolved = {
+        title: 'Critical Ops Weapon Meta & Pick Rates | CopsHub',
+        description: '8-week Critical Ops ranked weapon kill-share, headshot %, and meta shifts.',
+        canonicalUrl: `${baseUrl}/meta/weapons`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath === '/meta/maps') {
+      resolved = {
+        title: 'Critical Ops Map Balance & Win Rates | CopsHub',
+        description: '8-week Critical Ops ranked map pick rates and Coalition vs. Breach win rates.',
+        canonicalUrl: `${baseUrl}/meta/maps`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+      };
+    } else if (cleanPath.startsWith('/live/')) {
+      const slug = decodeURIComponent(cleanPath.slice('/live/'.length).split('/')[0] || '');
+      resolved = {
+        title: `${slug} Live Stream & Viewer Queue | CopsHub`,
+        description: `Watch ${slug} live on CopsHub, join the viewer queue, and track real-time ranked MMR.`,
+        canonicalUrl: `${baseUrl}/live/${encodeURIComponent(slug)}`,
         ogImage: `${baseUrl}/pwa-512x512.png`,
       };
     } else if (cleanPath === '/live') {

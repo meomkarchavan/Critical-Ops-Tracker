@@ -1,5 +1,5 @@
 import { ShieldAlert } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -12,53 +12,29 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { AccountProfileView } from './components/AccountProfileView';
-import { AdminOpsView } from './components/AdminOpsView';
-import { AlertsOverlayView } from './components/AlertsOverlayView';
-import { ChallengesArenaView } from './components/ChallengesArenaView';
+import { ApiBanner } from './components/ApiBanner';
+import { AppShell as FleetAppShell } from './components/AppShell';
 import { ClanDetailView } from './components/ClanDetailView';
-import { CommunityHubView } from './components/CommunityHubView';
-import { CommunityLayout } from './components/CommunityLayout';
 import { CompareView } from './components/CompareView';
-import { DevelopersView } from './components/DevelopersView';
 import { PrivacyView, TermsView } from './components/LegalViews';
-import { EmbedClanView, EmbedLeaderboardView, EmbedPlayerView } from './components/EmbedViews';
-import { GlobalLiveBanner } from './components/GlobalLiveBanner';
-import { LeaderboardsLayout } from './components/LeaderboardsLayout';
-import { LeaderboardsView } from './components/LeaderboardsView';
 import { LiveShowcaseView } from './components/LiveShowcaseView';
 import { MatchDetailView } from './components/MatchDetailView';
 import { MetaView } from './components/MetaView';
-import { Navbar } from './components/Navbar';
 import { NotFoundView } from './components/NotFoundView';
-import { ObsOverlayView } from './components/ObsOverlayView';
 import { OverviewView } from './components/OverviewView';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
-import { PredictionsArenaView } from './components/PredictionsArenaView';
-import { QueueOverlayView } from './components/QueueOverlayView';
-import { RegionalLeaderboardView } from './components/RegionalLeaderboardView';
+import { RedirectKeepSearch } from './components/RedirectKeepSearch';
+import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { SeasonRecapView } from './components/SeasonRecapView';
 import { ServerStatusView } from './components/ServerStatusView';
-import { ShopArenaView } from './components/ShopArenaView';
 import { SquadView } from './components/SquadView';
 import { StandingCheckerView } from './components/StandingCheckerView';
-import { TournamentDetailView } from './components/TournamentDetailView';
-import { TournamentsView } from './components/TournamentsView';
-import { DuelOverlayView } from './components/overlays/DuelOverlayView';
-import { GauntletOverlayView } from './components/overlays/GauntletOverlayView';
-import { HypeOverlayView } from './components/overlays/HypeOverlayView';
-import { MarathonOverlayView } from './components/overlays/MarathonOverlayView';
-import { RouletteOverlayView } from './components/overlays/RouletteOverlayView';
+import { PageSkeleton } from './components/ui/SkeletonBlock';
 import { PlayerProfileLayout } from './components/profile/PlayerProfileLayout';
 import { ProfileArsenalTab } from './components/profile/ProfileArsenalTab';
 import { ProfileGoalsTab } from './components/profile/ProfileGoalsTab';
 import { ProfileMatchesTab } from './components/profile/ProfileMatchesTab';
 import { ProfileOverviewTab } from './components/profile/ProfileOverviewTab';
-import { StudioEngagementTab } from './components/studio/StudioEngagementTab';
-import { StudioLayout } from './components/studio/StudioLayout';
-import { StudioOverlaysTab } from './components/studio/StudioOverlaysTab';
-import { StudioProfileTab } from './components/studio/StudioProfileTab';
-import { StudioQueueTab } from './components/studio/StudioQueueTab';
-import { StudioVodsTab } from './components/studio/StudioVodsTab';
 import { initAnalytics, trackEvent, trackPageView } from './lib/analytics';
 import { AuthProvider, useAuth } from './lib/AuthContext';
 import {
@@ -72,7 +48,6 @@ import {
 import { fetchLiveDirectory, type LiveStreamerItem } from './lib/hubApi';
 import {
   I18nContext,
-  SUPPORTED_LOCALES,
   applyDocumentLocale,
   normalizeUiLang,
   t as translateKey,
@@ -85,6 +60,130 @@ import type {
   RecentPlayer,
   ServerStatusMap,
 } from './lib/types';
+
+// Lazy-loaded Phase 2 IA routes
+const LeaderboardsLayout = lazy(() =>
+  import('./components/LeaderboardsLayout').then((m) => ({
+    default: m.LeaderboardsLayout,
+  }))
+);
+const ClansDirectoryView = lazy(() =>
+  import('./components/ClansDirectoryView').then((m) => ({
+    default: m.ClansDirectoryView,
+  }))
+);
+const LfgBoardView = lazy(() =>
+  import('./components/LfgBoardView').then((m) => ({ default: m.LfgBoardView }))
+);
+const SquadsView = lazy(() =>
+  import('./components/SquadsView').then((m) => ({ default: m.SquadsView }))
+);
+const ArenaLayout = lazy(() =>
+  import('./components/ArenaLayout').then((m) => ({ default: m.ArenaLayout }))
+);
+const PredictionsArenaView = lazy(() =>
+  import('./components/PredictionsArenaView').then((m) => ({
+    default: m.PredictionsArenaView,
+  }))
+);
+const ChallengesArenaView = lazy(() =>
+  import('./components/ChallengesArenaView').then((m) => ({
+    default: m.ChallengesArenaView,
+  }))
+);
+const ShopArenaView = lazy(() =>
+  import('./components/ShopArenaView').then((m) => ({ default: m.ShopArenaView }))
+);
+const CreatorsLandingView = lazy(() =>
+  import('./components/CreatorsLandingView').then((m) => ({
+    default: m.CreatorsLandingView,
+  }))
+);
+
+// Lazy-loaded heavy routes (Studio, Admin, Tournaments, Developers, Embeds, 8 Overlays)
+const AdminOpsView = lazy(() =>
+  import('./components/AdminOpsView').then((m) => ({ default: m.AdminOpsView }))
+);
+const DevelopersView = lazy(() =>
+  import('./components/DevelopersView').then((m) => ({ default: m.DevelopersView }))
+);
+const TournamentsView = lazy(() =>
+  import('./components/TournamentsView').then((m) => ({ default: m.TournamentsView }))
+);
+const TournamentDetailView = lazy(() =>
+  import('./components/TournamentDetailView').then((m) => ({
+    default: m.TournamentDetailView,
+  }))
+);
+const StudioLayout = lazy(() =>
+  import('./components/studio/StudioLayout').then((m) => ({ default: m.StudioLayout }))
+);
+const StudioProfileTab = lazy(() =>
+  import('./components/studio/StudioProfileTab').then((m) => ({
+    default: m.StudioProfileTab,
+  }))
+);
+const StudioQueueTab = lazy(() =>
+  import('./components/studio/StudioQueueTab').then((m) => ({ default: m.StudioQueueTab }))
+);
+const StudioOverlaysTab = lazy(() =>
+  import('./components/studio/StudioOverlaysTab').then((m) => ({
+    default: m.StudioOverlaysTab,
+  }))
+);
+const StudioVodsTab = lazy(() =>
+  import('./components/studio/StudioVodsTab').then((m) => ({ default: m.StudioVodsTab }))
+);
+const StudioEngagementTab = lazy(() =>
+  import('./components/studio/StudioEngagementTab').then((m) => ({
+    default: m.StudioEngagementTab,
+  }))
+);
+
+const EmbedPlayerView = lazy(() =>
+  import('./components/EmbedViews').then((m) => ({ default: m.EmbedPlayerView }))
+);
+const EmbedClanView = lazy(() =>
+  import('./components/EmbedViews').then((m) => ({ default: m.EmbedClanView }))
+);
+const EmbedLeaderboardView = lazy(() =>
+  import('./components/EmbedViews').then((m) => ({ default: m.EmbedLeaderboardView }))
+);
+
+const ObsOverlayView = lazy(() =>
+  import('./components/ObsOverlayView').then((m) => ({ default: m.ObsOverlayView }))
+);
+const QueueOverlayView = lazy(() =>
+  import('./components/QueueOverlayView').then((m) => ({ default: m.QueueOverlayView }))
+);
+const AlertsOverlayView = lazy(() =>
+  import('./components/AlertsOverlayView').then((m) => ({ default: m.AlertsOverlayView }))
+);
+const MarathonOverlayView = lazy(() =>
+  import('./components/overlays/MarathonOverlayView').then((m) => ({
+    default: m.MarathonOverlayView,
+  }))
+);
+const DuelOverlayView = lazy(() =>
+  import('./components/overlays/DuelOverlayView').then((m) => ({
+    default: m.DuelOverlayView,
+  }))
+);
+const RouletteOverlayView = lazy(() =>
+  import('./components/overlays/RouletteOverlayView').then((m) => ({
+    default: m.RouletteOverlayView,
+  }))
+);
+const GauntletOverlayView = lazy(() =>
+  import('./components/overlays/GauntletOverlayView').then((m) => ({
+    default: m.GauntletOverlayView,
+  }))
+);
+const HypeOverlayView = lazy(() =>
+  import('./components/overlays/HypeOverlayView').then((m) => ({
+    default: m.HypeOverlayView,
+  }))
+);
 
 const STORAGE_RECENT_PLAYERS = 'cops_tracker_recent_players_v1';
 const STORAGE_UI_LANG = 'cops_tracker_lang_v1';
@@ -373,8 +472,37 @@ function AppShell() {
 
   useEffect(() => {
     refreshOverview();
-    const liveTimer = window.setInterval(loadLiveStreamers, 90_000);
-    return () => window.clearInterval(liveTimer);
+
+    let liveTimer: number | null = null;
+    const startPolling = () => {
+      if (liveTimer !== null || document.hidden) return;
+      liveTimer = window.setInterval(() => {
+        if (!document.hidden) {
+          void loadLiveStreamers();
+        }
+      }, 90_000);
+    };
+    const stopPolling = () => {
+      if (liveTimer !== null) {
+        window.clearInterval(liveTimer);
+        liveTimer = null;
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        void loadLiveStreamers();
+        startPolling();
+      }
+    };
+
+    startPolling();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [refreshOverview, loadLiveStreamers]);
 
   const recordRecentPlayer = useCallback((profile: Profile) => {
@@ -425,20 +553,6 @@ function AppShell() {
     [navigate]
   );
 
-  const handleCompareQuery = useCallback(
-    (query: string) => {
-      navigate(`/compare?a=${encodeURIComponent(query)}`);
-    },
-    [navigate]
-  );
-
-  const handleOpenSquad = useCallback(
-    (slug: string) => {
-      navigate(`/squad/${encodeURIComponent(slug)}`);
-    },
-    [navigate]
-  );
-
   const i18nValue = {
     lang,
     dir: (lang === 'ar' ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
@@ -446,24 +560,45 @@ function AppShell() {
     t: (key: string, vars?: Record<string, string | number>) => translateKey(lang, key, vars),
   };
 
+  const isApiDegraded =
+    apiConfigured === false || (rateLimit !== null && rateLimit.remaining === 0);
+
+  const apiBannerNode = isApiDegraded ? (
+    <div className="mb-3">
+      <ApiBanner
+        title={
+          apiConfigured === false
+            ? 'Critical Ops API unavailable'
+            : 'Rate limit reached'
+        }
+        message={
+          apiConfigured === false
+            ? 'Live stats lookups are temporarily degraded. Cached data remains accessible.'
+            : 'API quota is temporarily exhausted. Requests will resume shortly.'
+        }
+        code={apiConfigured === false ? 'api_key_not_configured' : 'rate_limited'}
+        variant="warning"
+        onRetry={refreshOverview}
+      />
+    </div>
+  ) : null;
+
   return (
     <I18nContext.Provider value={i18nValue}>
       <AnalyticsTracker />
-      <div className="flex min-h-screen flex-col bg-[#0A0D12] text-[#EDF2F7]">
-        <Navbar
-          lang={lang}
-          onChangeLang={setLang}
-          liveCount={liveStreamers.length}
-          recentPlayers={recentPlayers}
-          onQuickSearch={handleQuickSearch}
-          searching={searching}
-        />
-
-        <PWAInstallBanner />
-        <GlobalLiveBanner />
-
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-6 pb-20 md:pb-0 sm:px-6 lg:px-8">
-        <Routes>
+      <FleetAppShell
+        lang={lang}
+        onChangeLang={setLang}
+        liveStreamers={liveStreamers}
+        recentPlayers={recentPlayers}
+        servers={servers}
+        serversLoading={serversLoading}
+        onQuickSearch={handleQuickSearch}
+        banners={apiBannerNode}
+      >
+        <RouteErrorBoundary>
+          <Suspense fallback={<PageSkeleton />}>
+            <Routes>
           <Route
             path="/"
             element={
@@ -502,64 +637,43 @@ function AppShell() {
           {/* Dedicated Shareable Match Detail */}
           <Route path="/match/:matchId" element={<MatchDetailView onNotify={notify} />} />
 
-          {/* Leaderboards Hub */}
-          <Route path="/leaderboards" element={<LeaderboardsLayout lang={lang} />}>
-            <Route index element={<Navigate to="global" replace />} />
-            <Route
-              path="global"
-              element={
-                <LeaderboardsView
-                  section="global"
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                />
-              }
-            />
-            <Route
-              path="community"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="leaderboard"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
-            <Route
-              path="hall-of-fame"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="hall_of_fame"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
-            <Route
-              path="clans"
-              element={
-                <LeaderboardsView
-                  section="clans"
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                />
-              }
-            />
-            <Route path="india" element={<RegionalLeaderboardView regionSlug="india" />} />
-            <Route path="sea" element={<RegionalLeaderboardView regionSlug="sea" />} />
-            <Route path="eu" element={<RegionalLeaderboardView regionSlug="eu" />} />
-            <Route path="na" element={<RegionalLeaderboardView regionSlug="na" />} />
-          </Route>
+          {/* Leaderboards Hub (3-tab unified layout) */}
+          <Route
+            path="/leaderboards"
+            element={<LeaderboardsLayout lang={lang} onNotify={notify} />}
+          />
+          <Route
+            path="/leaderboards/global"
+            element={<RedirectKeepSearch to="/leaderboards?scope=official" />}
+          />
+          <Route
+            path="/leaderboards/india"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=india" />}
+          />
+          <Route
+            path="/leaderboards/sea"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=sea" />}
+          />
+          <Route
+            path="/leaderboards/eu"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=eu" />}
+          />
+          <Route
+            path="/leaderboards/na"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=na" />}
+          />
+          <Route
+            path="/leaderboards/community"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community" />}
+          />
+          <Route
+            path="/leaderboards/clans"
+            element={<RedirectKeepSearch to="/clans" />}
+          />
+          <Route
+            path="/leaderboards/hall-of-fame"
+            element={<RedirectKeepSearch to="/leaderboards?tab=hall-of-fame" />}
+          />
 
           {/* Live Streamer Showcase */}
           <Route
@@ -573,48 +687,53 @@ function AppShell() {
               />
             }
           />
+          <Route
+            path="/live/:streamerSlug"
+            element={
+              <LiveShowcaseView
+                onSelectPlayerId={handleSelectPlayerId}
+                onOpenAccount={() => navigate('/account')}
+                onOpenStreamerStudio={() => navigate('/studio/profile')}
+                onNotify={notify}
+              />
+            }
+          />
 
-          {/* Community Hub */}
-          <Route path="/community" element={<CommunityLayout lang={lang} />}>
-            <Route index element={<Navigate to="squads" replace />} />
-            <Route
-              path="squads"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="squads"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
-            <Route
-              path="lfg"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="lfg"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
+          {/* Standalone Compete Pages */}
+          <Route path="/clans" element={<ClansDirectoryView />} />
+          <Route path="/lfg" element={<LfgBoardView lang={lang} onNotify={notify} />} />
+          <Route path="/squads" element={<SquadsView lang={lang} onNotify={notify} />} />
+
+          {/* Arena Hub */}
+          <Route path="/arena" element={<ArenaLayout />}>
+            <Route index element={<PredictionsArenaView onNotify={notify} />} />
             <Route path="predictions" element={<PredictionsArenaView onNotify={notify} />} />
-            <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
             <Route path="challenges" element={<ChallengesArenaView onNotify={notify} />} />
-            <Route path="vault" element={<Navigate to="/community/squads" replace />} />
+            <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
           </Route>
+
+          {/* Public Creators Landing */}
+          <Route path="/creators" element={<CreatorsLandingView />} />
+
+          {/* Legacy Community Redirects */}
+          <Route path="/community" element={<RedirectKeepSearch to="/squads" />} />
+          <Route path="/community/squads" element={<RedirectKeepSearch to="/squads" />} />
+          <Route path="/community/vault" element={<RedirectKeepSearch to="/squads" />} />
+          <Route path="/community/lfg" element={<RedirectKeepSearch to="/lfg" />} />
+          <Route
+            path="/community/predictions"
+            element={<RedirectKeepSearch to="/arena/predictions" />}
+          />
+          <Route path="/community/shop" element={<RedirectKeepSearch to="/arena/shop" />} />
+          <Route
+            path="/community/challenges"
+            element={<RedirectKeepSearch to="/arena/challenges" />}
+          />
 
           {/* Phase 3A & 3B: Queue Heatmap & Meta, Clan Scouting, Tournaments, Season Recaps, Developers */}
           <Route path="/meta" element={<MetaView />} />
+          <Route path="/meta/weapons" element={<MetaView />} />
+          <Route path="/meta/maps" element={<MetaView />} />
           <Route path="/clan/:clanId" element={<ClanDetailView />} />
           <Route path="/tournaments" element={<TournamentsView />} />
           <Route path="/tournaments/:slug" element={<TournamentDetailView />} />
@@ -657,11 +776,12 @@ function AppShell() {
               />
             }
           />
-          <Route path="/rooms" element={<Navigate to="/servers" replace />} />
+          <Route path="/rooms" element={<RedirectKeepSearch to="/servers" />} />
 
           {/* Modular 5-Tab Streamer Studio */}
           <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
             <Route index element={<Navigate to="profile" replace />} />
+            <Route path="dashboard" element={<Navigate to="/studio/profile" replace />} />
             <Route path="profile" element={<StudioProfileTab />} />
             <Route path="queue" element={<StudioQueueTab />} />
             <Route path="overlays" element={<StudioOverlaysTab />} />
@@ -687,111 +807,21 @@ function AppShell() {
           {/* 404 Catch-All */}
           <Route path="*" element={<NotFoundView />} />
         </Routes>
-      </main>
+          </Suspense>
+        </RouteErrorBoundary>
+      </FleetAppShell>
 
-      {/* Slim Global Footer (padded above Mobile Bottom Bar) */}
-      <footer className="border-t border-white/[0.06] bg-[#080A0E] pt-6 pb-24 md:pb-6">
-        <div className="mx-auto flex max-w-[1360px] flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <div className="text-center sm:text-left space-y-1.5">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
-              <span>{translateKey(lang, 'footer_tagline')}</span>
-              <span aria-hidden="true" className="text-slate-700">·</span>
-              <span className="inline-flex items-center gap-2 text-slate-400">
-                Created by <strong className="font-semibold text-slate-200">Katsura</strong>
-                <a
-                  href="https://www.youtube.com/@kat2ura"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Katsura on YouTube"
-                  className="text-slate-400 transition-colors hover:text-amber-400"
-                >
-                  YouTube
-                </a>
-                <span aria-hidden="true" className="text-slate-700">/</span>
-                <a
-                  href="https://discord.gg/7BSqyR4rr"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Katsura Discord"
-                  className="text-slate-400 transition-colors hover:text-amber-400"
-                >
-                  Discord
-                </a>
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-600">
-              Unofficial fan-made community site. Critical Ops™ and all related assets are
-              trademarks of Critical Force Oy. Powered by the{' '}
-              <a
-                href="https://criticalopsgame.com/api/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-slate-400 underline decoration-slate-600 hover:text-amber-400"
-              >
-                Critical Ops Public API
-              </a>
-              .
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <Link to="/servers" className="text-slate-400 hover:text-amber-400">
-              {translateKey(lang, 'footer_servers')}
-            </Link>
-            <Link to="/developers" className="text-slate-400 hover:text-amber-400">
-              {translateKey(lang, 'footer_developers')}
-            </Link>
-            <Link to="/terms" className="text-slate-400 hover:text-amber-400">
-              Terms &amp; Conditions
-            </Link>
-            <Link to="/privacy" className="text-slate-400 hover:text-amber-400">
-              Privacy Policy
-            </Link>
-            {account?.isAdmin && (
-              <Link
-                to="/admin"
-                className={
-                  location.pathname === '/admin'
-                    ? 'font-semibold text-amber-400'
-                    : 'text-slate-400 hover:text-amber-400'
-                }
-              >
-                {translateKey(lang, 'nav_admin')}
-              </Link>
-            )}
-            <span aria-hidden="true" className="text-slate-700">
-              |
-            </span>
-            <div className="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="Language selector">
-              {SUPPORTED_LOCALES.map((loc, idx) => (
-                <span key={loc.code} className="inline-flex items-center gap-1.5">
-                  {idx > 0 && <span className="text-slate-700">/</span>}
-                  <button
-                    type="button"
-                    onClick={() => setLang(loc.code)}
-                    title={loc.label}
-                    className={`cursor-pointer ${
-                      lang === loc.code ? 'font-semibold text-amber-400' : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {loc.shortLabel}
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </footer>
+      <PWAInstallBanner />
 
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 right-5 z-50 max-w-sm rounded-lg border border-amber-500/35 bg-[#121720] px-4 py-3 text-xs font-medium text-white shadow-xl md:bottom-5"
+          className="pebble-card fixed bottom-20 right-5 z-50 max-w-sm rounded-row bg-surface px-4 py-3 text-xs font-medium text-ink shadow-pop md:bottom-5"
         >
           {toast}
         </div>
       )}
-      </div>
     </I18nContext.Provider>
   );
 }
@@ -800,20 +830,97 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Standalone OBS Overlays — completely isolated from AuthProvider, Navbar, Footer & Mobile Bar */}
-        <Route path="/overlay/alerts/:streamerId" element={<AlertsOverlayRoute />} />
-        <Route path="/overlay/queue/:streamerId" element={<QueueOverlayRoute />} />
-        <Route path="/overlay/marathon/:slug" element={<MarathonOverlayRoute />} />
-        <Route path="/overlay/duel/:slug" element={<DuelOverlayRoute />} />
-        <Route path="/overlay/roulette/:streamerId" element={<RouletteOverlayRoute />} />
-        <Route path="/overlay/gauntlet/:slug" element={<GauntletOverlayRoute />} />
-        <Route path="/overlay/hype/:streamerId" element={<HypeOverlayRoute />} />
-        <Route path="/overlay/:copsUserId" element={<ObsOverlayRoute />} />
+        {/* Standalone OBS Overlays — completely isolated from AuthProvider, AppShell, Footer & Analytics */}
+        <Route
+          path="/overlay/alerts/:streamerId"
+          element={
+            <Suspense fallback={null}>
+              <AlertsOverlayRoute />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/overlay/queue/:streamerId"
+          element={
+            <Suspense fallback={null}>
+              <QueueOverlayRoute />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/overlay/marathon/:slug"
+          element={
+            <Suspense fallback={null}>
+              <MarathonOverlayRoute />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/overlay/duel/:slug"
+          element={
+            <Suspense fallback={null}>
+              <DuelOverlayRoute />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/overlay/roulette/:streamerId"
+          element={
+            <Suspense fallback={null}>
+              <RouletteOverlayRoute />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/overlay/gauntlet/:slug"
+          element={
+            <Suspense fallback={null}>
+              <GauntletOverlayRoute />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/overlay/hype/:streamerId"
+          element={
+            <Suspense fallback={null}>
+              <HypeOverlayRoute />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/overlay/:copsUserId"
+          element={
+            <Suspense fallback={null}>
+              <ObsOverlayRoute />
+            </Suspense>
+          }
+        />
 
-        {/* Standalone Embeddable Iframe Widgets — zero Navbar/Footer/AuthProvider */}
-        <Route path="/embed/player/:copsUserId" element={<EmbedPlayerView />} />
-        <Route path="/embed/clan/:clanId" element={<EmbedClanView />} />
-        <Route path="/embed/leaderboard" element={<EmbedLeaderboardView />} />
+        {/* Standalone Embeddable Iframe Widgets — zero AppShell/Footer/AuthProvider */}
+        <Route
+          path="/embed/player/:copsUserId"
+          element={
+            <Suspense fallback={null}>
+              <EmbedPlayerView />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/embed/clan/:clanId"
+          element={
+            <Suspense fallback={null}>
+              <EmbedClanView />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/embed/leaderboard"
+          element={
+            <Suspense fallback={null}>
+              <EmbedLeaderboardView />
+            </Suspense>
+          }
+        />
 
         {/* Main Application Shell */}
         <Route

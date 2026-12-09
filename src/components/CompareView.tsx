@@ -17,7 +17,9 @@ import {
   lookupSinglePlayer,
 } from '../lib/copsApi';
 import type { MatchStats, Profile, RecentPlayer, WeaponStats } from '../lib/types';
+import { useAuth } from '../lib/AuthContext';
 import { ApiBanner } from './ApiBanner';
+import { PebbleCard } from './ui/PebbleCard';
 import { RankEmblem } from './RankEmblem';
 
 interface CompareSlotData {
@@ -54,6 +56,8 @@ export function CompareView({
   recentPlayers,
   onSelectPlayerId,
 }: CompareViewProps) {
+  const { myPlayers } = useAuth();
+  const myVerifiedPlayer = myPlayers.find((p) => p.isVerified) ?? myPlayers[0] ?? null;
   const [searchParams, setSearchParams] = useSearchParams();
   const initialA = searchParams.get('a') ?? '';
   const initialB = searchParams.get('b') ?? '';
@@ -272,17 +276,28 @@ export function CompareView({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Player A (Coalition Steel-Blue) */}
         <div className="rounded-lg border border-white/[0.08] bg-[#121720] p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-sky-400">Player A</span>
-            {leftData && (
-              <button
-                type="button"
-                onClick={() => onSelectPlayerId(leftData.profile.basic_info.user_id)}
-                className="text-xs text-slate-400 hover:text-amber-400 cursor-pointer"
-              >
-                Open full profile
-              </button>
-            )}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-semibold text-accent-text">Player A</span>
+            <div className="flex items-center gap-2">
+              {myVerifiedPlayer && (
+                <button
+                  type="button"
+                  onClick={() => loadSlot('left', String(myVerifiedPlayer.copsUserId))}
+                  className="rounded-full bg-accent-btn px-3 py-1 text-[11px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+                >
+                  Load My IGN
+                </button>
+              )}
+              {leftData && (
+                <button
+                  type="button"
+                  onClick={() => onSelectPlayerId(leftData.profile.basic_info.user_id)}
+                  className="text-[12px] text-ink-2 hover:text-ink cursor-pointer"
+                >
+                  Open full profile
+                </button>
+              )}
+            </div>
           </div>
           <form onSubmit={handleLeftSubmit} className="flex gap-2">
             <div className="relative flex-1">
@@ -445,69 +460,49 @@ export function CompareView({
       {/* Side-by-Side Comparison Matrix */}
       {leftData && rightData && (
         <>
-          <section className="rounded-xl border border-white/[0.08] bg-[#121720] p-6">
-            <div className="mb-5 flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <span className="font-display text-xl font-bold text-sky-400">
+          <PebbleCard className="space-y-3">
+            <div className="flex items-center justify-between pb-1">
+              <span className="font-display text-[18px] font-semibold text-ink">
                 {leftData.profile.basic_info.name}
               </span>
-              <span className="text-xs font-medium text-slate-400">Combat Metrics</span>
-              <span className="font-display text-xl font-bold text-red-400">
+              <span className="text-[12px] font-medium text-ink-2">Combat Metrics</span>
+              <span className="font-display text-[18px] font-semibold text-ink">
                 {rightData.profile.basic_info.name}
               </span>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-2">
               {comparisonRows.map((row) => {
-                const sum = row.leftVal + row.rightVal;
-                const leftPct = sum > 0 ? (row.leftVal / sum) * 100 : 50;
-                const rightPct = sum > 0 ? (row.rightVal / sum) * 100 : 50;
                 const leftLeads = row.leftVal > row.rightVal;
                 const rightLeads = row.rightVal > row.leftVal;
 
                 return (
-                  <div key={row.label} className="space-y-1.5">
-                    <div className="grid grid-cols-3 items-baseline text-sm">
-                      <span
-                        className={`font-mono font-semibold tabular-nums ${
-                          leftLeads ? 'text-sky-400' : 'text-slate-300'
-                        }`}
-                      >
-                        {row.format(row.leftVal)}
-                        {leftLeads && (
-                          <span className="ml-2 font-sans text-[11px] font-medium text-emerald-400">
-                            Higher
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-center text-xs text-slate-400">{row.label}</span>
-                      <span
-                        className={`text-right font-mono font-semibold tabular-nums ${
-                          rightLeads ? 'text-red-400' : 'text-slate-300'
-                        }`}
-                      >
-                        {rightLeads && (
-                          <span className="mr-2 font-sans text-[11px] font-medium text-emerald-400">
-                            Higher
-                          </span>
-                        )}
-                        {row.format(row.rightVal)}
-                      </span>
-                    </div>
-                    <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                      <div
-                        className="h-full bg-sky-500/80 transition-all duration-300"
-                        style={{ width: `${leftPct}%` }}
-                      />
-                      <div
-                        className="h-full bg-red-500/80 transition-all duration-300"
-                        style={{ width: `${rightPct}%` }}
-                      />
-                    </div>
+                  <div
+                    key={row.label}
+                    className="grid grid-cols-1 gap-1.5 rounded-row bg-inset p-3 sm:grid-cols-3 sm:items-center"
+                  >
+                    <span
+                      className={`font-mono text-[13px] font-semibold tabular-nums ${
+                        leftLeads ? 'text-accent-text' : 'text-ink-2'
+                      }`}
+                    >
+                      {row.format(row.leftVal)}
+                    </span>
+                    <span className="text-[12px] text-ink-2 sm:text-center">
+                      {row.label}
+                    </span>
+                    <span
+                      className={`font-mono text-[13px] font-semibold tabular-nums sm:text-right ${
+                        rightLeads ? 'text-accent-text' : 'text-ink-2'
+                      }`}
+                    >
+                      {row.format(row.rightVal)}
+                    </span>
                   </div>
                 );
               })}
             </div>
-          </section>
+          </PebbleCard>
 
           {/* Shared Weapon Mastery Comparison */}
           {sharedWeapons.length > 0 && (

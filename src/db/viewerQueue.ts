@@ -222,7 +222,6 @@ export async function getQueueRoomCodeAuthorized(queueId: number, callerUid: str
     throw err;
   }
 
-  const isOwner = streamer.userUid === callerUid;
   const entryRows = await db
     .select()
     .from(viewerQueueEntries)

@@ -1,14 +1,35 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        var lightEnabled = __ENABLE_LIGHT_THEME__;
+        var theme = 'dark';
+        if (lightEnabled) {
+          try {
+            var saved = localStorage.getItem('copshub-theme');
+            if (saved === 'light' || saved === 'dark') {
+              theme = saved;
+            }
+          } catch (e) {
+            theme = 'dark';
+          }
+        }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', theme === 'dark' ? '#111113' : '#ededed');
+        }
+      })();
+    </script>
     <title>CopsHub — Critical Ops Stats Tracker, C-Ops Leaderboards & Live Streams</title>
     <meta
       name="description"
       content="Free Critical Ops stats tracker and C-Ops player lookup. Check ranked MMR, C-Ops Rating, match history, weapon mastery, India & global leaderboards, clans, and live streamers on CopsHub."
     />
-    <meta name="theme-color" content="#0A0D12" />
+    <meta name="theme-color" content="#111113" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -56,11 +77,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#0A0D12] text-[#EDF2F7] antialiased selection:bg-amber-500/30 selection:text-amber-100">
+  <body class="antialiased selection:bg-accent/25 selection:text-ink">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
