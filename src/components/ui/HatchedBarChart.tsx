@@ -1,3 +1,4 @@
+import { WeaponIcon } from '@/src/components/ui/WeaponIcon';
 import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/src/lib/cn';
 
@@ -13,6 +14,7 @@ export interface HatchedBarChartProps {
  maxValue?: number;
  heightClass?: string;
  className?: string;
+  showWeaponIcons?: boolean;
 }
 
 const PASTEL_COLORS = [
@@ -27,6 +29,7 @@ export function HatchedBarChart({
  maxValue,
  heightClass = 'h-40',
  className,
+  showWeaponIcons = false,
 }: HatchedBarChartProps) {
  const prefersReducedMotion = useReducedMotion();
 
@@ -65,7 +68,8 @@ export function HatchedBarChart({
  : PASTEL_COLORS[pastelCursor++ % PASTEL_COLORS.length];
 
  return (
- <div key={`${item.label}-${idx}`} className="flex min-w-0 flex-col">
+ <div key={`${showWeaponIcons && <WeaponIcon name={item.label} className="mx-auto mb-1 h-4 w-10" />}
+              {item.label}-${idx}`} className="flex min-w-0 flex-col">
  <div
  className={cn(
  'hatch-track relative flex flex-col justify-end overflow-hidden rounded-row p-1.5',

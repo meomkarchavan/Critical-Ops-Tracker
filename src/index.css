@@ -201,3 +201,19 @@
     scroll-behavior: auto !important;
   }
 }
+
+[data-theme="dark"] .faction-emblem {
+  filter: invert(1) opacity(0.9);
+}
+
+[data-theme="light"] .faction-emblem {
+  opacity: 0.85;
+}
+
+[data-theme="dark"] .weapon-silhouette {
+  filter: invert(1) opacity(0.9);
+}
+
+[data-theme="light"] .weapon-silhouette {
+  opacity: 0.85;
+}
