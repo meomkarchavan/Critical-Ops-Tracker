@@ -1492,6 +1492,92 @@ async function startServer(): Promise<void> {
   });
 
   // Dynamic Embeddable SVG Profile Badge (cached 60s)
+  const escapeOgXml = (raw: string): string =>
+    raw
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  app.get('/api/og/player/:copsUserId', async (req: Request, res: Response) => {
+    const rawId = String(req.params.copsUserId ?? '').trim();
+    const parsedId = Number(rawId);
+    let ign = `Player #${rawId || 'Unknown'}`;
+    let rankText = 'Unranked';
+    let mmrText = '— MMR';
+    let kdText = '— K/D';
+
+    if (Number.isInteger(parsedId) && parsedId > 0) {
+      try {
+        const rows = await db
+          .select({
+            username: registeredPlayers.username,
+            currentMmr: registeredPlayers.currentMmr,
+            currentRank: registeredPlayers.currentRank,
+          })
+          .from(registeredPlayers)
+          .where(eq(registeredPlayers.copsUserId, parsedId))
+          .limit(1);
+        if (rows[0]) {
+          ign = rows[0].username || ign;
+          mmrText = `${rows[0].currentMmr.toLocaleString('en-US')} MMR`;
+          rankText = `Rank ${rows[0].currentRank}`;
+        }
+      } catch {
+        // Fallback card on DB miss/error
+      }
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#111113"/>
+  <rect x="48" y="48" width="1104" height="534" rx="28" fill="#1a1a1e"/>
+  <text x="96" y="128" fill="#ff5733" font-family="system-ui, sans-serif" font-size="22" font-weight="600">COPSHUB · CRITICAL OPS</text>
+  <text x="96" y="210" fill="#f4f4f5" font-family="system-ui, sans-serif" font-size="64" font-weight="700">${escapeOgXml(ign)}</text>
+  <rect x="96" y="280" width="300" height="120" rx="18" fill="#222227"/>
+  <text x="124" y="325" fill="#9b9ba3" font-family="system-ui, sans-serif" font-size="20">DIVISION</text>
+  <text x="124" y="372" fill="#f4f4f5" font-family="system-ui, sans-serif" font-size="34" font-weight="700">${escapeOgXml(rankText)}</text>
+  <rect x="424" y="280" width="300" height="120" rx="18" fill="#222227"/>
+  <text x="452" y="325" fill="#9b9ba3" font-family="system-ui, sans-serif" font-size="20">SEASON MMR</text>
+  <text x="452" y="372" fill="#ff5733" font-family="system-ui, sans-serif" font-size="34" font-weight="700">${escapeOgXml(mmrText)}</text>
+  <rect x="752" y="280" width="300" height="120" rx="18" fill="#222227"/>
+  <text x="780" y="325" fill="#9b9ba3" font-family="system-ui, sans-serif" font-size="20">RATING</text>
+  <text x="780" y="372" fill="#f4f4f5" font-family="system-ui, sans-serif" font-size="34" font-weight="700">${escapeOgXml(kdText)}</text>
+  <text x="96" y="530" fill="#9b9ba3" font-family="system-ui, sans-serif" font-size="22">copshub.in/p/${escapeOgXml(rawId)}</text>
+</svg>`;
+
+    res
+      .status(200)
+      .setHeader('Content-Type', 'image/svg+xml; charset=utf-8')
+      .setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600')
+      .send(svg);
+  });
+
+  app.get('/api/og/compare', async (req: Request, res: Response) => {
+    const aRaw = String(req.query.a ?? 'Player A').trim() || 'Player A';
+    const bRaw = String(req.query.b ?? 'Player B').trim() || 'Player B';
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#111113"/>
+  <rect x="48" y="48" width="1104" height="534" rx="28" fill="#1a1a1e"/>
+  <text x="96" y="128" fill="#ff5733" font-family="system-ui, sans-serif" font-size="22" font-weight="600">COPSHUB · HEAD-TO-HEAD COMPARE</text>
+  <rect x="96" y="190" width="460" height="240" rx="20" fill="#222227"/>
+  <text x="132" y="260" fill="#9b9ba3" font-family="system-ui, sans-serif" font-size="20">PLAYER A</text>
+  <text x="132" y="330" fill="#f4f4f5" font-family="system-ui, sans-serif" font-size="44" font-weight="700">${escapeOgXml(aRaw)}</text>
+  <text x="585" y="325" fill="#ff5733" font-family="system-ui, sans-serif" font-size="32" font-weight="700">VS</text>
+  <rect x="644" y="190" width="460" height="240" rx="20" fill="#222227"/>
+  <text x="680" y="260" fill="#9b9ba3" font-family="system-ui, sans-serif" font-size="20">PLAYER B</text>
+  <text x="680" y="330" fill="#f4f4f5" font-family="system-ui, sans-serif" font-size="44" font-weight="700">${escapeOgXml(bRaw)}</text>
+  <text x="96" y="530" fill="#9b9ba3" font-family="system-ui, sans-serif" font-size="22">copshub.in/compare</text>
+</svg>`;
+
+    res
+      .status(200)
+      .setHeader('Content-Type', 'image/svg+xml; charset=utf-8')
+      .setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600')
+      .send(svg);
+  });
+
   app.get('/api/badge/:copsUserId.svg', async (req: Request, res: Response) => {
     try {
       const copsUserId = parsePositiveInt(req.params.copsUserId);
