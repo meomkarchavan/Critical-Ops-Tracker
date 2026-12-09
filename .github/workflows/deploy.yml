@@ -80,11 +80,14 @@ jobs:
 
       - name: Deploy to Cloud Run
         run: |
+          cat <<EOF > .env.production
+          VITE_ENABLE_STUDIO=${{ steps.env.outputs.enable_studio }}
+          VITE_ENABLE_LIVE_ARENA=false
+          EOF
           gcloud run deploy "${{ steps.env.outputs.service }}" \
             --project=copshub-in \
             --region=asia-southeast1 \
             --source=. \
-            --set-build-env-vars="VITE_ENABLE_STUDIO=${{ steps.env.outputs.enable_studio }},VITE_ENABLE_LIVE_ARENA=false" \
             --allow-unauthenticated \
             --min-instances=0 \
             --max-instances=1 \
