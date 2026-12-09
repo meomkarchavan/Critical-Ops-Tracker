@@ -22,7 +22,9 @@
 
   --radius-frame: 28px;
   --radius-card: 22px;
+  --radius-menu: 16px;
   --radius-row: 14px;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.26);
 
   /* Legacy tokens retained during incremental migration */
   --color-obsidian: #0A0D12;

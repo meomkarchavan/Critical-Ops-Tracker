@@ -13,8 +13,8 @@ import {
   Video,
 } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/src/lib/cn';
 
 export interface LeftRailProps {
@@ -32,12 +32,14 @@ const COMPETE_ITEMS = [
 
 export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
   const location = useLocation();
-  const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
+  const competeListId = useId();
   const [competeOpen, setCompeteOpen] = useState(false);
+  const [tooltipsHidden, setTooltipsHidden] = useState(false);
   const competeContainerRef = useRef<HTMLDivElement>(null);
   const competeTriggerRef = useRef<HTMLButtonElement>(null);
-  const menuRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const disclosureLinksRef = useRef<Array<HTMLAnchorElement | null>>([]);
+  const focusFirstOnOpenRef = useRef(false);
 
   const pathname = location.pathname;
 
@@ -63,29 +65,40 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
         setCompeteOpen(false);
       }
     }
+    function handleEscTooltips(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setTooltipsHidden(true);
+      }
+    }
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscTooltips);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscTooltips);
+    };
   }, []);
 
   useEffect(() => {
-    if (competeOpen) {
-      menuRefs.current[0]?.focus();
+    if (competeOpen && focusFirstOnOpenRef.current) {
+      focusFirstOnOpenRef.current = false;
+      disclosureLinksRef.current[0]?.focus();
     }
   }, [competeOpen]);
 
   const handleCompeteTriggerKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>
   ) => {
-    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setCompeteOpen((prev) => !prev);
+      focusFirstOnOpenRef.current = true;
+      setCompeteOpen(true);
     } else if (e.key === 'Escape' && competeOpen) {
       e.preventDefault();
       setCompeteOpen(false);
     }
   };
 
-  const handleMenuKeyDown = (
+  const handleDisclosureKeyDown = (
     e: React.KeyboardEvent<HTMLAnchorElement>,
     idx: number
   ) => {
@@ -95,12 +108,18 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
       competeTriggerRef.current?.focus();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      menuRefs.current[(idx + 1) % COMPETE_ITEMS.length]?.focus();
+      disclosureLinksRef.current[(idx + 1) % COMPETE_ITEMS.length]?.focus();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      menuRefs.current[
+      disclosureLinksRef.current[
         (idx - 1 + COMPETE_ITEMS.length) % COMPETE_ITEMS.length
       ]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      disclosureLinksRef.current[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      disclosureLinksRef.current[COMPETE_ITEMS.length - 1]?.focus();
     } else if (e.key === 'Tab') {
       setCompeteOpen(false);
     }
@@ -108,28 +127,33 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
 
   const navBtnClass = (active: boolean) =>
     cn(
-      'relative grid size-10 place-items-center rounded-[14px] transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+      'relative grid size-10 place-items-center rounded-row transition-colors focus-visible:outline-2 focus-visible:outline-accent',
       active
         ? 'bg-accent text-white accent-glow'
         : 'pebble-card bg-surface text-ink-2 hover:bg-inset hover:text-ink'
     );
 
-  const tooltipClass =
-    'pointer-events-none absolute left-12 z-40 whitespace-nowrap rounded-lg bg-surface px-2.5 py-1 text-[11px] font-medium text-ink opacity-0 shadow-[0_8px_20px_rgba(0,0,0,0.22)] transition-opacity group-hover/rail:opacity-100 group-focus-within/rail:opacity-100';
+  const tooltipClass = cn(
+    'pointer-events-none absolute left-12 z-40 whitespace-nowrap rounded-lg bg-surface px-2.5 py-1 text-[11px] font-medium text-ink opacity-0 shadow-pop transition-opacity',
+    !tooltipsHidden &&
+      'group-hover/rail:opacity-100 group-focus-within/rail:opacity-100'
+  );
 
-  const creatorHref = isStreamer ? '/studio/dashboard' : '/creators';
+  const isLiveActive = pathname.startsWith('/live');
+  const creatorHref = isStreamer ? '/studio/profile' : '/creators';
   const creatorLabel = isStreamer ? 'Streamer Studio' : 'Creators';
   const isCreatorActive = isStreamer
     ? pathname.startsWith('/studio')
     : pathname.startsWith('/creators');
 
   return (
-    <aside
-      aria-label="Primary rail"
+    <nav
+      aria-label="Primary"
+      onMouseEnter={() => setTooltipsHidden(false)}
+      onFocus={() => setTooltipsHidden(false)}
       className="hidden lg:flex lg:w-12 lg:shrink-0 lg:flex-col lg:items-center lg:justify-between lg:py-1"
     >
       <div className="flex flex-col items-center gap-2.5">
-        {/* 1. Home */}
         <div className="group/rail relative flex items-center">
           <Link
             to="/"
@@ -139,12 +163,11 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
           >
             <Home className="size-[18px]" strokeWidth={1.75} />
           </Link>
-          <span role="tooltip" className={tooltipClass}>
+          <span aria-hidden="true" className={tooltipClass}>
             Home
           </span>
         </div>
 
-        {/* 2. Leaderboards */}
         <div className="group/rail relative flex items-center">
           <Link
             to="/leaderboards"
@@ -154,12 +177,11 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
           >
             <Award className="size-[18px]" strokeWidth={1.75} />
           </Link>
-          <span role="tooltip" className={tooltipClass}>
+          <span aria-hidden="true" className={tooltipClass}>
             Leaderboards
           </span>
         </div>
 
-        {/* 3. Meta */}
         <div className="group/rail relative flex items-center">
           <Link
             to="/meta"
@@ -169,19 +191,18 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
           >
             <Activity className="size-[18px]" strokeWidth={1.75} />
           </Link>
-          <span role="tooltip" className={tooltipClass}>
+          <span aria-hidden="true" className={tooltipClass}>
             Meta
           </span>
         </div>
 
-        {/* 4. Compete (Popover) */}
         <div ref={competeContainerRef} className="group/rail relative flex items-center">
           <button
             ref={competeTriggerRef}
             type="button"
             aria-label="Compete"
-            aria-haspopup="menu"
             aria-expanded={competeOpen}
+            aria-controls={competeListId}
             onClick={() => setCompeteOpen((prev) => !prev)}
             onKeyDown={handleCompeteTriggerKeyDown}
             className={navBtnClass(isCompeteActive || competeOpen)}
@@ -189,75 +210,69 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
             <Swords className="size-[18px]" strokeWidth={1.75} />
           </button>
           {!competeOpen ? (
-            <span role="tooltip" className={tooltipClass}>
+            <span aria-hidden="true" className={tooltipClass}>
               Compete
             </span>
           ) : null}
 
           {competeOpen ? (
-            <div
-              role="menu"
-              aria-label="Compete destinations"
-              className="pebble-card absolute left-12 top-0 z-50 w-44 space-y-0.5 rounded-[16px] bg-surface p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
+            <ul
+              id={competeListId}
+              className="pebble-card absolute left-12 top-0 z-50 w-44 space-y-0.5 rounded-menu bg-surface p-1.5 shadow-pop"
             >
               {COMPETE_ITEMS.map((item, idx) => {
                 const Icon = item.icon;
                 const active = pathname.startsWith(item.href);
                 return (
-                  <Link
-                    key={item.href}
-                    ref={(el) => {
-                      menuRefs.current[idx] = el;
-                    }}
-                    role="menuitem"
-                    to={item.href}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setCompeteOpen(false);
-                      navigate(item.href);
-                    }}
-                    onKeyDown={(e) => handleMenuKeyDown(e, idx)}
-                    className={cn(
-                      'flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
-                      active
-                        ? 'bg-inset text-ink'
-                        : 'text-ink-2 hover:bg-inset hover:text-ink'
-                    )}
-                  >
-                    <Icon className="size-3.5 shrink-0" strokeWidth={1.75} />
-                    <span>{item.label}</span>
-                  </Link>
+                  <li key={item.href}>
+                    <Link
+                      ref={(el) => {
+                        disclosureLinksRef.current[idx] = el;
+                      }}
+                      to={item.href}
+                      onClick={() => setCompeteOpen(false)}
+                      onKeyDown={(e) => handleDisclosureKeyDown(e, idx)}
+                      className={cn(
+                        'flex items-center gap-2.5 rounded-row px-2.5 py-2 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+                        active
+                          ? 'bg-inset text-ink'
+                          : 'text-ink-2 hover:bg-inset hover:text-ink'
+                      )}
+                    >
+                      <Icon className="size-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>{item.label}</span>
+                    </Link>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           ) : null}
         </div>
 
-        {/* 5. Live */}
         <div className="group/rail relative flex items-center">
           <Link
             to="/live"
             aria-label={liveCount > 0 ? `Live (${liveCount} streaming)` : 'Live'}
-            aria-current={pathname.startsWith('/live') ? 'page' : undefined}
-            className={navBtnClass(pathname.startsWith('/live'))}
+            aria-current={isLiveActive ? 'page' : undefined}
+            className={navBtnClass(isLiveActive)}
           >
             <Radio className="size-[18px]" strokeWidth={1.75} />
             {liveCount > 0 ? (
               <span
                 aria-hidden="true"
                 className={cn(
-                  'absolute right-1.5 top-1.5 size-2 rounded-full bg-accent',
+                  'absolute right-1.5 top-1.5 size-2 rounded-full',
+                  isLiveActive ? 'bg-white' : 'bg-accent',
                   !prefersReducedMotion && 'animate-pulse'
                 )}
               />
             ) : null}
           </Link>
-          <span role="tooltip" className={tooltipClass}>
+          <span aria-hidden="true" className={tooltipClass}>
             {liveCount > 0 ? `Live (${liveCount})` : 'Live'}
           </span>
         </div>
 
-        {/* 6. Arena */}
         <div className="group/rail relative flex items-center">
           <Link
             to="/arena"
@@ -267,12 +282,11 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
           >
             <Flame className="size-[18px]" strokeWidth={1.75} />
           </Link>
-          <span role="tooltip" className={tooltipClass}>
+          <span aria-hidden="true" className={tooltipClass}>
             Arena
           </span>
         </div>
 
-        {/* 7. Creators / Studio */}
         <div className="group/rail relative flex items-center">
           <Link
             to={creatorHref}
@@ -286,13 +300,12 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
               <Sparkles className="size-[18px]" strokeWidth={1.75} />
             )}
           </Link>
-          <span role="tooltip" className={tooltipClass}>
+          <span aria-hidden="true" className={tooltipClass}>
             {creatorLabel}
           </span>
         </div>
       </div>
 
-      {/* Bottom pinned: Account & Admin */}
       <div className="mt-6 flex flex-col items-center gap-2.5">
         {isAdmin ? (
           <div className="group/rail relative flex items-center">
@@ -304,7 +317,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
             >
               <ShieldCheck className="size-[18px]" strokeWidth={1.75} />
             </Link>
-            <span role="tooltip" className={tooltipClass}>
+            <span aria-hidden="true" className={tooltipClass}>
               Admin
             </span>
           </div>
@@ -319,11 +332,11 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
           >
             <User className="size-[18px]" strokeWidth={1.75} />
           </Link>
-          <span role="tooltip" className={tooltipClass}>
+          <span aria-hidden="true" className={tooltipClass}>
             Account
           </span>
         </div>
       </div>
-    </aside>
+    </nav>
   );
 }

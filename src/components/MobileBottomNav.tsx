@@ -118,11 +118,11 @@ export function MobileBottomNav({
     { label: 'Squads', href: '/squads', icon: Users },
     { label: 'Tournaments', href: '/tournaments', icon: Trophy },
     { label: 'Arena', href: '/arena', icon: Flame },
-    {
-      label: isStreamer ? 'Streamer Studio' : 'Creators',
-      href: isStreamer ? '/studio/dashboard' : '/creators',
-      icon: isStreamer ? Video : Sparkles,
-    },
+      {
+        label: isStreamer ? 'Streamer Studio' : 'Creators',
+        href: isStreamer ? '/studio/profile' : '/creators',
+        icon: isStreamer ? Video : Sparkles,
+      },
     { label: 'Compare', href: '/compare', icon: GitCompare },
     { label: 'Account', href: '/account', icon: User },
     { label: 'Server Status', href: '/servers', icon: Server },
@@ -130,8 +130,8 @@ export function MobileBottomNav({
   ];
 
   return (
-    <>
-      <div className="pebble-card fixed inset-x-0 bottom-0 z-40 bg-surface/95 px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden">
+    <nav aria-label="Primary mobile" className="lg:hidden">
+      <div className="pebble-card fixed inset-x-0 bottom-0 z-40 bg-surface/95 px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] backdrop-blur-md">
         <div className="mx-auto grid max-w-md grid-cols-5 items-center">
           <Link
             to="/"
@@ -206,7 +206,7 @@ export function MobileBottomNav({
           role="dialog"
           aria-modal="true"
           aria-label="Quick search"
-          className="fixed inset-0 z-50 flex flex-col bg-app/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+          className="fixed inset-0 z-50 flex flex-col bg-app/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
         >
           <div className="flex items-center justify-between pb-3">
             <span className="text-[14px] font-semibold text-ink">
@@ -235,7 +235,7 @@ export function MobileBottomNav({
 
       {moreSheetOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs lg:hidden"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               setMoreSheetOpen(false);
@@ -248,7 +248,7 @@ export function MobileBottomNav({
             role="dialog"
             aria-modal="true"
             aria-label="More navigation"
-            className="pebble-card w-full rounded-t-[24px] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(0,0,0,0.3)]"
+            className="pebble-card w-full rounded-t-card bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-pop"
           >
             <div className="flex items-center justify-between pb-3">
               <span className="text-[14px] font-semibold text-ink">
@@ -293,6 +293,6 @@ export function MobileBottomNav({
           </div>
         </div>
       ) : null}
-    </>
+    </nav>
   );
 }

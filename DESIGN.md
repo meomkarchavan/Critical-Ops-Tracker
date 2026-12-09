@@ -66,7 +66,7 @@ Reference: **FleetX** Soft-Tactile Dashboard System adapted for **CopsHub** (`co
 ### Radii & Typography
 
 - **Font:** `Outfit` (`400; 500; 600; 700`) via Google Fonts, `JetBrains Mono` for numeric/ID code spans.
-- **Radii:** `--radius-frame: 28px`, `--radius-card: 22px`, `--radius-row: 14px`.
+- **Radii & Shadow:** `--radius-frame: 28px`, `--radius-card: 22px`, `--radius-menu: 16px`, `--radius-row: 14px`, `--shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.26)`.
 - **Transitions:** `transition: color 200ms ease` on `body` (no background), `transition: background-color 200ms ease, color 200ms ease` on `.pebble-card`.
 
 ---

@@ -253,7 +253,7 @@ export function CommandSearchBar({
           id={listboxId}
           role="listbox"
           aria-label="Search suggestions"
-          className="pebble-card absolute left-0 right-0 top-11 z-50 space-y-0.5 overflow-hidden rounded-[18px] bg-surface p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.24)]"
+          className="pebble-card absolute left-0 right-0 top-11 z-50 space-y-0.5 overflow-hidden rounded-menu bg-surface p-1.5 shadow-pop"
         >
           {items.map((item, idx) => {
             const isSelected = idx === activeIndex;
@@ -269,7 +269,7 @@ export function CommandSearchBar({
                   selectOptionAt(idx);
                 }}
                 className={cn(
-                  'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[12px] px-3 py-2 text-left transition-colors',
+                  'flex w-full cursor-pointer items-center justify-between gap-2 rounded-row px-3 py-2 text-left transition-colors',
                   isSelected ? 'bg-inset' : 'hover:bg-inset'
                 )}
               >
@@ -298,7 +298,7 @@ export function CommandSearchBar({
               selectOptionAt(items.length);
             }}
             className={cn(
-              'mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left text-[12px] text-ink transition-colors',
+              'mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-row px-3 py-2 text-left text-[12px] text-ink transition-colors',
               activeIndex === items.length
                 ? 'bg-skeleton/80'
                 : 'bg-inset hover:bg-skeleton/70'

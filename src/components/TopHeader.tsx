@@ -143,7 +143,7 @@ export function TopHeader({
         aria-label="CopsHub Home"
         className="flex shrink-0 items-center gap-2.5 rounded-row px-1 py-0.5 focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="pebble-card grid size-9 place-items-center rounded-[12px] bg-surface text-accent">
+        <span className="pebble-card grid size-9 place-items-center rounded-row bg-surface text-accent">
           <Crosshair className="size-[18px]" strokeWidth={2} />
         </span>
         <span className="text-[15px] font-semibold tracking-tight text-ink">
@@ -244,7 +244,7 @@ export function TopHeader({
           </button>
 
           {notifOpen ? (
-            <div className="pebble-card absolute right-0 top-11 z-50 w-72 rounded-[18px] bg-surface p-3 shadow-[0_12px_32px_rgba(0,0,0,0.26)]">
+            <div className="pebble-card absolute right-0 top-11 z-50 w-72 rounded-menu bg-surface p-3 shadow-pop">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-[12px] font-semibold text-ink">
                   Notifications
@@ -317,7 +317,7 @@ export function TopHeader({
               <div
                 role="menu"
                 aria-label="User menu"
-                className="pebble-card absolute right-0 top-11 z-50 w-56 space-y-1 rounded-[18px] bg-surface p-2 shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
+                className="pebble-card absolute right-0 top-11 z-50 w-56 space-y-1 rounded-menu bg-surface p-2 shadow-pop"
               >
                 <div className="px-2.5 py-1.5">
                   <p className="truncate text-[13px] font-semibold text-ink">
@@ -353,7 +353,7 @@ export function TopHeader({
                 {isStreamer ? (
                   <Link
                     role="menuitem"
-                    to="/studio/dashboard"
+                    to="/studio/profile"
                     onClick={() => setUserMenuOpen(false)}
                     className="flex items-center gap-2 rounded-row px-2.5 py-2 text-[12px] font-medium text-ink-2 hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                   >

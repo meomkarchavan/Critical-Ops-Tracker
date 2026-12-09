@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { LeftRail } from '@/src/components/LeftRail';
 import { MobileBottomNav } from '@/src/components/MobileBottomNav';
 import { TopHeader } from '@/src/components/TopHeader';
@@ -33,8 +33,9 @@ export function AppShell({
 }: AppShellProps) {
   const { account, myPlayers } = useAuth();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const mainRef = useRef<HTMLElement>(null);
-  const isFirstRenderRef = useRef(true);
+  const prevTopSegmentRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.shell = '';
@@ -44,16 +45,26 @@ export function AppShell({
   }, []);
 
   useEffect(() => {
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false;
+    const topSeg = location.pathname.split('/')[1] ?? '';
+    if (prevTopSegmentRef.current === null) {
+      prevTopSegmentRef.current = topSeg;
       return;
     }
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    mainRef.current?.focus({ preventScroll: true });
-  }, [location.pathname]);
+
+    const segmentChanged = prevTopSegmentRef.current !== topSeg;
+    prevTopSegmentRef.current = topSeg;
+
+    if (segmentChanged && navigationType !== 'POP' && !location.hash) {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      mainRef.current?.focus({ preventScroll: true });
+    }
+  }, [location.pathname, location.hash, navigationType]);
+
+  const isStreamer = myPlayers.some((p) => p.isStreamer);
+  const isAdmin = Boolean(account?.isAdmin);
 
   return (
-    <div className="min-h-screen bg-app text-ink lg:bg-stage lg:p-3">
+    <div className="min-h-dvh bg-app text-ink lg:bg-stage lg:p-3">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-accent-btn focus:px-4 focus:py-2 focus:text-[13px] focus:font-medium focus:text-accent-btn-fg"
@@ -61,7 +72,7 @@ export function AppShell({
         Skip to content
       </a>
 
-      <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col bg-app lg:min-h-[calc(100vh-1.5rem)] lg:rounded-frame lg:shadow-[0_20px_50px_rgba(0,0,0,0.24)]">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col bg-app lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-frame lg:shadow-pop">
         <TopHeader
           recentPlayers={recentPlayers}
           liveStreamers={liveStreamers}
@@ -73,33 +84,31 @@ export function AppShell({
         {banners ? <div className="px-4 lg:px-6">{banners}</div> : null}
 
         <div className="flex flex-1 gap-4 px-4 pt-2 lg:px-6">
-          <nav aria-label="Primary" className="contents">
-            <LeftRail
-              liveCount={liveStreamers.length}
-              isStreamer={myPlayers.some((p) => p.isStreamer)}
-              isAdmin={Boolean(account?.isAdmin)}
-            />
-            <MobileBottomNav
-              liveCount={liveStreamers.length}
-              isStreamer={myPlayers.some((p) => p.isStreamer)}
-              isAdmin={Boolean(account?.isAdmin)}
-              recentPlayers={recentPlayers}
-              liveStreamers={liveStreamers}
-              onQuickSearch={onQuickSearch}
-            />
-          </nav>
+          <LeftRail
+            liveCount={liveStreamers.length}
+            isStreamer={isStreamer}
+            isAdmin={isAdmin}
+          />
+          <MobileBottomNav
+            liveCount={liveStreamers.length}
+            isStreamer={isStreamer}
+            isAdmin={isAdmin}
+            recentPlayers={recentPlayers}
+            liveStreamers={liveStreamers}
+            onQuickSearch={onQuickSearch}
+          />
 
           <main
             id="main"
             ref={mainRef}
             tabIndex={-1}
-            className="min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] focus:outline-none md:pb-6"
+            className="min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] focus:outline-none lg:pb-6"
           >
             {children}
           </main>
         </div>
 
-        <footer className="mt-6 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-[12px] text-ink-2 md:pb-6 lg:px-6">
+        <footer className="mt-6 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-[12px] text-ink-2 lg:px-6 lg:pb-6">
           <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:justify-start">
               <span>CopsHub · Unofficial Critical Ops Tracker</span>
@@ -156,6 +165,8 @@ export function AppShell({
                   <button
                     key={loc.code}
                     type="button"
+                    lang={loc.code}
+                    aria-label={loc.label}
                     onClick={() => onChangeLang(loc.code)}
                     title={loc.label}
                     aria-pressed={lang === loc.code}

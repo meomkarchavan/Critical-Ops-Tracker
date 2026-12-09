@@ -440,8 +440,37 @@ function AppShell() {
 
   useEffect(() => {
     refreshOverview();
-    const liveTimer = window.setInterval(loadLiveStreamers, 90_000);
-    return () => window.clearInterval(liveTimer);
+
+    let liveTimer: number | null = null;
+    const startPolling = () => {
+      if (liveTimer !== null || document.hidden) return;
+      liveTimer = window.setInterval(() => {
+        if (!document.hidden) {
+          void loadLiveStreamers();
+        }
+      }, 90_000);
+    };
+    const stopPolling = () => {
+      if (liveTimer !== null) {
+        window.clearInterval(liveTimer);
+        liveTimer = null;
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        void loadLiveStreamers();
+        startPolling();
+      }
+    };
+
+    startPolling();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [refreshOverview, loadLiveStreamers]);
 
   const recordRecentPlayer = useCallback((profile: Profile) => {
@@ -749,8 +778,8 @@ function AppShell() {
 
           {/* Modular 5-Tab Streamer Studio */}
           <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
-            <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<StudioProfileTab />} />
+            <Route index element={<Navigate to="profile" replace />} />
+            <Route path="dashboard" element={<Navigate to="/studio/profile" replace />} />
             <Route path="profile" element={<StudioProfileTab />} />
             <Route path="queue" element={<StudioQueueTab />} />
             <Route path="overlays" element={<StudioOverlaysTab />} />
