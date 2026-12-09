@@ -397,8 +397,22 @@ async function forwardToCopsApi(
 
 async function startServer(): Promise<void> {
   const app = express();
+  app.set('trust proxy', true);
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
+
+  const isProdHost = (req: Request): boolean => {
+    const host = (req.hostname || '').toLowerCase();
+    return host === 'copshub.in' || host === 'www.copshub.in';
+  };
+
+  // Block search engines from indexing non-production hosts (dev.copshub.in, *.run.app)
+  app.use((req: Request, res: Response, next) => {
+    if (!isProdHost(req)) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+    next();
+  });
 
   // Lightweight non-blocking DAU tracking across API routes
   app.use('/api', optionalAuth, (req: AuthRequest, _res: Response, next) => {
@@ -3926,16 +3940,34 @@ async function startServer(): Promise<void> {
 
   // Dynamic /robots.txt and /sitemap.xml (PostgreSQL-only, cached)
   app.get('/robots.txt', (req: Request, res: Response) => {
-    const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.send(generateRobotsTxt(baseUrl));
+    if (!isProdHost(req)) {
+      res.send('User-agent: *\nAllow: /\n');
+      return;
+    }
+    res.send(
+      [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /overlay/',
+        'Disallow: /embed/',
+        '',
+        'Sitemap: https://copshub.in/sitemap.xml',
+        '',
+      ].join('\n')
+    );
   });
 
   app.get('/sitemap.xml', async (req: Request, res: Response) => {
+    if (!isProdHost(req)) {
+      res.status(404).setHeader('Content-Type', 'text/plain').send('Not found');
+      return;
+    }
     try {
-      const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
-      const xml = await generateSitemapXml(baseUrl);
+      const xml = await generateSitemapXml('https://copshub.in');
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(xml);
@@ -4053,9 +4085,13 @@ async function startServer(): Promise<void> {
         const indexPath = path.resolve(__dirname, 'index.html');
         const rawHtml = fs.readFileSync(indexPath, 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
-        const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
+        const prod = isProdHost(req);
+        const baseUrl = prod ? 'https://copshub.in' : getCanonicalBaseUrl(req.get('host'), req.protocol);
         const seoHtml = injectFirebaseRuntimeConfig(await renderHtmlWithSeoMeta(transformed, req.path, baseUrl));
-        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(seoHtml);
+        const finalHtml = prod
+          ? seoHtml
+          : seoHtml.replace('<head>', '<head>\n    <meta name="robots" content="noindex, nofollow" />');
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(finalHtml);
       } catch (err) {
         vite.ssrFixStacktrace(err as Error);
         next(err);
@@ -4068,9 +4104,13 @@ async function startServer(): Promise<void> {
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
         const rawHtml = fs.readFileSync(indexHtml, 'utf-8');
-        const baseUrl = getCanonicalBaseUrl(req.get('host'), req.protocol);
+        const prod = isProdHost(req);
+        const baseUrl = prod ? 'https://copshub.in' : getCanonicalBaseUrl(req.get('host'), req.protocol);
         const seoHtml = injectFirebaseRuntimeConfig(await renderHtmlWithSeoMeta(rawHtml, req.path, baseUrl));
-        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(seoHtml);
+        const finalHtml = prod
+          ? seoHtml
+          : seoHtml.replace('<head>', '<head>\n    <meta name="robots" content="noindex, nofollow" />');
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(finalHtml);
       } else {
         res.status(404).send('Build output not found.');
       }
