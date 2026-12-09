@@ -151,5 +151,5 @@ Compact `11px` pill (`bg-inset`) for list rows and status metadata:
 - **Neutral Dark Default (`[data-theme="dark"]`):** `#111113` canvas (`--app`), `#1a1a1e` raised cards (`--surface`), `#222227` inset rows (`--inset`), `#08080a` outer stage (`--stage`).
 - **Elevation:** Soft grey drop shadows are replaced by `inset 0 1px 0 rgba(255, 255, 255, 0.06)` (`--border-highlight`).
 - **Accent Glow:** `[data-theme="dark"] .accent-glow` applies `box-shadow: 0 0 24px rgba(255, 87, 51, 0.35)` strictly on the active Left Rail icon and the single focus bar in `HatchedBarChart`.
-- **Theme Sync:** `useTheme` (`src/hooks/useTheme.ts`) uses `useSyncExternalStore` backed by `document.documentElement.dataset.theme`, persists to `localStorage` (`copshub-theme`) in `try/catch`, syncs across tabs via `storage` events, and updates `meta[name="theme-color"]`.
+- **Theme Sync & Rollout Gate:** `useTheme` (`src/hooks/useTheme.ts`) uses `useSyncExternalStore` backed by `document.documentElement.dataset.theme`, persists to `localStorage` (`copshub-theme`) in `try/catch`, syncs across tabs via `storage` events, and updates `meta[name="theme-color"]`. Light theme is gated behind build-time flag `VITE_ENABLE_LIGHT_THEME` (default off until the Phase 3 gate, when light mode flips on across all migrated views).
 

@@ -749,7 +749,8 @@ function AppShell() {
 
           {/* Modular 5-Tab Streamer Studio */}
           <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
-            <Route index element={<Navigate to="profile" replace />} />
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<StudioProfileTab />} />
             <Route path="profile" element={<StudioProfileTab />} />
             <Route path="queue" element={<StudioQueueTab />} />
             <Route path="overlays" element={<StudioOverlaysTab />} />

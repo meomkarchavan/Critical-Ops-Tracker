@@ -81,6 +81,8 @@ export function AppShell({
             />
             <MobileBottomNav
               liveCount={liveStreamers.length}
+              isStreamer={myPlayers.some((p) => p.isStreamer)}
+              isAdmin={Boolean(account?.isAdmin)}
               recentPlayers={recentPlayers}
               liveStreamers={liveStreamers}
               onQuickSearch={onQuickSearch}

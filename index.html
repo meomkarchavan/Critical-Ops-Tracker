@@ -5,14 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       (function () {
+        var lightEnabled = __ENABLE_LIGHT_THEME__;
         var theme = 'dark';
-        try {
-          var saved = localStorage.getItem('copshub-theme');
-          if (saved === 'light' || saved === 'dark') {
-            theme = saved;
+        if (lightEnabled) {
+          try {
+            var saved = localStorage.getItem('copshub-theme');
+            if (saved === 'light' || saved === 'dark') {
+              theme = saved;
+            }
+          } catch (e) {
+            theme = 'dark';
           }
-        } catch (e) {
-          theme = 'dark';
         }
         document.documentElement.dataset.theme = theme;
         var meta = document.querySelector('meta[name="theme-color"]');

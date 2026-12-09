@@ -117,7 +117,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
   const tooltipClass =
     'pointer-events-none absolute left-12 z-40 whitespace-nowrap rounded-lg bg-surface px-2.5 py-1 text-[11px] font-medium text-ink opacity-0 shadow-[0_8px_20px_rgba(0,0,0,0.22)] transition-opacity group-hover/rail:opacity-100 group-focus-within/rail:opacity-100';
 
-  const creatorHref = isStreamer ? '/studio/profile' : '/creators';
+  const creatorHref = isStreamer ? '/studio/dashboard' : '/creators';
   const creatorLabel = isStreamer ? 'Streamer Studio' : 'Creators';
   const isCreatorActive = isStreamer
     ? pathname.startsWith('/studio')

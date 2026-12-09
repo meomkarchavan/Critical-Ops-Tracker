@@ -1,5 +1,23 @@
-import { Award, Home, Radio, Search, User, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  Activity,
+  Award,
+  Flame,
+  GitCompare,
+  Home,
+  Menu,
+  Radio,
+  Search,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  Swords,
+  Trophy,
+  User,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CommandSearchBar } from '@/src/components/ui/CommandSearchBar';
 import { useOmniSearch } from '@/src/hooks/useOmniSearch';
@@ -9,6 +27,8 @@ import type { RecentPlayer } from '@/src/lib/types';
 
 export interface MobileBottomNavProps {
   liveCount: number;
+  isStreamer: boolean;
+  isAdmin: boolean;
   recentPlayers: RecentPlayer[];
   liveStreamers: LiveStreamerItem[];
   onQuickSearch: (query: string) => void;
@@ -16,17 +36,25 @@ export interface MobileBottomNavProps {
 
 export function MobileBottomNav({
   liveCount,
+  isStreamer,
+  isAdmin,
   recentPlayers,
   liveStreamers,
   onQuickSearch,
 }: MobileBottomNavProps) {
   const location = useLocation();
   const [searchSheetOpen, setSearchSheetOpen] = useState(false);
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [query, setQuery] = useState('');
   const { items } = useOmniSearch({ query, recentPlayers, liveStreamers });
 
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreDialogRef = useRef<HTMLDivElement>(null);
+  const moreCloseRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     setSearchSheetOpen(false);
+    setMoreSheetOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -40,17 +68,70 @@ export function MobileBottomNav({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [searchSheetOpen]);
 
+  useEffect(() => {
+    if (!moreSheetOpen) return;
+    moreCloseRef.current?.focus();
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMoreSheetOpen(false);
+        moreTriggerRef.current?.focus();
+        return;
+      }
+
+      if (e.key === 'Tab' && moreDialogRef.current) {
+        const focusable = Array.from(
+          moreDialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [moreSheetOpen]);
+
   const pathname = location.pathname;
 
   const itemClass = (active: boolean) =>
     cn(
-      'relative flex flex-col items-center justify-center gap-0.5 rounded-[12px] px-3 py-1.5 text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+      'relative flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-[12px] px-2 py-1.5 text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
       active ? 'text-accent-text' : 'text-ink-2 hover:text-ink'
     );
 
+  const moreLinks = [
+    { label: 'Meta', href: '/meta', icon: Activity },
+    { label: 'LFG & Scrims', href: '/lfg', icon: Swords },
+    { label: 'Clans', href: '/clans', icon: ShieldCheck },
+    { label: 'Squads', href: '/squads', icon: Users },
+    { label: 'Tournaments', href: '/tournaments', icon: Trophy },
+    { label: 'Arena', href: '/arena', icon: Flame },
+    {
+      label: isStreamer ? 'Streamer Studio' : 'Creators',
+      href: isStreamer ? '/studio/dashboard' : '/creators',
+      icon: isStreamer ? Video : Sparkles,
+    },
+    { label: 'Compare', href: '/compare', icon: GitCompare },
+    { label: 'Account', href: '/account', icon: User },
+    { label: 'Server Status', href: '/servers', icon: Server },
+    ...(isAdmin ? [{ label: 'Ops Admin', href: '/admin', icon: ShieldCheck }] : []),
+  ];
+
   return (
     <>
-      <div className="pebble-card fixed inset-x-0 bottom-0 z-40 bg-surface/95 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden">
+      <div className="pebble-card fixed inset-x-0 bottom-0 z-40 bg-surface/95 px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5 items-center">
           <Link
             to="/"
@@ -76,7 +157,10 @@ export function MobileBottomNav({
             type="button"
             aria-label="Search"
             aria-expanded={searchSheetOpen}
-            onClick={() => setSearchSheetOpen(true)}
+            onClick={() => {
+              setMoreSheetOpen(false);
+              setSearchSheetOpen(true);
+            }}
             className={itemClass(searchSheetOpen)}
           >
             <Search className="size-5" strokeWidth={1.75} />
@@ -93,21 +177,27 @@ export function MobileBottomNav({
             {liveCount > 0 ? (
               <span
                 aria-hidden="true"
-                className="absolute right-4 top-1 size-1.5 rounded-full bg-accent"
+                className="absolute right-4 top-1.5 size-1.5 rounded-full bg-accent"
               />
             ) : null}
             <span>Live</span>
           </Link>
 
-          <Link
-            to="/account"
-            aria-label="Profile"
-            aria-current={pathname.startsWith('/account') ? 'page' : undefined}
-            className={itemClass(pathname.startsWith('/account'))}
+          <button
+            ref={moreTriggerRef}
+            type="button"
+            aria-label="More navigation"
+            aria-expanded={moreSheetOpen}
+            aria-haspopup="dialog"
+            onClick={() => {
+              setSearchSheetOpen(false);
+              setMoreSheetOpen((prev) => !prev);
+            }}
+            className={itemClass(moreSheetOpen)}
           >
-            <User className="size-5" strokeWidth={1.75} />
-            <span>Profile</span>
-          </Link>
+            <Menu className="size-5" strokeWidth={1.75} />
+            <span>More</span>
+          </button>
         </div>
       </div>
 
@@ -116,7 +206,7 @@ export function MobileBottomNav({
           role="dialog"
           aria-modal="true"
           aria-label="Quick search"
-          className="fixed inset-0 z-50 flex flex-col bg-app/95 p-4 backdrop-blur-md md:hidden"
+          className="fixed inset-0 z-50 flex flex-col bg-app/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
         >
           <div className="flex items-center justify-between pb-3">
             <span className="text-[14px] font-semibold text-ink">
@@ -126,7 +216,7 @@ export function MobileBottomNav({
               type="button"
               aria-label="Close search"
               onClick={() => setSearchSheetOpen(false)}
-              className="grid size-9 place-items-center rounded-full bg-surface text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              className="grid size-11 place-items-center rounded-full bg-surface text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
             >
               <X className="size-4" strokeWidth={1.75} />
             </button>
@@ -140,6 +230,67 @@ export function MobileBottomNav({
             }}
             className="max-w-none"
           />
+        </div>
+      ) : null}
+
+      {moreSheetOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs md:hidden"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setMoreSheetOpen(false);
+              moreTriggerRef.current?.focus();
+            }
+          }}
+        >
+          <div
+            ref={moreDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="More navigation"
+            className="pebble-card w-full rounded-t-[24px] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(0,0,0,0.3)]"
+          >
+            <div className="flex items-center justify-between pb-3">
+              <span className="text-[14px] font-semibold text-ink">
+                Explore CopsHub
+              </span>
+              <button
+                ref={moreCloseRef}
+                type="button"
+                aria-label="Close menu"
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  moreTriggerRef.current?.focus();
+                }}
+                className="grid size-11 place-items-center rounded-full bg-inset text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <X className="size-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {moreLinks.map((item) => {
+                const Icon = item.icon;
+                const active = pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    onClick={() => setMoreSheetOpen(false)}
+                    className={cn(
+                      'flex min-h-[44px] items-center gap-2.5 rounded-row px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+                      active
+                        ? 'bg-inset text-ink'
+                        : 'bg-inset/70 text-ink-2 hover:bg-inset hover:text-ink'
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
         </div>
       ) : null}
     </>

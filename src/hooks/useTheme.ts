@@ -2,11 +2,14 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 export type Theme = 'dark' | 'light';
 
+export const LIGHT_THEME_ENABLED =
+  import.meta.env.VITE_ENABLE_LIGHT_THEME === 'true';
+
 const STORAGE_KEY = 'copshub-theme';
 const listeners = new Set<() => void>();
 
 function getThemeSnapshot(): Theme {
-  if (typeof document === 'undefined') return 'dark';
+  if (!LIGHT_THEME_ENABLED || typeof document === 'undefined') return 'dark';
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
@@ -16,10 +19,11 @@ function getServerSnapshot(): Theme {
 
 function applyThemeToDom(theme: Theme): void {
   if (typeof document === 'undefined') return;
-  document.documentElement.dataset.theme = theme;
+  const resolved: Theme = LIGHT_THEME_ENABLED ? theme : 'dark';
+  document.documentElement.dataset.theme = resolved;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'dark' ? '#111113' : '#ededed');
+    metaTheme.setAttribute('content', resolved === 'dark' ? '#111113' : '#ededed');
   }
 }
 
@@ -31,7 +35,8 @@ function emitChange(): void {
 
 function handleStorageEvent(event: StorageEvent): void {
   if (event.key !== STORAGE_KEY) return;
-  const next: Theme = event.newValue === 'light' ? 'light' : 'dark';
+  const next: Theme =
+    LIGHT_THEME_ENABLED && event.newValue === 'light' ? 'light' : 'dark';
   applyThemeToDom(next);
   emitChange();
 }
@@ -51,11 +56,14 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function setTheme(next: Theme): void {
-  applyThemeToDom(next);
-  try {
-    localStorage.setItem(STORAGE_KEY, next);
-  } catch {
-    // Ignore storage write errors (e.g. private browsing / sandboxed iframes)
+  const resolved: Theme = LIGHT_THEME_ENABLED ? next : 'dark';
+  applyThemeToDom(resolved);
+  if (LIGHT_THEME_ENABLED) {
+    try {
+      localStorage.setItem(STORAGE_KEY, resolved);
+    } catch {
+      // Ignore storage write errors (e.g. private browsing / sandboxed iframes)
+    }
   }
   emitChange();
 }
@@ -64,9 +72,15 @@ export function useTheme() {
   const theme = useSyncExternalStore(subscribe, getThemeSnapshot, getServerSnapshot);
 
   const toggleTheme = useCallback(() => {
+    if (!LIGHT_THEME_ENABLED) return;
     const current = getThemeSnapshot();
     setTheme(current === 'dark' ? 'light' : 'dark');
   }, []);
 
-  return { theme, setTheme, toggleTheme };
+  return {
+    theme,
+    setTheme,
+    toggleTheme,
+    lightThemeEnabled: LIGHT_THEME_ENABLED,
+  };
 }

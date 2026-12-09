@@ -1,4 +1,14 @@
-import { Bell, Crosshair, Moon, Sun, User } from 'lucide-react';
+import {
+  Bell,
+  Crosshair,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Sun,
+  User,
+  UserCheck,
+  Video,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CommandSearchBar } from '@/src/components/ui/CommandSearchBar';
@@ -29,8 +39,15 @@ export function TopHeader({
   serversLoading,
   onQuickSearch,
 }: TopHeaderProps) {
-  const { theme, setTheme } = useTheme();
-  const { firebaseUser, account, signInWithGoogle, getIdToken } = useAuth();
+  const { theme, setTheme, lightThemeEnabled } = useTheme();
+  const {
+    firebaseUser,
+    account,
+    myPlayers,
+    signInWithGoogle,
+    signOut,
+    getIdToken,
+  } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const { items } = useOmniSearch({
     query: searchQuery,
@@ -39,8 +56,10 @@ export function TopHeader({
   });
 
   const [notifOpen, setNotifOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<InAppNotificationItem[]>([]);
   const notifRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = useCallback(async () => {
     if (!firebaseUser) {
@@ -66,15 +85,32 @@ export function TopHeader({
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
-      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (notifRef.current && !notifRef.current.contains(target)) {
         setNotifOpen(false);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setUserMenuOpen(false);
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setNotifOpen(false);
+        setUserMenuOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const isStreamer = myPlayers.some((p) => p.isStreamer);
+  const isAdmin = Boolean(account?.isAdmin);
+  const needsClaimIgn = Boolean(firebaseUser) && myPlayers.length === 0;
 
   const handleMarkAllRead = async () => {
     try {
@@ -105,7 +141,7 @@ export function TopHeader({
       <Link
         to="/"
         aria-label="CopsHub Home"
-        className="flex shrink-0 items-center gap-2.5 rounded-[14px] px-1 py-0.5 focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex shrink-0 items-center gap-2.5 rounded-row px-1 py-0.5 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span className="pebble-card grid size-9 place-items-center rounded-[12px] bg-surface text-accent">
           <Crosshair className="size-[18px]" strokeWidth={2} />
@@ -126,41 +162,43 @@ export function TopHeader({
 
       {/* Right: Utilities */}
       <div className="order-2 flex shrink-0 items-center gap-2 md:order-3">
-        {/* Theme toggle joined pill */}
-        <div
-          role="group"
-          aria-label="Color theme"
-          className="pebble-card flex items-center rounded-full bg-surface p-0.5"
-        >
-          <button
-            type="button"
-            aria-label="Dark theme"
-            aria-pressed={theme === 'dark'}
-            onClick={() => setTheme('dark')}
-            className={cn(
-              'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-accent',
-              theme === 'dark'
-                ? 'bg-inset text-ink'
-                : 'text-ink-2 hover:text-ink'
-            )}
+        {/* Theme toggle joined pill (hidden when VITE_ENABLE_LIGHT_THEME is off) */}
+        {lightThemeEnabled ? (
+          <div
+            role="group"
+            aria-label="Color theme"
+            className="pebble-card flex items-center rounded-full bg-surface p-0.5"
           >
-            <Moon className="size-3.5" strokeWidth={1.75} />
-          </button>
-          <button
-            type="button"
-            aria-label="Light theme"
-            aria-pressed={theme === 'light'}
-            onClick={() => setTheme('light')}
-            className={cn(
-              'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-accent',
-              theme === 'light'
-                ? 'bg-inset text-ink'
-                : 'text-ink-2 hover:text-ink'
-            )}
-          >
-            <Sun className="size-3.5" strokeWidth={1.75} />
-          </button>
-        </div>
+            <button
+              type="button"
+              aria-label="Dark theme"
+              aria-pressed={theme === 'dark'}
+              onClick={() => setTheme('dark')}
+              className={cn(
+                'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+                theme === 'dark'
+                  ? 'bg-inset text-ink'
+                  : 'text-ink-2 hover:text-ink'
+              )}
+            >
+              <Moon className="size-3.5" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              aria-label="Light theme"
+              aria-pressed={theme === 'light'}
+              onClick={() => setTheme('light')}
+              className={cn(
+                'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+                theme === 'light'
+                  ? 'bg-inset text-ink'
+                  : 'text-ink-2 hover:text-ink'
+              )}
+            >
+              <Sun className="size-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        ) : null}
 
         {/* Server Status pill */}
         <Link
@@ -178,7 +216,7 @@ export function TopHeader({
           <span>{statusText}</span>
         </Link>
 
-        {/* Notifications */}
+        {/* Notifications (backed by GET /api/hub/notifications) */}
         <div ref={notifRef} className="relative">
           <button
             type="button"
@@ -191,6 +229,7 @@ export function TopHeader({
             onClick={() => {
               const next = !notifOpen;
               setNotifOpen(next);
+              setUserMenuOpen(false);
               if (next) void loadNotifications();
             }}
             className="pebble-card relative grid size-9 place-items-center rounded-full bg-surface text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
@@ -245,28 +284,116 @@ export function TopHeader({
           ) : null}
         </div>
 
-        {/* User Avatar / Sign In */}
+        {/* User Menu / Sign In */}
         {firebaseUser ? (
-          <Link
-            to="/account"
-            aria-label={account?.displayName ? `Account: ${account.displayName}` : 'Account'}
-            className="pebble-card grid size-9 place-items-center overflow-hidden rounded-full bg-surface text-ink focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {firebaseUser.photoURL ? (
-              <img
-                src={firebaseUser.photoURL}
-                alt={account?.displayName ?? 'User avatar'}
-                className="size-full object-cover"
-              />
-            ) : (
-              <User className="size-4 text-ink-2" strokeWidth={1.75} />
-            )}
-          </Link>
+          <div ref={userMenuRef} className="relative">
+            <button
+              type="button"
+              aria-label={
+                account?.displayName
+                  ? `User menu: ${account.displayName}`
+                  : 'User menu'
+              }
+              aria-haspopup="menu"
+              aria-expanded={userMenuOpen}
+              onClick={() => {
+                setUserMenuOpen((prev) => !prev);
+                setNotifOpen(false);
+              }}
+              className="pebble-card relative grid size-9 cursor-pointer place-items-center overflow-hidden rounded-full bg-surface text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {firebaseUser.photoURL ? (
+                <img
+                  src={firebaseUser.photoURL}
+                  alt={account?.displayName ?? 'User avatar'}
+                  className="size-full object-cover"
+                />
+              ) : (
+                <User className="size-4 text-ink-2" strokeWidth={1.75} />
+              )}
+            </button>
+
+            {userMenuOpen ? (
+              <div
+                role="menu"
+                aria-label="User menu"
+                className="pebble-card absolute right-0 top-11 z-50 w-56 space-y-1 rounded-[18px] bg-surface p-2 shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
+              >
+                <div className="px-2.5 py-1.5">
+                  <p className="truncate text-[13px] font-semibold text-ink">
+                    {account?.displayName ?? firebaseUser.displayName ?? 'Player'}
+                  </p>
+                  <p className="truncate text-[11px] text-ink-2">
+                    {account?.email ?? firebaseUser.email}
+                  </p>
+                </div>
+
+                {needsClaimIgn ? (
+                  <Link
+                    role="menuitem"
+                    to="/account"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-row bg-inset px-2.5 py-2 text-[12px] font-medium text-accent-text hover:bg-skeleton/70 focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <UserCheck className="size-3.5 shrink-0" />
+                    <span>Claim your IGN</span>
+                  </Link>
+                ) : null}
+
+                <Link
+                  role="menuitem"
+                  to="/account"
+                  onClick={() => setUserMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-row px-2.5 py-2 text-[12px] font-medium text-ink-2 hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <User className="size-3.5 shrink-0" />
+                  <span>Account</span>
+                </Link>
+
+                {isStreamer ? (
+                  <Link
+                    role="menuitem"
+                    to="/studio/dashboard"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-row px-2.5 py-2 text-[12px] font-medium text-ink-2 hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <Video className="size-3.5 shrink-0" />
+                    <span>Streamer Studio</span>
+                  </Link>
+                ) : null}
+
+                {isAdmin ? (
+                  <Link
+                    role="menuitem"
+                    to="/admin"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-row px-2.5 py-2 text-[12px] font-medium text-ink-2 hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <ShieldCheck className="size-3.5 shrink-0" />
+                    <span>Ops Admin</span>
+                  </Link>
+                ) : null}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    void signOut();
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-row px-2.5 py-2 text-left text-[12px] font-medium text-ink-2 hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <LogOut className="size-3.5 shrink-0" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
         ) : (
           <button
             type="button"
             onClick={signInWithGoogle}
-            className="rounded-full bg-accent-btn px-3.5 py-1.5 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
+            className="cursor-pointer rounded-full bg-accent-btn px-3.5 py-1.5 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
           >
             Sign in
           </button>
