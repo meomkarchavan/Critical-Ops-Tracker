@@ -158,7 +158,7 @@ describe('E2E: Production Server Smoke, API Contracts, Security Headers & SPA', 
     assert.match(res.headers.get('content-type') ?? '', /text\/plain/);
     const text = await res.text();
     assert.ok(text.includes('User-agent: *'));
-    assert.ok(text.includes('Sitemap:'));
+    assert.ok(text.includes('Allow: /'));
   });
 
   it('GET / serves built SPA with runtime config, SEO meta, and working static assets', async () => {
