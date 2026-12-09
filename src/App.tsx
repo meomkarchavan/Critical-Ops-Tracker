@@ -687,6 +687,17 @@ function AppShell() {
               />
             }
           />
+          <Route
+            path="/live/:streamerSlug"
+            element={
+              <LiveShowcaseView
+                onSelectPlayerId={handleSelectPlayerId}
+                onOpenAccount={() => navigate('/account')}
+                onOpenStreamerStudio={() => navigate('/studio/profile')}
+                onNotify={notify}
+              />
+            }
+          />
 
           {/* Standalone Compete Pages */}
           <Route path="/clans" element={<ClansDirectoryView />} />
