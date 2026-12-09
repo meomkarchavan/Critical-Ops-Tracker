@@ -1,0 +1,176 @@
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { LeftRail } from '@/src/components/LeftRail';
+import { MobileBottomNav } from '@/src/components/MobileBottomNav';
+import { TopHeader } from '@/src/components/TopHeader';
+import { useAuth } from '@/src/lib/AuthContext';
+import type { LiveStreamerItem } from '@/src/lib/hubApi';
+import { SUPPORTED_LOCALES, type UiLang } from '@/src/lib/i18n';
+import type { RecentPlayer, ServerStatusMap } from '@/src/lib/types';
+
+export interface AppShellProps {
+  lang: UiLang;
+  onChangeLang: (lang: UiLang) => void;
+  liveStreamers: LiveStreamerItem[];
+  recentPlayers: RecentPlayer[];
+  servers: ServerStatusMap;
+  serversLoading: boolean;
+  onQuickSearch: (query: string) => void;
+  banners?: ReactNode;
+  children: ReactNode;
+}
+
+export function AppShell({
+  lang,
+  onChangeLang,
+  liveStreamers,
+  recentPlayers,
+  servers,
+  serversLoading,
+  onQuickSearch,
+  banners,
+  children,
+}: AppShellProps) {
+  const { account, myPlayers } = useAuth();
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const isFirstRenderRef = useRef(true);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.shell = '';
+    return () => {
+      delete document.documentElement.dataset.shell;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
+
+  return (
+    <div className="min-h-screen bg-app text-ink lg:bg-stage lg:p-3">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-accent-btn focus:px-4 focus:py-2 focus:text-[13px] focus:font-medium focus:text-accent-btn-fg"
+      >
+        Skip to content
+      </a>
+
+      <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col bg-app lg:min-h-[calc(100vh-1.5rem)] lg:rounded-frame lg:shadow-[0_20px_50px_rgba(0,0,0,0.24)]">
+        <TopHeader
+          recentPlayers={recentPlayers}
+          liveStreamers={liveStreamers}
+          servers={servers}
+          serversLoading={serversLoading}
+          onQuickSearch={onQuickSearch}
+        />
+
+        {banners ? <div className="px-4 lg:px-6">{banners}</div> : null}
+
+        <div className="flex flex-1 gap-4 px-4 pt-2 lg:px-6">
+          <nav aria-label="Primary" className="contents">
+            <LeftRail
+              liveCount={liveStreamers.length}
+              isStreamer={myPlayers.some((p) => p.isStreamer)}
+              isAdmin={Boolean(account?.isAdmin)}
+            />
+            <MobileBottomNav
+              liveCount={liveStreamers.length}
+              recentPlayers={recentPlayers}
+              liveStreamers={liveStreamers}
+              onQuickSearch={onQuickSearch}
+            />
+          </nav>
+
+          <main
+            id="main"
+            ref={mainRef}
+            tabIndex={-1}
+            className="min-w-0 flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] focus:outline-none md:pb-6"
+          >
+            {children}
+          </main>
+        </div>
+
+        <footer className="mt-6 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-[12px] text-ink-2 md:pb-6 lg:px-6">
+          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:justify-start">
+              <span>CopsHub · Unofficial Critical Ops Tracker</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Created by <strong className="font-medium text-ink">Katsura</strong>
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <Link
+                to="/compare"
+                className="transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Compare
+              </Link>
+              <Link
+                to="/tools/standing"
+                className="transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Standing Checker
+              </Link>
+              <Link
+                to="/servers"
+                className="transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Server Status
+              </Link>
+              <Link
+                to="/developers"
+                className="transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Developers
+              </Link>
+              <Link
+                to="/terms"
+                className="transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Terms
+              </Link>
+              <Link
+                to="/privacy"
+                className="transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Privacy
+              </Link>
+
+              <div
+                className="inline-flex items-center gap-1.5"
+                role="group"
+                aria-label="Language selector"
+              >
+                {SUPPORTED_LOCALES.map((loc) => (
+                  <button
+                    key={loc.code}
+                    type="button"
+                    onClick={() => onChangeLang(loc.code)}
+                    title={loc.label}
+                    aria-pressed={lang === loc.code}
+                    className={
+                      lang === loc.code
+                        ? 'cursor-pointer font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent'
+                        : 'cursor-pointer text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent'
+                    }
+                  >
+                    {loc.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+}
