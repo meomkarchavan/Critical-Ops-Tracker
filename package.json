@@ -9,7 +9,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:unit": "tsx src/tests/phase1.test.ts && tsx --test src/tests/botText.test.ts src/tests/constants.test.ts src/tests/liveEvents.test.ts src/tests/phase2Unit.test.ts src/tests/phase3Unit.test.ts src/tests/roomCrypto.test.ts",
+    "test:e2e": "tsx --test tests/e2e/server.e2e.test.ts",
+    "test": "npm run test:unit && npm run test:e2e"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
