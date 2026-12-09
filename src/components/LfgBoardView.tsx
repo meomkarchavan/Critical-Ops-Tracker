@@ -1,5 +1,8 @@
+import { CompeteSubNav } from '@/src/components/CompeteSubNav';
 import { Clock, Globe, Swords, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/src/lib/AuthContext';
 import { PebbleCard } from '@/src/components/ui/PebbleCard';
 import { SkeletonBlock } from '@/src/components/ui/SkeletonBlock';
 import { SpecRow } from '@/src/components/ui/SpecRow';
@@ -23,7 +26,9 @@ function formatFreshness(iso: string): string {
 
 export function LfgBoardView({ lang: _lang, onNotify: _onNotify }: LfgBoardViewProps) {
  const [openOnly, setOpenOnly] = useState(true);
- const [regionFilter, setRegionFilter] = useState('all');
+ const navigate = useNavigate();
+  const { firebaseUser, signInWithGoogle } = useAuth();
+  const [regionFilter, setRegionFilter] = useState('all');
  const [posts, setPosts] = useState<LfgPostItem[]>([]);
  const [loading, setLoading] = useState(true);
 
@@ -52,6 +57,7 @@ export function LfgBoardView({ lang: _lang, onNotify: _onNotify }: LfgBoardViewP
 
  return (
  <div className="space-y-3">
+      <CompeteSubNav />
  <PebbleCard className="flex flex-wrap items-center justify-between gap-3">
  <div>
  <h1 className="text-[22px] font-semibold tracking-tight text-ink">
@@ -84,6 +90,15 @@ export function LfgBoardView({ lang: _lang, onNotify: _onNotify }: LfgBoardViewP
  <option value="eu">EU</option>
  <option value="na">NA</option>
  </select>
+          {filtered.length > 0 && (
+            <button
+              type="button"
+              onClick={() => (firebaseUser ? navigate("/community") : void signInWithGoogle())}
+              className="cursor-pointer rounded-full bg-accent-btn px-4 py-2 text-sm font-medium text-accent-btn-fg transition-opacity hover:opacity-90"
+            >
+              {firebaseUser ? "+ Post LFG / Scrim" : "Sign in to Post"}
+            </button>
+          )}
  </div>
  </PebbleCard>
 
@@ -93,11 +108,24 @@ export function LfgBoardView({ lang: _lang, onNotify: _onNotify }: LfgBoardViewP
  <SkeletonBlock className="h-44 rounded-card" />
  </div>
  ) : filtered.length === 0 ? (
- <PebbleCard>
- <p className="text-[13px] text-ink-2">
- No active LFG or scrim listings right now.
- </p>
- </PebbleCard>
+ <PebbleCard className="py-12 text-center space-y-3">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-inset text-ink-2">
+            <Users className="size-5" />
+          </div>
+          <h2 className="text-base font-semibold text-ink">No active LFG or scrims yet</h2>
+          <p className="mx-auto max-w-md text-xs text-ink-2">
+            Be the first to post a ranked stack, scrim request, or clan tryout.
+          </p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => (firebaseUser ? navigate("/community") : void signInWithGoogle())}
+              className="cursor-pointer rounded-full bg-accent-btn px-5 py-2 text-sm font-medium text-accent-btn-fg transition-opacity hover:opacity-90"
+            >
+              {firebaseUser ? "+ Post LFG / Scrim" : "Sign In to Post LFG"}
+            </button>
+          </div>
+        </PebbleCard>
  ) : (
  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
  {filtered.map((post) => (

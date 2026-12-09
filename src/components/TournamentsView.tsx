@@ -1,3 +1,4 @@
+import { CompeteSubNav } from '@/src/components/CompeteSubNav';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -101,6 +102,7 @@ export const TournamentsView: React.FC = () => {
 
  return (
  <div className="space-y-6 pb-16">
+      <CompeteSubNav />
  {/* Header */}
  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-transparent pb-5">
  <div>
@@ -280,7 +282,7 @@ export const TournamentsView: React.FC = () => {
  ) : tournaments.length === 0 ? (
  <div className="rounded-xl bg-surface pebble-card p-10 text-center space-y-2">
  <Award className="w-8 h-8 text-slate-600 mx-auto" />
- <p className="text-sm font-semibold text-white">No tournaments yet</p>
+ <p className="text-sm font-semibold text-ink">No tournaments yet</p>
  <p className="text-xs text-ink-2">
  Create the first community bracket with MMR seeding and Match ID result verification.
  </p>

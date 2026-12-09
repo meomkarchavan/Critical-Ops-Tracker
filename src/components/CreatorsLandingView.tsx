@@ -7,7 +7,10 @@ import { StatusPill } from '@/src/components/ui/StatusPill';
 export function CreatorsLandingView() {
  return (
  <div className="space-y-4">
- <PebbleCard className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+ <PebbleCard className="relative overflow-hidden">
+      <img src="/assets/banner-squad.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" className="pointer-events-none absolute inset-y-0 right-0 h-full w-2/3 select-none object-cover object-right opacity-45" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[var(--bg-surface)] via-[var(--bg-surface)]/90 to-transparent" />
+      <div className="relative z-10 flex flex-col justify-between gap-4 md:flex-row md:items-center">
  <div className="max-w-2xl space-y-2">
  <div className="inline-flex items-center gap-2 rounded-full bg-inset px-3 py-1 text-[12px] font-medium text-ink-2">
  <Sparkles className="size-3.5" strokeWidth={1.75} />
@@ -27,7 +30,8 @@ export function CreatorsLandingView() {
  >
  Launch Streamer Studio
  </Link>
- </PebbleCard>
+ </div>
+      </PebbleCard>
 
  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
  <PebbleCard className="space-y-3">

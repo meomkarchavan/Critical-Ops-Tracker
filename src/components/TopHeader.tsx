@@ -10,7 +10,7 @@ import {
  Video,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CommandSearchBar } from '@/src/components/ui/CommandSearchBar';
 import { useOmniSearch } from '@/src/hooks/useOmniSearch';
 import { useTheme } from '@/src/hooks/useTheme';
@@ -39,7 +39,8 @@ export function TopHeader({
  serversLoading,
  onQuickSearch,
 }: TopHeaderProps) {
- const { theme, setTheme, lightThemeEnabled } = useTheme();
+ const { pathname } = useLocation();
+  const { theme, setTheme, lightThemeEnabled } = useTheme();
  const {
  firebaseUser,
  account,
@@ -153,11 +154,13 @@ export function TopHeader({
 
  {/* Centre: Omni-search */}
  <div className="order-3 w-full md:order-2 md:flex md:max-w-[380px] md:flex-1 md:justify-center">
- <CommandSearchBar
+ {pathname !== '/' && (
+        <CommandSearchBar
  items={items}
  onQueryChange={setSearchQuery}
  onSearch={onQuickSearch}
- />
+        />
+      )}
  </div>
 
  {/* Right: Utilities */}

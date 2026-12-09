@@ -1,3 +1,4 @@
+import { CompeteSubNav } from '@/src/components/CompeteSubNav';
 import { Plus, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -89,6 +90,7 @@ export function SquadsView({ lang: _lang, onNotify }: SquadsViewProps) {
 
  return (
  <div className="space-y-3">
+      <CompeteSubNav />
  <PebbleCard>
  <h1 className="text-[22px] font-semibold tracking-tight text-ink">
  Squads

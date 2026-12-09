@@ -53,7 +53,8 @@ export function ClansDirectoryView() {
       if (sortBy === 'mmr') {
         return (b.avgMmr ?? 0) - (a.avgMmr ?? 0);
       }
-      return (b.memberCount ?? 0) - (a.memberCount ?? 0);
+      const diff = (b.memberCount ?? 0) - (a.memberCount ?? 0);
+      return diff !== 0 ? diff : (b.avgMmr ?? 0) - (a.avgMmr ?? 0);
     });
   }, [clans, query, minThreeMembers, sortBy]);
 
@@ -67,7 +68,7 @@ export function ClansDirectoryView() {
             Clans Directory
           </h1>
           <p className="mt-0.5 text-[12px] text-ink-2">
-            Search verified Critical Ops clans by tag, avg MMR, and roster activity.
+            Community-indexed Critical Ops clans built from synced & searched players.
           </p>
         </div>
 
@@ -122,7 +123,7 @@ export function ClansDirectoryView() {
             onChange={(e) => setSortBy(e.target.value as 'members' | 'mmr')}
             className="h-8 rounded-full bg-inset px-3 text-[12px] font-medium text-ink focus:outline-none focus:ring-1 focus:ring-inset focus:ring-accent/40 cursor-pointer"
           >
-            <option value="members">Sort: Members</option>
+            <option value="members">Sort: Indexed Players</option>
             <option value="mmr">Sort: Avg MMR</option>
           </select>
 
@@ -139,6 +140,15 @@ export function ClansDirectoryView() {
           </div>
         </div>
       </PebbleCard>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-inset px-4 py-2.5 text-xs text-ink-2">
+        <span>
+          Clans are indexed organically from players searched, verified, or archived on CopsHub (Critical Ops has no public full-roster API). Missing teammates? Search or verify their IGNs to grow your clan&apos;s indexed roster.
+        </span>
+        <Link to="/" className="shrink-0 font-medium text-ink hover:underline">
+          Search a Teammate →
+        </Link>
+      </div>
 
       {loading ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -195,7 +205,7 @@ export function ClansDirectoryView() {
                       </p>
                     </div>
                     <div className="rounded-row bg-inset px-3 py-2">
-                      <p className="text-[11px] text-ink-2">Members</p>
+                      <p className="text-[11px] text-ink-2">Indexed Players</p>
                       <p className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-ink tabular-nums">
                         <Users className="size-3 text-ink-2" />
                         {members}

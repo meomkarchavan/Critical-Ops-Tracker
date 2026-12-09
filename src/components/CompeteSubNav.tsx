@@ -11,7 +11,7 @@ export function CompeteSubNav() {
   return (
     <nav
       aria-label="Compete sections"
-      className="flex flex-wrap items-center gap-1.5 rounded-pill bg-surface p-1 pebble-card w-fit"
+      className="flex flex-wrap items-center gap-1.5 rounded-full bg-surface p-1 pebble-card w-fit"
     >
       {COMPETE_TABS.map((tab) => (
         <NavLink
@@ -19,8 +19,8 @@ export function CompeteSubNav() {
           to={tab.to}
           className={({ isActive }) =>
             isActive
-              ? 'rounded-pill bg-accent-btn px-3.5 py-1.5 text-xs font-semibold text-accent-btn-fg transition-opacity'
-              : 'rounded-pill px-3.5 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:bg-inset hover:text-ink'
+              ? 'rounded-full bg-accent-btn px-3.5 py-1.5 text-xs font-semibold text-accent-btn-fg transition-opacity'
+              : 'rounded-full px-3.5 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:bg-inset hover:text-ink'
           }
         >
           {tab.label}
