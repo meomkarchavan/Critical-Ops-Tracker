@@ -555,7 +555,7 @@ export function OverviewView({
         />
         <div className="relative z-10 max-w-xl p-7 md:p-9">
           <p className="text-xs font-medium uppercase tracking-wider text-accent-text">
-            For Critical Ops Creators
+            Coming Soon · Creator Suite
           </p>
           <h2 className="mt-1 text-2xl font-semibold text-ink md:text-3xl">
             Turn your stream into an interactive broadcast

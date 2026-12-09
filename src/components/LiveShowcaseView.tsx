@@ -19,6 +19,7 @@ import {
  type LiveStreamerItem,
  type ViewerQueueStateResponse,
 } from '../lib/hubApi';
+import { ComingSoonView } from './ui/ComingSoonView';
 import { PebbleCard } from './ui/PebbleCard';
 import { SkeletonBlock } from './ui/SkeletonBlock';
 import { SpecRow } from './ui/SpecRow';
@@ -37,6 +38,21 @@ export function LiveShowcaseView({
  onOpenStreamerStudio,
  onNotify,
 }: LiveShowcaseViewProps) {
+ if (import.meta.env.VITE_ENABLE_LIVE_ARENA !== 'true') {
+   return (
+     <ComingSoonView
+       badge="Coming Soon · Phase 2"
+       title="Live Creators & Viewer Queues"
+       description="Discover live Critical Ops creators, join sniper-proof encrypted viewer queues, and power your stream with transparent OBS overlays."
+       highlights={[
+         'Twitch, YouTube & Kick Live Directory',
+         'Sniper-Proof Encrypted Viewer Queues',
+         '4 Transparent OBS Overlays',
+         'Nightbot & Streamlabs Commands',
+       ]}
+     />
+   );
+ }
  const { streamerSlug } = useParams<{ streamerSlug?: string }>();
  const { firebaseUser, signInWithGoogle, getIdToken } = useAuth();
 

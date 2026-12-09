@@ -289,6 +289,8 @@ export const MetaView: React.FC = () => {
  </div>
  ) : data ? (
  <>
+ {!isWeaponsOnly && !isMapsOnly && (
+ <>
  {/* KPI Strip */}
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
  <div className="p-4 rounded-xl bg-surface pebble-card border border-[#262E3D]">
@@ -475,6 +477,8 @@ export const MetaView: React.FC = () => {
  </section>
 
 
+ </>
+ )}
       {/* 8-Week Map Meta & Weapon Meta */}
  <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
  {!isWeaponsOnly && (

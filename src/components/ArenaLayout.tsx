@@ -1,5 +1,6 @@
 import { Coins, Flame, ShoppingBag } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { ComingSoonView } from '@/src/components/ui/ComingSoonView';
 import { PebbleCard } from '@/src/components/ui/PebbleCard';
 import { StatusPill } from '@/src/components/ui/StatusPill';
 import { useAuth } from '@/src/lib/AuthContext';
@@ -11,6 +12,21 @@ const ARENA_TABS = [
 ] as const;
 
 export function ArenaLayout() {
+ if (import.meta.env.VITE_ENABLE_LIVE_ARENA !== 'true') {
+   return (
+     <ComingSoonView
+       badge="Coming Soon · Phase 2"
+       title="Viewer Predictions & Points Arena"
+       description="Predict live ranked match outcomes, earn virtual points, climb the season points leaderboard, and redeem rewards in the Creator Points Shop."
+       highlights={[
+         'Live Match Predictions',
+         'Virtual Points Wallet',
+         'Season Points Leaderboard',
+         'Creator Points Shop',
+       ]}
+     />
+   );
+ }
  const { account, myPlayers } = useAuth();
  const primaryPlayer = myPlayers[0] ?? null;
 

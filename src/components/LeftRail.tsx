@@ -277,7 +277,11 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  Live
  </span>
  <span aria-hidden="true" className={tooltipClass}>
- {liveCount > 0 ? `Live (${liveCount})` : 'Live'}
+ {import.meta.env.VITE_ENABLE_LIVE_ARENA === 'true'
+ ? liveCount > 0
+ ? `Live (${liveCount})`
+ : 'Live'
+ : 'Live · Soon'}
  </span>
  </div>
 
@@ -294,7 +298,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
               Arena
             </span>
  <span aria-hidden="true" className={tooltipClass}>
- Arena
+ {import.meta.env.VITE_ENABLE_LIVE_ARENA === 'true' ? 'Arena' : 'Arena · Soon'}
  </span>
  </div>
  </div>

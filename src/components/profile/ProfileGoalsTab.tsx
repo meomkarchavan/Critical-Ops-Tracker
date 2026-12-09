@@ -113,7 +113,7 @@ export function ProfileGoalsTab() {
  <section className="rounded-xl bg-surface pebble-card p-6 text-center space-y-3">
  <Target className="mx-auto h-8 w-8 text-accent-text" />
  <h2 className="font-display text-2xl font-bold text-white">
- Goals, Milestones &amp; Daily Quests Require Verified Tracking
+ Goals &amp; Milestones Require Verified Tracking
  </h2>
  <p className="mx-auto max-w-lg text-xs text-ink-2">
  Verify IGN ownership for {profile.basic_info.name} to track daily streaks, milestones,
