@@ -16,18 +16,18 @@ export function ComingSoonView({
   highlights,
 }: ComingSoonViewProps) {
   return (
-    <div className="mx-auto max-w-5xl py-6">
-      <PebbleCard className="relative overflow-hidden p-8 md:p-10">
+    <div className="w-full py-2">
+      <PebbleCard className="relative flex min-h-[360px] items-center overflow-hidden p-8 md:p-12">
         {/* Right-aligned faded banner */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-full md:w-2/3 opacity-25"
+          className="pointer-events-none absolute inset-y-0 right-0 w-full md:w-3/5 opacity-35"
           style={{
             backgroundImage: 'url(/assets/banner-squad.webp)',
             backgroundSize: 'cover',
-            backgroundPosition: 'center right',
-            maskImage: 'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 85%)',
-            WebkitMaskImage: 'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 85%)',
+            backgroundPosition: 'center top',
+            maskImage: 'linear-gradient(to right, transparent 0%, transparent 25%, rgba(0,0,0,0.75) 70%, rgba(0,0,0,1) 100%)',
+            WebkitMaskImage: 'linear-gradient(to right, transparent 0%, transparent 25%, rgba(0,0,0,0.75) 70%, rgba(0,0,0,1) 100%)',
           }}
         />
 
