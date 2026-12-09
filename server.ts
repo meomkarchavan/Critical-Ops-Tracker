@@ -3911,6 +3911,49 @@ async function startServer(): Promise<void> {
     return html.includes('</head>') ? html.replace('</head>', `${script}</head>`) : `${script}${html}`;
   };
 
+  // Server-side 301 redirects for legacy IA routes (excluding /api/*, /overlay/*, /embed/*)
+  const LEGACY_301_REDIRECTS: Record<string, string> = {
+    '/leaderboards/global': '/leaderboards?scope=official',
+    '/leaderboards/india': '/leaderboards?scope=community&region=india',
+    '/leaderboards/sea': '/leaderboards?scope=community&region=sea',
+    '/leaderboards/eu': '/leaderboards?scope=community&region=eu',
+    '/leaderboards/na': '/leaderboards?scope=community&region=na',
+    '/leaderboards/community': '/leaderboards?scope=community',
+    '/leaderboards/clans': '/clans',
+    '/leaderboards/hall-of-fame': '/leaderboards?tab=hall-of-fame',
+    '/community': '/squads',
+    '/community/squads': '/squads',
+    '/community/vault': '/squads',
+    '/community/lfg': '/lfg',
+    '/community/predictions': '/arena/predictions',
+    '/community/shop': '/arena/shop',
+    '/community/challenges': '/arena/challenges',
+    '/rooms': '/servers',
+  };
+
+  app.use((req: Request, res: Response, next) => {
+    if (
+      (req.method !== 'GET' && req.method !== 'HEAD') ||
+      req.path.startsWith('/api/') ||
+      req.path.startsWith('/overlay/') ||
+      req.path.startsWith('/embed/')
+    ) {
+      return next();
+    }
+    const target = LEGACY_301_REDIRECTS[req.path];
+    if (!target) return next();
+    const [targetPath, targetSearch = ''] = target.split('?');
+    const qIdx = req.originalUrl.indexOf('?');
+    const incomingSearch = qIdx >= 0 ? req.originalUrl.slice(qIdx + 1) : '';
+    const merged = new URLSearchParams(incomingSearch);
+    const targetParams = new URLSearchParams(targetSearch);
+    for (const [k, v] of targetParams.entries()) {
+      merged.set(k, v);
+    }
+    const qs = merged.toString();
+    res.redirect(301, `${targetPath}${qs ? `?${qs}` : ''}`);
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

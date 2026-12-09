@@ -14,26 +14,19 @@ import {
 import { AccountProfileView } from './components/AccountProfileView';
 import { ApiBanner } from './components/ApiBanner';
 import { AppShell as FleetAppShell } from './components/AppShell';
-import { ChallengesArenaView } from './components/ChallengesArenaView';
 import { ClanDetailView } from './components/ClanDetailView';
-import { CommunityHubView } from './components/CommunityHubView';
-import { CommunityLayout } from './components/CommunityLayout';
 import { CompareView } from './components/CompareView';
 import { PrivacyView, TermsView } from './components/LegalViews';
-import { LeaderboardsLayout } from './components/LeaderboardsLayout';
-import { LeaderboardsView } from './components/LeaderboardsView';
 import { LiveShowcaseView } from './components/LiveShowcaseView';
 import { MatchDetailView } from './components/MatchDetailView';
 import { MetaView } from './components/MetaView';
 import { NotFoundView } from './components/NotFoundView';
 import { OverviewView } from './components/OverviewView';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
-import { PredictionsArenaView } from './components/PredictionsArenaView';
-import { RegionalLeaderboardView } from './components/RegionalLeaderboardView';
+import { RedirectKeepSearch } from './components/RedirectKeepSearch';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { SeasonRecapView } from './components/SeasonRecapView';
 import { ServerStatusView } from './components/ServerStatusView';
-import { ShopArenaView } from './components/ShopArenaView';
 import { SquadView } from './components/SquadView';
 import { StandingCheckerView } from './components/StandingCheckerView';
 import { PageSkeleton } from './components/ui/SkeletonBlock';
@@ -67,6 +60,45 @@ import type {
   RecentPlayer,
   ServerStatusMap,
 } from './lib/types';
+
+// Lazy-loaded Phase 2 IA routes
+const LeaderboardsLayout = lazy(() =>
+  import('./components/LeaderboardsLayout').then((m) => ({
+    default: m.LeaderboardsLayout,
+  }))
+);
+const ClansDirectoryView = lazy(() =>
+  import('./components/ClansDirectoryView').then((m) => ({
+    default: m.ClansDirectoryView,
+  }))
+);
+const LfgBoardView = lazy(() =>
+  import('./components/LfgBoardView').then((m) => ({ default: m.LfgBoardView }))
+);
+const SquadsView = lazy(() =>
+  import('./components/SquadsView').then((m) => ({ default: m.SquadsView }))
+);
+const ArenaLayout = lazy(() =>
+  import('./components/ArenaLayout').then((m) => ({ default: m.ArenaLayout }))
+);
+const PredictionsArenaView = lazy(() =>
+  import('./components/PredictionsArenaView').then((m) => ({
+    default: m.PredictionsArenaView,
+  }))
+);
+const ChallengesArenaView = lazy(() =>
+  import('./components/ChallengesArenaView').then((m) => ({
+    default: m.ChallengesArenaView,
+  }))
+);
+const ShopArenaView = lazy(() =>
+  import('./components/ShopArenaView').then((m) => ({ default: m.ShopArenaView }))
+);
+const CreatorsLandingView = lazy(() =>
+  import('./components/CreatorsLandingView').then((m) => ({
+    default: m.CreatorsLandingView,
+  }))
+);
 
 // Lazy-loaded heavy routes (Studio, Admin, Tournaments, Developers, Embeds, 8 Overlays)
 const AdminOpsView = lazy(() =>
@@ -521,20 +553,6 @@ function AppShell() {
     [navigate]
   );
 
-  const handleCompareQuery = useCallback(
-    (query: string) => {
-      navigate(`/compare?a=${encodeURIComponent(query)}`);
-    },
-    [navigate]
-  );
-
-  const handleOpenSquad = useCallback(
-    (slug: string) => {
-      navigate(`/squad/${encodeURIComponent(slug)}`);
-    },
-    [navigate]
-  );
-
   const i18nValue = {
     lang,
     dir: (lang === 'ar' ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
@@ -619,64 +637,43 @@ function AppShell() {
           {/* Dedicated Shareable Match Detail */}
           <Route path="/match/:matchId" element={<MatchDetailView onNotify={notify} />} />
 
-          {/* Leaderboards Hub */}
-          <Route path="/leaderboards" element={<LeaderboardsLayout lang={lang} />}>
-            <Route index element={<Navigate to="global" replace />} />
-            <Route
-              path="global"
-              element={
-                <LeaderboardsView
-                  section="global"
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                />
-              }
-            />
-            <Route
-              path="community"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="leaderboard"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
-            <Route
-              path="hall-of-fame"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="hall_of_fame"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
-            <Route
-              path="clans"
-              element={
-                <LeaderboardsView
-                  section="clans"
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                />
-              }
-            />
-            <Route path="india" element={<RegionalLeaderboardView regionSlug="india" />} />
-            <Route path="sea" element={<RegionalLeaderboardView regionSlug="sea" />} />
-            <Route path="eu" element={<RegionalLeaderboardView regionSlug="eu" />} />
-            <Route path="na" element={<RegionalLeaderboardView regionSlug="na" />} />
-          </Route>
+          {/* Leaderboards Hub (3-tab unified layout) */}
+          <Route
+            path="/leaderboards"
+            element={<LeaderboardsLayout lang={lang} onNotify={notify} />}
+          />
+          <Route
+            path="/leaderboards/global"
+            element={<RedirectKeepSearch to="/leaderboards?scope=official" />}
+          />
+          <Route
+            path="/leaderboards/india"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=india" />}
+          />
+          <Route
+            path="/leaderboards/sea"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=sea" />}
+          />
+          <Route
+            path="/leaderboards/eu"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=eu" />}
+          />
+          <Route
+            path="/leaderboards/na"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community&region=na" />}
+          />
+          <Route
+            path="/leaderboards/community"
+            element={<RedirectKeepSearch to="/leaderboards?scope=community" />}
+          />
+          <Route
+            path="/leaderboards/clans"
+            element={<RedirectKeepSearch to="/clans" />}
+          />
+          <Route
+            path="/leaderboards/hall-of-fame"
+            element={<RedirectKeepSearch to="/leaderboards?tab=hall-of-fame" />}
+          />
 
           {/* Live Streamer Showcase */}
           <Route
@@ -691,44 +688,36 @@ function AppShell() {
             }
           />
 
-          {/* Community Hub */}
-          <Route path="/community" element={<CommunityLayout lang={lang} />}>
-            <Route index element={<Navigate to="squads" replace />} />
-            <Route
-              path="squads"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="squads"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
-            <Route
-              path="lfg"
-              element={
-                <CommunityHubView
-                  lang={lang}
-                  forcedTab="lfg"
-                  hideHeader
-                  onSelectPlayerId={handleSelectPlayerId}
-                  onComparePlayer={handleCompareQuery}
-                  onOpenAccount={() => navigate('/account')}
-                  onOpenSquad={handleOpenSquad}
-                  onNotify={notify}
-                />
-              }
-            />
+          {/* Standalone Compete Pages */}
+          <Route path="/clans" element={<ClansDirectoryView />} />
+          <Route path="/lfg" element={<LfgBoardView lang={lang} onNotify={notify} />} />
+          <Route path="/squads" element={<SquadsView lang={lang} onNotify={notify} />} />
+
+          {/* Arena Hub */}
+          <Route path="/arena" element={<ArenaLayout />}>
+            <Route index element={<PredictionsArenaView onNotify={notify} />} />
             <Route path="predictions" element={<PredictionsArenaView onNotify={notify} />} />
-            <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
             <Route path="challenges" element={<ChallengesArenaView onNotify={notify} />} />
-            <Route path="vault" element={<Navigate to="/community/squads" replace />} />
+            <Route path="shop" element={<ShopArenaView onNotify={notify} />} />
           </Route>
+
+          {/* Public Creators Landing */}
+          <Route path="/creators" element={<CreatorsLandingView />} />
+
+          {/* Legacy Community Redirects */}
+          <Route path="/community" element={<RedirectKeepSearch to="/squads" />} />
+          <Route path="/community/squads" element={<RedirectKeepSearch to="/squads" />} />
+          <Route path="/community/vault" element={<RedirectKeepSearch to="/squads" />} />
+          <Route path="/community/lfg" element={<RedirectKeepSearch to="/lfg" />} />
+          <Route
+            path="/community/predictions"
+            element={<RedirectKeepSearch to="/arena/predictions" />}
+          />
+          <Route path="/community/shop" element={<RedirectKeepSearch to="/arena/shop" />} />
+          <Route
+            path="/community/challenges"
+            element={<RedirectKeepSearch to="/arena/challenges" />}
+          />
 
           {/* Phase 3A & 3B: Queue Heatmap & Meta, Clan Scouting, Tournaments, Season Recaps, Developers */}
           <Route path="/meta" element={<MetaView />} />
@@ -774,7 +763,7 @@ function AppShell() {
               />
             }
           />
-          <Route path="/rooms" element={<Navigate to="/servers" replace />} />
+          <Route path="/rooms" element={<RedirectKeepSearch to="/servers" />} />
 
           {/* Modular 5-Tab Streamer Studio */}
           <Route path="/studio" element={<StudioLayout lang={lang} onNotify={notify} />}>
@@ -801,13 +790,6 @@ function AppShell() {
 
           {/* Ops Admin Console */}
           <Route path="/admin" element={<AdminGuard onNotify={notify} />} />
-
-          {/* TEMP(phase-2): temporary redirects for new IA routes until Phase 2 pages land */}
-          <Route path="/lfg" element={<Navigate to="/community/lfg" replace />} />
-          <Route path="/clans" element={<Navigate to="/leaderboards/clans" replace />} />
-          <Route path="/squads" element={<Navigate to="/community/squads" replace />} />
-          <Route path="/arena" element={<Navigate to="/community/predictions" replace />} />
-          <Route path="/creators" element={<Navigate to="/live" replace />} />
 
           {/* 404 Catch-All */}
           <Route path="*" element={<NotFoundView />} />
