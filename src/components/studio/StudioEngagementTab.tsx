@@ -27,7 +27,6 @@ import { PebbleCard } from '../ui/PebbleCard';
 import { SkeletonBlock } from '../ui/SkeletonBlock';
 import { SpecRow } from '../ui/SpecRow';
 import { StatusPill } from '../ui/StatusPill';
-import { BotSetupPanel } from './BotSetupPanel';
 import { HypeStudioPanel } from './StudioLiveEventsPanels';
 import type { StudioOutletContext } from './StudioLayout';
 
@@ -181,12 +180,6 @@ export function StudioEngagementTab() {
  <div className="space-y-4">
  {/* Active Phase 2 Stream Engagement Tools */}
  <HypeStudioPanel streamerProfile={streamerProfile} onNotify={onNotify} />
-
- <BotSetupPanel
- streamerProfile={streamerProfile}
- botScope="all"
- onNotify={(_type, text) => onNotify(text)}
- />
 
  {!arenaEnabled ? (
  <PebbleCard className="flex flex-wrap items-center justify-between gap-3">
