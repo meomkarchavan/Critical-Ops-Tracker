@@ -3,7 +3,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 const BASE_URL = (process.env.QA_BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
-const PUBLIC_ONLY = process.env.QA_PUBLIC_ONLY === '1' || BASE_URL === 'https://copshub.in';
+const PUBLIC_ONLY = process.env.QA_PUBLIC_ONLY === '1' || process.env.QA_PUBLIC_ONLY === 'true' || process.argv.includes('--public-only') || BASE_URL === 'https://copshub.in';
 const ARTIFACTS_DIR = path.resolve(process.cwd(), 'qa-artifacts');
 fs.mkdirSync(ARTIFACTS_DIR, { recursive: true });
 
