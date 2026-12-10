@@ -38,7 +38,7 @@ export const id: LocaleDictionary = {
   profile_tab_overview: 'Ringkasan',
   profile_tab_matches: 'Riwayat Match',
   profile_tab_arsenal: 'Senjata',
-  profile_tab_goals: 'Target & Misi',
+  profile_tab_goals: 'Target',
   profile_matches_title: 'Riwayat Pertandingan',
   profile_matches_subtitle: 'Klik match untuk melihat skor Coalition vs. Breach & rincian C-Ops Rating',
   profile_export_csv: 'Ekspor CSV',

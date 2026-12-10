@@ -127,7 +127,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  cn(
  'relative grid size-10 place-items-center rounded-row transition-colors focus-visible:outline-2 focus-visible:outline-accent',
  active
- ? 'bg-accent text-white accent-glow'
+ ? 'bg-accent-btn text-accent-btn-fg accent-glow'
  : 'pebble-card bg-surface text-ink-2 hover:bg-inset hover:text-ink'
  );
 
@@ -277,7 +277,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
  Live
  </span>
  <span aria-hidden="true" className={tooltipClass}>
- {import.meta.env.VITE_ENABLE_LIVE_ARENA === 'true'
+ {import.meta.env.VITE_ENABLE_LIVE === 'true'
  ? liveCount > 0
  ? `Live (${liveCount})`
  : 'Live'
@@ -298,7 +298,7 @@ export function LeftRail({ liveCount, isStreamer, isAdmin }: LeftRailProps) {
               Arena
             </span>
  <span aria-hidden="true" className={tooltipClass}>
- {import.meta.env.VITE_ENABLE_LIVE_ARENA === 'true' ? 'Arena' : 'Arena · Soon'}
+ {import.meta.env.VITE_ENABLE_ARENA === 'true' ? 'Arena' : 'Arena · Soon'}
  </span>
  </div>
  </div>

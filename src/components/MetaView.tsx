@@ -43,11 +43,11 @@ function formatWeaponName(name: string): string {
 }
 
 function heatCellClass(intensity: number): string {
- if (intensity >= 80) return 'bg-accent-btn text-accent-btn-fg text-slate-950 font-semibold';
- if (intensity >= 55) return 'bg-accent-btn text-accent-btn-fg/70 text-slate-950 font-medium';
+ if (intensity >= 80) return 'bg-accent-btn text-accent-btn-fg font-semibold';
+ if (intensity >= 55) return 'bg-accent-btn/90 text-accent-btn-fg font-medium';
  if (intensity >= 30) return 'bg-inset text-ink';
  if (intensity > 0) return 'bg-inset text-ink';
- return 'bg-[#0E131B] text-slate-600';
+ return 'bg-inset text-ink-2';
 }
 
 export const MetaView: React.FC = () => {
@@ -244,7 +244,7 @@ export const MetaView: React.FC = () => {
  state={{ keepScroll: true }}
  className={({ isActive }) =>
  `rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${
- isActive ? 'bg-accent-btn text-accent-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
+ isActive ? 'bg-accent-btn text-accent-btn-fg' : 'text-ink-2 hover:bg-inset hover:text-ink'
  }`
  }
  >
@@ -255,7 +255,7 @@ export const MetaView: React.FC = () => {
  state={{ keepScroll: true }}
  className={({ isActive }) =>
  `rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${
- isActive ? 'bg-accent-btn text-accent-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
+ isActive ? 'bg-accent-btn text-accent-btn-fg' : 'text-ink-2 hover:bg-inset hover:text-ink'
  }`
  }
  >
@@ -266,7 +266,7 @@ export const MetaView: React.FC = () => {
  state={{ keepScroll: true }}
  className={({ isActive }) =>
  `rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${
- isActive ? 'bg-accent-btn text-accent-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
+ isActive ? 'bg-accent-btn text-accent-btn-fg' : 'text-ink-2 hover:bg-inset hover:text-ink'
  }`
  }
  >
@@ -382,7 +382,7 @@ export const MetaView: React.FC = () => {
  onClick={() => setUseLocalTime(true)}
  className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition ${
  useLocalTime
- ? 'bg-accent-btn text-accent-btn-fg text-slate-950 font-semibold'
+ ? 'bg-accent-btn text-accent-btn-fg font-semibold'
  : 'text-ink-2 hover:text-ink'
  }`}
  >
@@ -393,7 +393,7 @@ export const MetaView: React.FC = () => {
  onClick={() => setUseLocalTime(false)}
  className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition ${
  !useLocalTime
- ? 'bg-accent-btn text-accent-btn-fg text-slate-950 font-semibold'
+ ? 'bg-accent-btn text-accent-btn-fg font-semibold'
  : 'text-ink-2 hover:text-ink'
  }`}
  >
@@ -436,7 +436,7 @@ export const MetaView: React.FC = () => {
  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-transparent bg-inset px-3.5 py-2 text-xs">
  <div className="flex items-center gap-2 text-ink">
  <Clock className="h-3.5 w-3.5 text-accent-text shrink-0" />
- <span className="font-semibold text-white">
+ <span className="font-semibold text-ink">
  {formatHourLabel(selectedCell.displayHour)} ({useLocalTime ? tzName : 'UTC'})
  </span>
  <span className="text-ink-2">·</span>
@@ -450,7 +450,7 @@ export const MetaView: React.FC = () => {
  <button
  type="button"
  onClick={() => setSelectedHour(null)}
- className="text-[11px] text-ink-2 hover:text-white cursor-pointer"
+ className="text-[11px] text-ink-2 hover:text-ink cursor-pointer"
  >
  Clear
  </button>
@@ -500,7 +500,7 @@ export const MetaView: React.FC = () => {
  value={mapSearch}
  onChange={(e) => setMapSearch(e.target.value)}
  placeholder="Filter maps..."
- className="w-36 sm:w-44 rounded-lg bg-inset py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-slate-500 focus:ring-1 focus:ring-inset focus:ring-accent/40/60 focus:outline-none"
+ className="w-36 sm:w-44 rounded-lg bg-inset py-1.5 pl-8 pr-2.5 text-xs text-ink placeholder-slate-500 focus:ring-1 focus:ring-inset focus:ring-accent/40/60 focus:outline-none"
  />
  </div>
  <span className="text-xs text-ink-2 uppercase tracking-wider shrink-0">
@@ -518,13 +518,13 @@ export const MetaView: React.FC = () => {
  ) : (
  <div className="overflow-x-auto">
  <table className="w-full text-left text-sm">
- <thead className="bg-[#0E131B] text-[11px] uppercase tracking-wider text-ink-2 border-b border-transparent">
+ <thead className="bg-inset text-[11px] uppercase tracking-wider text-ink-2 border-b border-transparent">
  <tr>
  <th className="px-4 py-3 font-semibold">
  <button
  type="button"
  onClick={() => toggleMapSort('mapName')}
- className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 hover:text-ink cursor-pointer"
  >
  Map <ArrowUpDown className="h-3 w-3" />
  </button>
@@ -533,7 +533,7 @@ export const MetaView: React.FC = () => {
  <button
  type="button"
  onClick={() => toggleMapSort('pickRatePct')}
- className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 hover:text-ink cursor-pointer"
  >
  Pick % <ArrowUpDown className="h-3 w-3" />
  </button>
@@ -542,7 +542,7 @@ export const MetaView: React.FC = () => {
  <button
  type="button"
  onClick={() => toggleMapSort('pickRateDeltaPct')}
- className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 hover:text-ink cursor-pointer"
  >
  WoW <ArrowUpDown className="h-3 w-3" />
  </button>
@@ -551,7 +551,7 @@ export const MetaView: React.FC = () => {
  <button
  type="button"
  onClick={() => toggleMapSort('coalitionWinRatePct')}
- className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 hover:text-ink cursor-pointer"
  >
  <img src="/assets/emblem-coalition.png" alt="" aria-hidden="true" loading="lazy" decoding="async" className="size-4 faction-emblem" /> Coalition vs. Breach <img src="/assets/emblem-breach.png" alt="" aria-hidden="true" loading="lazy" decoding="async" className="size-4 faction-emblem" /> <ArrowUpDown className="h-3 w-3" />
  </button>
@@ -560,7 +560,7 @@ export const MetaView: React.FC = () => {
  <button
  type="button"
  onClick={() => toggleMapSort('avgRounds')}
- className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 hover:text-ink cursor-pointer"
  >
  Avg Rds <ArrowUpDown className="h-3 w-3" />
  </button>
@@ -569,7 +569,7 @@ export const MetaView: React.FC = () => {
  <button
  type="button"
  onClick={() => toggleMapSort('avgDurationSec')}
- className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 hover:text-ink cursor-pointer"
  >
  Avg Time <ArrowUpDown className="h-3 w-3" />
  </button>
@@ -667,7 +667,7 @@ export const MetaView: React.FC = () => {
  value={weaponSearch}
  onChange={(e) => setWeaponSearch(e.target.value)}
  placeholder="Filter weapons..."
- className="w-full rounded-lg bg-inset py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-slate-500 focus:ring-1 focus:ring-inset focus:ring-accent/40/60 focus:outline-none"
+ className="w-full rounded-lg bg-inset py-1.5 pl-8 pr-2.5 text-xs text-ink placeholder-slate-500 focus:ring-1 focus:ring-inset focus:ring-accent/40/60 focus:outline-none"
  />
  </div>
  <div className="flex items-center gap-1 text-[11px]">
@@ -686,7 +686,7 @@ export const MetaView: React.FC = () => {
  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition cursor-pointer ${
  weaponSortKey === key
  ? 'bg-accent-btn text-accent-btn-fg font-semibold'
- : 'bg-inset text-ink-2 hover:text-white '
+ : 'bg-inset text-ink-2 hover:text-ink '
  }`}
  >
  {label}
@@ -708,7 +708,7 @@ export const MetaView: React.FC = () => {
  {filteredWeapons.map((w, idx) => (
  <div
  key={w.name}
- className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#161D29] transition"
+ className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-inset transition"
  >
  <div className="min-w-0 flex-1">
  <div className="flex items-center gap-2">

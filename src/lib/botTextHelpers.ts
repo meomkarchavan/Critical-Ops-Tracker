@@ -1,5 +1,5 @@
 export type BotChatPlatform = 'youtube' | 'twitch' | 'kick';
-export type BotServiceType = 'nightbot' | 'streamelements' | 'botrix' | 'raw';
+export type BotServiceType = 'nightbot' | 'streamelements' | 'botrix' | 'streamlabs' | 'raw';
 
 export const YOUTUBE_BOT_MAX_CHARS = 195;
 export const DEFAULT_BOT_MAX_CHARS = 350;
@@ -62,6 +62,13 @@ export const BOT_SETUP_COMMANDS: BotSetupCommandSpec[] = [
     cmd: '!rank',
     apiCmd: 'rank',
     description: 'Your current rank, MMR & W-L (or any searched player)',
+    acceptsQuery: true,
+    acceptsUser: false,
+  },
+  {
+    cmd: '!kd',
+    apiCmd: 'kd',
+    description: 'Season K/D ratio, kills/deaths, headshot % & best weapon',
     acceptsQuery: true,
     acceptsUser: false,
   },
@@ -231,6 +238,20 @@ export function buildBotMacro(params: {
       userPlaceholder: spec.acceptsUser ? '$(sender)' : undefined,
     });
     return `$(fetch ${url})`;
+  }
+
+  if (service === 'streamlabs') {
+    const url = buildBotEndpointUrl({
+      origin: params.origin,
+      streamerId: params.streamerId,
+      token: params.token,
+      apiCmd: spec.apiCmd,
+      platform: params.platform,
+      scope: params.scope,
+      queryPlaceholder: spec.acceptsQuery ? '$msg' : undefined,
+      userPlaceholder: spec.acceptsUser ? '$username' : undefined,
+    });
+    return `$readapi(${url})`;
   }
 
   // Raw URL

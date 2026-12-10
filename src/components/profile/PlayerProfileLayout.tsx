@@ -218,7 +218,7 @@ export function PlayerProfileLayout({
  const tabClass = ({ isActive }: { isActive: boolean }) =>
  `rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent ${
  isActive
- ? 'bg-accent-btn text-accent-ink'
+ ? 'bg-accent-btn text-accent-btn-fg'
  : 'text-ink-2 hover:bg-inset hover:text-ink'
  }`;
 
@@ -359,7 +359,7 @@ export function PlayerProfileLayout({
  </p>
  <Link
  to="/account"
- className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-3.5 py-1.5 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
+ className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-3.5 py-1.5 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
  >
  Claim IGN
  <ArrowUpRight className="size-3.5" strokeWidth={1.75} />

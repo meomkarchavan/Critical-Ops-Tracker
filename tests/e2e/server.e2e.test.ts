@@ -4,6 +4,18 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import dotenv from 'dotenv';
+
+function resolveDatabaseUrl(): string {
+  const fromEnv = process.env.DATABASE_URL?.trim();
+  if (fromEnv) return fromEnv;
+  const envPath = path.resolve(process.cwd(), '.env');
+  if (fs.existsSync(envPath)) {
+    const parsed = dotenv.parse(fs.readFileSync(envPath, 'utf8'));
+    if (parsed.DATABASE_URL?.trim()) return parsed.DATABASE_URL.trim();
+  }
+  return '';
+}
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -138,6 +150,7 @@ describe('E2E: Production Server Smoke, API Contracts, Security Headers & SPA', 
       { method: 'DELETE', path: '/api/lfg/1' },
       { method: 'POST', path: '/api/predictions', body: { title: 'Test' } },
       { method: 'POST', path: '/api/streamer/session', body: {} },
+      { method: 'POST', path: '/api/dev/simulate-overlay-event', body: { eventType: 'rank_up' } },
     ];
 
     for (const req of protectedRequests) {
@@ -204,6 +217,98 @@ describe('E2E: Production Server Smoke, API Contracts, Security Headers & SPA', 
       assert.equal(res.status, 200);
       assert.equal(res.headers.get('cache-control'), 'no-store');
       assert.ok(res.headers.get('permissions-policy'));
+    }
+  });
+
+  it('sets X-Robots-Tag noindex, nofollow, noarchive on 127.0.0.1 responses', async () => {
+    for (const route of ['/', '/api/cops/health', '/embed/player/189865836', '/overlay/189865836']) {
+      const res = await fetch(`${baseUrl}${route}`);
+      assert.equal(res.status, 200, `Expected 200 for ${route}`);
+      assert.equal(
+        res.headers.get('x-robots-tag'),
+        'noindex, nofollow, noarchive',
+        `Expected X-Robots-Tag noindex header on ${route}`
+      );
+    }
+  });
+
+  it('GET /api/embed/* returns 200 { found: false } while /api/v1/public/player/:id preserves 404', async (t) => {
+    const dbUrl = resolveDatabaseUrl();
+    if (!dbUrl) {
+      t.skip('DATABASE_URL not configured in environment');
+      return;
+    }
+
+    const dbPort = await getFreePort();
+    const dbBaseUrl = `http://127.0.0.1:${dbPort}`;
+    const tsxCli = path.resolve(process.cwd(), 'node_modules', 'tsx', 'dist', 'cli.mjs');
+    let dbLogs = '';
+
+    const dbServer = spawn(process.execPath, [tsxCli, 'server.ts'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        PORT: String(dbPort),
+        COPS_API_KEY: '',
+        DATABASE_URL: dbUrl,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    dbServer.stdout?.on('data', (chunk) => {
+      dbLogs += chunk.toString();
+    });
+    dbServer.stderr?.on('data', (chunk) => {
+      dbLogs += chunk.toString();
+    });
+
+    try {
+      await waitForHealthy(dbBaseUrl, () => dbLogs);
+
+      const embedPlayerRes = await fetch(`${dbBaseUrl}/api/embed/player/189865836`);
+      assert.equal(embedPlayerRes.status, 200);
+      assert.equal(embedPlayerRes.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+      const embedPlayerJson = (await embedPlayerRes.json()) as {
+        found?: boolean;
+        copsUserId?: number;
+        player?: unknown;
+      };
+      assert.equal(embedPlayerJson.found, false);
+      assert.equal(embedPlayerJson.copsUserId, 189865836);
+      assert.equal(embedPlayerJson.player, null);
+
+      const embedClanRes = await fetch(`${dbBaseUrl}/api/embed/clan/999999999`);
+      assert.equal(embedClanRes.status, 200);
+      const embedClanJson = (await embedClanRes.json()) as {
+        found?: boolean;
+        clanId?: number;
+        clan?: unknown;
+      };
+      assert.equal(embedClanJson.found, false);
+      assert.equal(embedClanJson.clanId, 999999999);
+      assert.equal(embedClanJson.clan, null);
+
+      const publicPlayerRes = await fetch(`${dbBaseUrl}/api/v1/public/player/189865836`);
+      assert.equal(publicPlayerRes.status, 404);
+    } finally {
+      if (dbServer.exitCode === null && !dbServer.killed) {
+        dbServer.kill('SIGTERM');
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(() => {
+            try {
+              dbServer.kill('SIGKILL');
+            } catch {
+              // ignore
+            }
+            resolve();
+          }, 2_000);
+          dbServer.once('exit', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
     }
   });
 });

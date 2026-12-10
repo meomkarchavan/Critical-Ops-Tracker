@@ -97,8 +97,8 @@ export function StudioVodsTab() {
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-3">
  <div className="flex items-center justify-between gap-2">
  <div className="flex items-center gap-2">
- <Youtube className="h-4 w-4 text-red-400" />
- <h2 className="font-display text-2xl font-bold text-white">
+ <Youtube className="h-4 w-4 text-accent-text" />
+ <h2 className="font-display text-2xl font-bold text-ink">
  Auto YouTube VOD Chapters
  </h2>
  </div>
@@ -107,7 +107,7 @@ export function StudioVodsTab() {
  onClick={copyChapters}
  className="inline-flex items-center gap-1.5 rounded-md border border-transparent px-3 py-1.5 text-xs font-medium text-ink hover:text-accent-text cursor-pointer"
  >
- {copiedChapters ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+ {copiedChapters ? <Check className="h-3.5 w-3.5 text-chart-sage" /> : <Copy className="h-3.5 w-3.5" />}
  Copy Chapters
  </button>
  </div>
@@ -120,7 +120,7 @@ export function StudioVodsTab() {
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-5">
  <div className="flex items-center gap-2">
  <Film className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Match-to-VOD Links &amp; ClipSync Export
  </h2>
  </div>
@@ -129,7 +129,7 @@ export function StudioVodsTab() {
  <select
  value={vodPlatform}
  onChange={(e) => setVodPlatform(e.target.value)}
- className="h-10 rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  >
  <option value="youtube">YouTube VOD</option>
  <option value="twitch">Twitch VOD</option>
@@ -140,7 +140,7 @@ export function StudioVodsTab() {
  value={vodTitle}
  onChange={(e) => setVodTitle(e.target.value)}
  placeholder="Stream title..."
- className="h-10 rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  <input
  type="url"
@@ -148,7 +148,7 @@ export function StudioVodsTab() {
  value={vodUrl}
  onChange={(e) => setVodUrl(e.target.value)}
  placeholder="https://youtube.com/watch?v=... or Twitch VOD URL"
- className="h-10 sm:col-span-2 rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 sm:col-span-2 rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  <div>
  <label className="block text-[11px] text-ink-2 mb-1">Stream Start Time</label>
@@ -157,7 +157,7 @@ export function StudioVodsTab() {
  required
  value={vodStartedAt}
  onChange={(e) => setVodStartedAt(e.target.value)}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  <div>
@@ -166,7 +166,7 @@ export function StudioVodsTab() {
  type="datetime-local"
  value={vodEndedAt}
  onChange={(e) => setVodEndedAt(e.target.value)}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  <div className="sm:col-span-2 flex justify-end">
@@ -191,7 +191,7 @@ export function StudioVodsTab() {
  <div key={sess.id} className="py-4 space-y-2.5">
  <div className="flex flex-wrap items-center justify-between gap-2">
  <div>
- <p className="text-sm font-semibold text-white">{sess.streamTitle}</p>
+ <p className="text-sm font-semibold text-ink">{sess.streamTitle}</p>
  <p className="font-mono text-xs text-ink-2 tabular-nums">
  {sess.platform.toUpperCase()} · {sess.matchedMatches.length} matched games
  </p>

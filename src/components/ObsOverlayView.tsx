@@ -39,7 +39,7 @@ export function ObsOverlayView({ copsUserId, transparent = false }: ObsOverlayVi
         }
       }
     };
-    load();
+    void load();
     const timer = window.setInterval(load, 15_000);
     return () => {
       active = false;
@@ -53,15 +53,32 @@ export function ObsOverlayView({ copsUserId, transparent = false }: ObsOverlayVi
 
   return (
     <div
-      className={`p-4 ${transparent ? 'bg-transparent' : 'min-h-screen bg-[#0A0D12]'}`}
+      className={`overflow-hidden p-4 ${transparent ? 'min-h-screen w-full bg-transparent' : 'min-h-screen bg-[#0A0D12]'}`}
     >
-      {error ? (
-        <div className="inline-block rounded-lg border border-red-500/30 bg-[#0A0D12]/90 px-4 py-3 text-xs text-red-300">
-          {error}
+      {!data && error ? (
+        <div className="inline-block rounded-lg border border-amber-500/30 bg-[#0A0D12]/90 px-4 py-3 text-xs text-amber-200">
+          Reconnecting CopsHub HUD… ({error})
         </div>
-      ) : !data?.player ? (
+      ) : !data ? (
         <div className="inline-block rounded-lg border border-white/10 bg-[#0A0D12]/90 px-4 py-3 text-xs text-slate-300">
           Loading CopsHub HUD...
+        </div>
+      ) : !data.player ? (
+        <div className="w-[420px] max-w-full overflow-hidden rounded-xl border border-white/15 bg-[#0A0D12]/92 shadow-2xl backdrop-blur-md">
+          <div className="h-1 w-full" style={{ backgroundColor: accent }} />
+          <div className="p-4 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <p className="truncate font-display text-lg font-bold text-white">
+                Player #{copsUserId}
+              </p>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">
+                {data.session?.brandHandle ?? 'COPSHUB'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-300">
+              Not yet archived on CopsHub. Search or register this player on copshub.in to stream live ranked stats.
+            </p>
+          </div>
         </div>
       ) : (
         <div className="w-[420px] max-w-full overflow-hidden rounded-xl border border-white/15 bg-[#0A0D12]/92 shadow-2xl backdrop-blur-md">

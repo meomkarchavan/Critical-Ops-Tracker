@@ -77,7 +77,7 @@ export function ProfileOverviewTab() {
  </div>
  <Link
  to="/account"
- className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
+ className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
  >
  Claim {profile.basic_info.name}
  <ArrowUpRight className="size-3.5" strokeWidth={1.75} />

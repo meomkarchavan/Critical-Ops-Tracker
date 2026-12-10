@@ -12,23 +12,27 @@ const ARENA_TABS = [
 ] as const;
 
 export function ArenaLayout() {
- if (import.meta.env.VITE_ENABLE_LIVE_ARENA !== 'true') {
-   return (
-     <ComingSoonView
-       badge="Coming Soon · Phase 2"
-       title="Viewer Predictions & Points Arena"
-       description="Predict live ranked match outcomes, earn virtual points, climb the season points leaderboard, and redeem rewards in the Creator Points Shop."
-       highlights={[
-         'Live Match Predictions',
-         'Virtual Points Wallet',
-         'Season Points Leaderboard',
-         'Creator Points Shop',
-       ]}
-     />
-   );
- }
- const { account, myPlayers } = useAuth();
- const primaryPlayer = myPlayers[0] ?? null;
+  if (import.meta.env.VITE_ENABLE_ARENA !== 'true') {
+    return (
+      <ComingSoonView
+        badge="Coming Soon · Phase 3"
+        title="Viewer Predictions & Points Arena"
+        description="Predict live ranked match outcomes, earn virtual points, climb the season points leaderboard, and redeem rewards in the Creator Points Shop."
+        highlights={[
+          'Live Match Predictions',
+          'Virtual Points Wallet',
+          'Season Points Leaderboard',
+          'Creator Points Shop',
+        ]}
+      />
+    );
+  }
+  return <ArenaLayoutInner />;
+}
+
+function ArenaLayoutInner() {
+  const { account, myPlayers } = useAuth();
+  const primaryPlayer = myPlayers[0] ?? null;
 
  return (
  <div className="space-y-3">

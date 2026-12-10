@@ -45,22 +45,56 @@ export function invalidateAuthUserCache(uid?: string) {
 }
 
 function resolveDevQaToken(token: string): DecodedIdToken | null {
-  if (process.env.ENABLE_DEV_QA_AUTH !== 'true' || token !== 'qa-dev-token') {
+  if (process.env.ENABLE_DEV_QA_AUTH !== 'true') {
     return null;
   }
+
+  let qaUser: { uid: string; email: string; name: string } | null = null;
+  if (token === 'qa-dev-token') {
+    qaUser = { uid: 'qa-test-uid', email: 'qa@copshub.in', name: 'QA Streamer' };
+  } else if (token === 'qa-viewer-token') {
+    qaUser = { uid: 'qa-viewer-uid', email: 'qa-viewer@copshub.in', name: 'QA Viewer' };
+  }
+
+  if (!qaUser) {
+    return null;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
   return {
-    uid: 'qa-test-uid',
-    email: 'qa@copshub.in',
-    name: 'QA Streamer',
+    uid: qaUser.uid,
+    email: qaUser.email,
+    name: qaUser.name,
     email_verified: true,
     aud: 'copshub-in',
-    auth_time: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + 3600,
-    iat: Math.floor(Date.now() / 1000),
+    auth_time: nowSec,
+    exp: nowSec + 3600,
+    iat: nowSec,
     iss: 'https://securetoken.google.com/copshub-in',
-    sub: 'qa-test-uid',
+    sub: qaUser.uid,
     firebase: { identities: {}, sign_in_provider: 'custom' },
   } as DecodedIdToken;
+}
+
+export async function isRequestAdmin(req: AuthRequest): Promise<boolean> {
+  const uid = req.user?.uid;
+  if (!uid) {
+    return false;
+  }
+
+  const cached = getCachedAuthUser(uid);
+  if (cached && cached.isAdmin) {
+    return true;
+  }
+
+  const dbUser = await getUserByUid(uid);
+  const isAdmin = Boolean(dbUser?.isAdmin || isBootstrapAdminEmail(req.user?.email));
+  setCachedAuthUser(uid, {
+    exists: Boolean(dbUser),
+    isAdmin,
+    email: dbUser?.email ?? req.user?.email ?? `${uid}@users.local`,
+  });
+  return isAdmin;
 }
 
 export const requireAuth = async (
@@ -119,28 +153,7 @@ export const requireAdmin = async (
 ): Promise<void> => {
   await requireAuth(req, res, async () => {
     try {
-      const uid = req.user?.uid;
-      if (!uid) {
-        res.status(403).json({
-          error: { code: 'forbidden', message: 'Administrator access required.' },
-        });
-        return;
-      }
-
-      const cached = getCachedAuthUser(uid);
-      if (cached && cached.isAdmin) {
-        next();
-        return;
-      }
-
-      const dbUser = await getUserByUid(uid);
-      const isAdmin = Boolean(dbUser?.isAdmin || isBootstrapAdminEmail(req.user?.email));
-      setCachedAuthUser(uid, {
-        exists: Boolean(dbUser),
-        isAdmin,
-        email: dbUser?.email ?? req.user?.email ?? `${uid}@users.local`,
-      });
-
+      const isAdmin = await isRequestAdmin(req);
       if (!isAdmin) {
         res.status(403).json({
           error: { code: 'forbidden', message: 'Administrator access required.' },

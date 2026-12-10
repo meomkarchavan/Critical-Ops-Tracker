@@ -288,7 +288,7 @@ export function CompareView({
  <div className="space-y-8 pb-16">
  <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
  <div>
- <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+ <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
  Head-to-Head Player Comparison
  </h1>
  <p className="mt-1 text-sm text-ink-2">
@@ -308,7 +308,7 @@ export function CompareView({
  className={`rounded px-2.5 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
  modeFilter === m
  ? 'bg-accent-btn text-accent-btn-fg'
- : 'text-ink-2 hover:text-white'
+ : 'text-ink-2 hover:text-ink'
  }`}
  >
  {m}
@@ -360,7 +360,7 @@ export function CompareView({
  <button
  type="button"
  onClick={() => loadSlot('left', String(myVerifiedPlayer.copsUserId))}
- className="rounded-full bg-accent-btn px-3 py-1 text-[11px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+ className="rounded-full bg-accent-btn px-3 py-1 text-[11px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
  >
  Load My IGN
  </button>
@@ -384,7 +384,7 @@ export function CompareView({
  value={leftInput}
  onChange={(e) => setLeftInput(e.target.value)}
  placeholder="IGN or User ID..."
- className="h-10 w-full rounded-md border border-transparent bg-inset pl-9 pr-3 text-sm text-white placeholder:text-ink-2 focus:border-sky-400 focus:outline-none"
+ className="h-10 w-full rounded-md border border-transparent bg-inset pl-9 pr-3 text-sm text-ink placeholder:text-ink-2 focus:border-sky-400 focus:outline-none"
  />
  </div>
  <button
@@ -406,7 +406,7 @@ export function CompareView({
  size={44}
  />
  <div>
- <p className="font-display text-2xl font-bold text-white">
+ <p className="font-display text-2xl font-bold text-ink">
  {leftData.profile.clan?.basic_info?.tag && (
  <span className="mr-1.5 font-mono text-sm text-ink-2">
  [{leftData.profile.clan.basic_info.tag}]
@@ -454,7 +454,7 @@ export function CompareView({
  value={rightInput}
  onChange={(e) => setRightInput(e.target.value)}
  placeholder="IGN or User ID..."
- className="h-10 w-full rounded-md border border-transparent bg-inset pl-9 pr-3 text-sm text-white placeholder:text-ink-2 focus:border-red-400 focus:outline-none"
+ className="h-10 w-full rounded-md border border-transparent bg-inset pl-9 pr-3 text-sm text-ink placeholder:text-ink-2 focus:border-red-400 focus:outline-none"
  />
  </div>
  <button
@@ -476,7 +476,7 @@ export function CompareView({
  size={44}
  />
  <div>
- <p className="font-display text-2xl font-bold text-white">
+ <p className="font-display text-2xl font-bold text-ink">
  {rightData.profile.clan?.basic_info?.tag && (
  <span className="mr-1.5 font-mono text-sm text-ink-2">
  [{rightData.profile.clan.basic_info.tag}]
@@ -524,7 +524,7 @@ export function CompareView({
  {(!leftData || !rightData) && (
  <div className="rounded-xl bg-surface pebble-card px-6 py-14 text-center">
  <GitCompare className="mx-auto h-9 w-9 text-slate-600" />
- <p className="mt-3 font-display text-2xl font-bold text-white">
+ <p className="mt-3 font-display text-2xl font-bold text-ink">
  Select Two Players to Compare
  </p>
  <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-2">
@@ -585,7 +585,7 @@ export function CompareView({
  {sharedWeapons.length > 0 && (
  <section className="space-y-3">
  <div>
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Ranked Weapon Mastery Comparison
  </h2>
  <p className="text-xs text-ink-2">
@@ -616,10 +616,10 @@ export function CompareView({
 
  return (
  <tr key={item.name} className="hover:bg-inset">
- <td className="py-3 pl-4 pr-3 font-medium text-white">{item.name}</td>
+ <td className="py-3 pl-4 pr-3 font-medium text-ink">{item.name}</td>
  <td
  className={`px-3 py-3 text-right font-mono tabular-nums ${
- lK > rK ? 'font-semibold text-white' : 'text-ink-2'
+ lK > rK ? 'font-semibold text-ink' : 'text-ink-2'
  }`}
  >
  {formatNumber(lK)}
@@ -633,7 +633,7 @@ export function CompareView({
  </td>
  <td
  className={`px-3 py-3 text-right font-mono tabular-nums ${
- rK > lK ? 'font-semibold text-white' : 'text-ink-2'
+ rK > lK ? 'font-semibold text-ink' : 'text-ink-2'
  }`}
  >
  {formatNumber(rK)}

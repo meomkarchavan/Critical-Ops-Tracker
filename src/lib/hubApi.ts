@@ -347,10 +347,18 @@ async function apiJson<T>(
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    data = {};
+  }
   if (!res.ok) {
-    const msg = data?.error?.message || `Request failed (${res.status})`;
-    throw new Error(msg);
+    const errObj = data?.error as { message?: string } | undefined;
+    const msg = errObj?.message || `Request failed (${res.status})`;
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return data as T;
 }
@@ -2384,6 +2392,26 @@ export function fetchPublicLeaderboardApi(region?: string, limit = 10) {
   if (region && region !== 'ALL') qs.set('region', region);
   qs.set('limit', String(limit));
   return apiJson<PublicLeaderboardSummary>(`/api/v1/public/leaderboard?${qs.toString()}`);
+}
+
+export interface EmbedPlayerResponse {
+  found: boolean;
+  copsUserId: number;
+  player: PublicPlayerSummary | null;
+}
+
+export interface EmbedClanResponse {
+  found: boolean;
+  clanId: string;
+  clan: PublicClanSummary | null;
+}
+
+export function fetchEmbedPlayer(copsUserId: number) {
+  return apiJson<EmbedPlayerResponse>(`/api/embed/player/${copsUserId}`);
+}
+
+export function fetchEmbedClan(clanId: string) {
+  return apiJson<EmbedClanResponse>(`/api/embed/clan/${encodeURIComponent(clanId)}`);
 }
 
 export interface AdminAuditLogItem {

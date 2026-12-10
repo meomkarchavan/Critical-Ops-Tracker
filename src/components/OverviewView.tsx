@@ -525,9 +525,11 @@ export function OverviewView({
               icon={<Award className="size-4 text-ink-2" strokeWidth={1.75} />}
               label="Viewer Arena"
               value={
-                firebaseUser && typeof account?.points === 'number'
-                  ? `${account.points.toLocaleString()} pts`
-                  : 'Predict →'
+                import.meta.env.VITE_ENABLE_ARENA === 'true'
+                  ? firebaseUser && typeof account?.points === 'number'
+                    ? `${account.points.toLocaleString()} pts`
+                    : 'Predict →'
+                  : 'Phase 3 · Soon'
               }
               onClick={() => navigate('/arena')}
             />
@@ -555,7 +557,9 @@ export function OverviewView({
         />
         <div className="relative z-10 max-w-xl p-7 md:p-9">
           <p className="text-xs font-medium uppercase tracking-wider text-accent-text">
-            Coming Soon · Creator Suite
+            {import.meta.env.VITE_ENABLE_STUDIO === 'true'
+              ? 'Now Live · Creator Suite'
+              : 'Coming Soon · Creator Suite'}
           </p>
           <h2 className="mt-1 text-2xl font-semibold text-ink md:text-3xl">
             Turn your stream into an interactive broadcast
@@ -565,7 +569,7 @@ export function OverviewView({
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {[
-              '8 OBS Overlays',
+              '4 Live OBS Overlays',
               'Encrypted Viewer Queues',
               'Nightbot & Streamlabs Bot',
               'ClipSync VOD Chapters',

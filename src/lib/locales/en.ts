@@ -40,7 +40,7 @@ export const en = {
   profile_tab_overview: 'Overview',
   profile_tab_matches: 'Matches',
   profile_tab_arsenal: 'Arsenal',
-  profile_tab_goals: 'Goals & Quests',
+  profile_tab_goals: 'Goals',
   profile_matches_title: 'Match History',
   profile_matches_subtitle: 'Click any match to open the shareable Coalition vs. Breach scoreboard & C-Ops Rating breakdown',
   profile_export_csv: 'Export CSV',

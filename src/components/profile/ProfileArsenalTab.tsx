@@ -105,7 +105,7 @@ export function ProfileArsenalTab() {
  onClick={() => setWeaponGameType(1)}
  className={`rounded-full px-3 py-1 text-[12px] font-medium cursor-pointer ${
  weaponGameType === 1
- ? 'bg-accent-btn text-accent-ink'
+ ? 'bg-accent-btn text-accent-btn-fg'
  : 'text-ink-2 hover:text-ink'
  }`}
  >
@@ -116,7 +116,7 @@ export function ProfileArsenalTab() {
  onClick={() => setWeaponGameType(2)}
  className={`rounded-full px-3 py-1 text-[12px] font-medium cursor-pointer ${
  weaponGameType === 2
- ? 'bg-accent-btn text-accent-ink'
+ ? 'bg-accent-btn text-accent-btn-fg'
  : 'text-ink-2 hover:text-ink'
  }`}
  >

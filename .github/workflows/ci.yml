@@ -29,8 +29,11 @@ jobs:
       - name: Run unit tests
         run: npm run test:unit
 
-      - name: Build production bundle
-        run: npm run build
+      - name: Build production bundle (flags disabled)
+        run: VITE_ENABLE_STUDIO=false VITE_ENABLE_LIVE=false VITE_ENABLE_ARENA=false npm run build
+
+      - name: Build production bundle (dev flags enabled)
+        run: VITE_ENABLE_STUDIO=true VITE_ENABLE_LIVE=true VITE_ENABLE_ARENA=false npm run build
 
       - name: Run E2E tests
         run: npm run test:e2e

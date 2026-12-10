@@ -120,11 +120,21 @@ export function MobileBottomNav({
  { label: 'Squads', href: '/squads', icon: Users },
  { label: 'Tournaments', href: '/tournaments', icon: Trophy },
  { label: 'Arena', href: '/arena', icon: Flame },
+ ...(import.meta.env.VITE_ENABLE_STUDIO === 'true'
+ ? [
  {
  label: isStreamer ? 'Streamer Studio' : 'Creators',
- href: isStreamer ? '/studio/profile' : '/creators',
+ href: isStreamer ? '/studio/dashboard' : '/creators',
  icon: isStreamer ? Video : Sparkles,
  },
+ ]
+ : [
+ {
+ label: 'Studio · Soon',
+ href: '/studio',
+ icon: Sparkles,
+ },
+ ]),
  { label: 'Compare', href: '/compare', icon: GitCompare },
  { label: 'Account', href: '/account', icon: User },
  { label: 'Server Status', href: '/servers', icon: Server },

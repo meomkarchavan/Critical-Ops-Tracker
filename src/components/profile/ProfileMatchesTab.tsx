@@ -146,7 +146,7 @@ export function ProfileMatchesTab() {
  <section className="space-y-4">
  <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
  <div>
- <h2 className="font-display text-2xl font-bold tracking-tight text-white">
+ <h2 className="font-display text-2xl font-bold tracking-tight text-ink">
  {t('profile_matches_title')}
  </h2>
  <p className="text-xs text-ink-2">{t('profile_matches_subtitle')}</p>
@@ -160,7 +160,7 @@ export function ProfileMatchesTab() {
  type="button"
  onClick={() => setFilter(f)}
  className={`rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors cursor-pointer ${
- filter === f ? 'bg-accent-btn text-accent-btn-fg' : 'text-ink-2 hover:text-white'
+ filter === f ? 'bg-accent-btn text-accent-btn-fg' : 'text-ink-2 hover:text-ink'
  }`}
  >
  {f}
@@ -212,7 +212,7 @@ export function ProfileMatchesTab() {
  </p>
  <Link
  to="/account"
- className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
+ className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
  >
  Claim IGN
  <ArrowUpRight className="size-3.5" strokeWidth={1.75} />

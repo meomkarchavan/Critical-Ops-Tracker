@@ -5,9 +5,117 @@ import {
   streamSessions,
   streamerLiveState,
   streamerProfiles,
+  syncLogs,
 } from '../db/schema.ts';
 import { invalidateCachePrefix } from './syncEngine.ts';
 import { emitAlertEvent } from '../db/alerts.ts';
+
+export type PollerProvider = 'youtube' | 'twitch';
+
+interface ProviderBackoffState {
+  consecutiveFailures: number;
+  backoffUntil: number;
+}
+
+const providerBackoff: Record<PollerProvider, ProviderBackoffState> = {
+  youtube: { consecutiveFailures: 0, backoffUntil: 0 },
+  twitch: { consecutiveFailures: 0, backoffUntil: 0 },
+};
+
+export function computePollerBackoffMs(
+  consecutiveFailures: number,
+  retryAfterHeader?: string | null
+): number {
+  const MAX_BACKOFF_MS = 30 * 60_000;
+  const BASE_BACKOFF_MS = 60_000;
+
+  if (retryAfterHeader && typeof retryAfterHeader === 'string') {
+    const trimmed = retryAfterHeader.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const seconds = Number(trimmed);
+      if (Number.isFinite(seconds) && seconds > 0) {
+        return Math.min(MAX_BACKOFF_MS, Math.max(1_000, seconds * 1_000));
+      }
+    } else if (trimmed.length > 0) {
+      const parsedMs = Date.parse(trimmed);
+      if (!Number.isNaN(parsedMs)) {
+        const deltaMs = parsedMs - Date.now();
+        if (deltaMs > 0) {
+          return Math.min(MAX_BACKOFF_MS, Math.max(1_000, deltaMs));
+        }
+      }
+    }
+  }
+
+  const safeFailures = Number.isNaN(consecutiveFailures) || consecutiveFailures <= 0
+    ? 1
+    : !Number.isFinite(consecutiveFailures)
+      ? 30
+      : Math.floor(consecutiveFailures);
+  const exp = Math.max(0, safeFailures - 1);
+  return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** exp);
+}
+
+function isProviderBackedOff(provider: PollerProvider): boolean {
+  return Date.now() < providerBackoff[provider].backoffUntil;
+}
+
+function resetProviderBackoff(provider: PollerProvider): void {
+  providerBackoff[provider].consecutiveFailures = 0;
+  providerBackoff[provider].backoffUntil = 0;
+}
+
+async function logLivePollerEvent(params: {
+  endpoint: string;
+  status: 'failed' | 'rate_limited';
+  httpStatus: number | null;
+  durationMs: number;
+  rateRemaining?: number | null;
+  errorMessage: string;
+}): Promise<void> {
+  try {
+    await db.insert(syncLogs).values({
+      copsUserId: null,
+      endpoint: params.endpoint,
+      status: params.status,
+      httpStatus: params.httpStatus,
+      queueWaitMs: 0,
+      durationMs: Math.max(0, Math.round(params.durationMs)),
+      rateRemaining: params.rateRemaining ?? null,
+      deduped: false,
+      errorMessage: params.errorMessage.slice(0, 300),
+    });
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+async function recordProviderHttpError(params: {
+  provider: PollerProvider;
+  endpoint: string;
+  httpStatus: number | null;
+  retryAfterHeader?: string | null;
+  durationMs: number;
+  rateRemaining?: number | null;
+  errorMessage: string;
+}): Promise<void> {
+  const isRateOrQuota = params.httpStatus === 403 || params.httpStatus === 429;
+  if (isRateOrQuota) {
+    const state = providerBackoff[params.provider];
+    state.consecutiveFailures += 1;
+    const backoffMs = computePollerBackoffMs(state.consecutiveFailures, params.retryAfterHeader);
+    state.backoffUntil = Date.now() + backoffMs;
+  }
+
+  await logLivePollerEvent({
+    endpoint: params.endpoint,
+    status: isRateOrQuota ? 'rate_limited' : 'failed',
+    httpStatus: params.httpStatus,
+    durationMs: params.durationMs,
+    rateRemaining: params.rateRemaining,
+    errorMessage: params.errorMessage,
+  });
+}
 
 export interface LiveSummaryPayload {
   liveCount: number;
@@ -101,6 +209,11 @@ async function getTwitchAppToken(): Promise<string | null> {
     return twitchAccessToken.token;
   }
 
+  if (isProviderBackedOff('twitch')) {
+    return null;
+  }
+
+  const started = Date.now();
   try {
     const res = await fetch('https://id.twitch.tv/oauth2/token', {
       method: 'POST',
@@ -112,22 +225,40 @@ async function getTwitchAppToken(): Promise<string | null> {
       }),
       signal: AbortSignal.timeout(6000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await recordProviderHttpError({
+        provider: 'twitch',
+        endpoint: 'live_poller:twitch:oauth',
+        httpStatus: res.status,
+        retryAfterHeader: res.headers.get('retry-after'),
+        durationMs: Date.now() - started,
+        errorMessage: `Twitch OAuth failed with HTTP ${res.status}`,
+      });
+      return null;
+    }
     const data = (await res.json()) as { access_token?: string; expires_in?: number };
     if (!data.access_token) return null;
+    resetProviderBackoff('twitch');
     twitchAccessToken = {
       token: data.access_token,
       expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000,
     };
     return twitchAccessToken.token;
-  } catch {
+  } catch (err) {
+    await recordProviderHttpError({
+      provider: 'twitch',
+      endpoint: 'live_poller:twitch:oauth',
+      httpStatus: null,
+      durationMs: Date.now() - started,
+      errorMessage: err instanceof Error ? err.message : 'Twitch OAuth network error',
+    });
     return null;
   }
 }
 
 async function pollTwitchBatch(logins: string[]): Promise<Map<string, LiveDetection>> {
   const results = new Map<string, LiveDetection>();
-  if (logins.length === 0) return results;
+  if (logins.length === 0 || isProviderBackedOff('twitch')) return results;
 
   const clientId = process.env.TWITCH_CLIENT_ID?.trim();
   const token = await getTwitchAppToken();
@@ -135,6 +266,7 @@ async function pollTwitchBatch(logins: string[]): Promise<Map<string, LiveDetect
 
   // Twitch Helix supports up to 100 user_login query params in 1 call
   for (let i = 0; i < logins.length; i += 100) {
+    if (isProviderBackedOff('twitch')) break;
     const chunk = logins.slice(i, i + 100);
     const params = new URLSearchParams();
     for (const login of chunk) {
@@ -142,6 +274,7 @@ async function pollTwitchBatch(logins: string[]): Promise<Map<string, LiveDetect
         params.append('user_login', login.toLowerCase());
       }
     }
+    const started = Date.now();
     try {
       const res = await fetch(`https://api.twitch.tv/helix/streams?${params.toString()}`, {
         headers: {
@@ -150,7 +283,22 @@ async function pollTwitchBatch(logins: string[]): Promise<Map<string, LiveDetect
         },
         signal: AbortSignal.timeout(8000),
       });
-      if (!res.ok) continue;
+      const rateRemHeader = res.headers.get('ratelimit-remaining');
+      const rateRem = rateRemHeader !== null && /^\d+$/.test(rateRemHeader) ? Number(rateRemHeader) : null;
+      if (!res.ok) {
+        await recordProviderHttpError({
+          provider: 'twitch',
+          endpoint: 'live_poller:twitch:streams',
+          httpStatus: res.status,
+          retryAfterHeader: res.headers.get('retry-after'),
+          durationMs: Date.now() - started,
+          rateRemaining: rateRem,
+          errorMessage: `Twitch streams returned HTTP ${res.status}`,
+        });
+        if (res.status === 403 || res.status === 429) break;
+        continue;
+      }
+      resetProviderBackoff('twitch');
       const body = (await res.json()) as {
         data?: Array<{
           user_login: string;
@@ -178,14 +326,22 @@ async function pollTwitchBatch(logins: string[]): Promise<Map<string, LiveDetect
           startedAt: s.started_at ? new Date(s.started_at) : new Date(),
         });
       }
-    } catch {
-      // Fail-soft on network errors
+    } catch (err) {
+      await recordProviderHttpError({
+        provider: 'twitch',
+        endpoint: 'live_poller:twitch:streams',
+        httpStatus: null,
+        durationMs: Date.now() - started,
+        errorMessage: err instanceof Error ? err.message : 'Twitch streams network error',
+      });
     }
   }
   return results;
 }
 
 async function findYoutubeLiveVideoId(channelId: string | null, handle: string | null): Promise<string | null> {
+  if (isProviderBackedOff('youtube')) return null;
+
   // Strictly allowlisted youtube.com URLs only
   let url: string | null = null;
   if (channelId && /^UC[a-zA-Z0-9_-]{18,30}$/.test(channelId)) {
@@ -195,6 +351,7 @@ async function findYoutubeLiveVideoId(channelId: string | null, handle: string |
   }
   if (!url) return null;
 
+  const started = Date.now();
   try {
     const res = await fetch(url, {
       headers: {
@@ -204,7 +361,19 @@ async function findYoutubeLiveVideoId(channelId: string | null, handle: string |
       redirect: 'follow',
       signal: AbortSignal.timeout(6000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 403 || res.status === 429) {
+        await recordProviderHttpError({
+          provider: 'youtube',
+          endpoint: 'live_poller:youtube:live_page',
+          httpStatus: res.status,
+          retryAfterHeader: res.headers.get('retry-after'),
+          durationMs: Date.now() - started,
+          errorMessage: `YouTube /live page returned HTTP ${res.status}`,
+        });
+      }
+      return null;
+    }
     const html = await res.text();
     // Canonical watch URL appears on live channel pages when streaming
     const canonical = html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})"/);
@@ -223,15 +392,16 @@ async function pollYoutubeBatch(
   streamers: Array<{ id: number; youtubeChannelId: string | null; youtubeHandle: string | null }>
 ): Promise<Map<number, LiveDetection>> {
   const results = new Map<number, LiveDetection>();
-  if (streamers.length === 0) return results;
+  if (streamers.length === 0 || isProviderBackedOff('youtube')) return results;
 
   const videoIdByStreamer = new Map<number, string>();
   for (const s of streamers) {
+    if (isProviderBackedOff('youtube')) break;
     const vid = await findYoutubeLiveVideoId(s.youtubeChannelId, s.youtubeHandle);
     if (vid) videoIdByStreamer.set(s.id, vid);
   }
 
-  if (videoIdByStreamer.size === 0) return results;
+  if (videoIdByStreamer.size === 0 || isProviderBackedOff('youtube')) return results;
 
   const apiKey = process.env.YOUTUBE_API_KEY?.trim();
   const videoIds = Array.from(new Set(videoIdByStreamer.values()));
@@ -244,7 +414,9 @@ async function pollYoutubeBatch(
   if (apiKey) {
     // Batched videos.list (1 quota unit for up to 50 videos!)
     for (let i = 0; i < videoIds.length; i += 50) {
+      if (isProviderBackedOff('youtube')) break;
       const chunk = videoIds.slice(i, i + 50);
+      const started = Date.now();
       try {
         const params = new URLSearchParams({
           part: 'snippet,liveStreamingDetails',
@@ -254,7 +426,19 @@ async function pollYoutubeBatch(
         const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params.toString()}`, {
           signal: AbortSignal.timeout(7000),
         });
-        if (!res.ok) continue;
+        if (!res.ok) {
+          await recordProviderHttpError({
+            provider: 'youtube',
+            endpoint: 'live_poller:youtube:videos',
+            httpStatus: res.status,
+            retryAfterHeader: res.headers.get('retry-after'),
+            durationMs: Date.now() - started,
+            errorMessage: `YouTube videos.list returned HTTP ${res.status}`,
+          });
+          if (res.status === 403 || res.status === 429) break;
+          continue;
+        }
+        resetProviderBackoff('youtube');
         const body = (await res.json()) as {
           items?: Array<{
             id: string;
@@ -287,8 +471,14 @@ async function pollYoutubeBatch(
             isLive,
           });
         }
-      } catch {
-        // Fail-soft
+      } catch (err) {
+        await recordProviderHttpError({
+          provider: 'youtube',
+          endpoint: 'live_poller:youtube:videos',
+          httpStatus: null,
+          durationMs: Date.now() - started,
+          errorMessage: err instanceof Error ? err.message : 'YouTube videos.list network error',
+        });
       }
     }
   }
@@ -368,20 +558,25 @@ export async function runLivePollerTick(): Promise<void> {
   const existingStates = await db.select().from(streamerLiveState);
   const stateByStreamer = new Map(existingStates.map((s) => [s.streamerId, s]));
 
+  const twitchBackedOff = isProviderBackedOff('twitch');
+  const youtubeBackedOff = isProviderBackedOff('youtube');
+
   // 1. Batch Twitch
-  const twitchLogins = approved
-    .map((s) => s.twitchLogin)
-    .filter((v): v is string => Boolean(v));
+  const twitchLogins = twitchBackedOff
+    ? []
+    : approved.map((s) => s.twitchLogin).filter((v): v is string => Boolean(v));
   const twitchLiveMap = await pollTwitchBatch(twitchLogins);
 
   // 2. Batch YouTube
-  const ytStreamers = approved
-    .filter((s) => Boolean(s.youtubeChannelId || s.youtubeHandle))
-    .map((s) => ({
-      id: s.id,
-      youtubeChannelId: s.youtubeChannelId,
-      youtubeHandle: s.youtubeHandle,
-    }));
+  const ytStreamers = youtubeBackedOff
+    ? []
+    : approved
+        .filter((s) => Boolean(s.youtubeChannelId || s.youtubeHandle))
+        .map((s) => ({
+          id: s.id,
+          youtubeChannelId: s.youtubeChannelId,
+          youtubeHandle: s.youtubeHandle,
+        }));
   const ytLiveMap = await pollYoutubeBatch(ytStreamers);
 
   const now = new Date();
@@ -502,14 +697,17 @@ export async function runLivePollerTick(): Promise<void> {
       continue;
     }
 
-    // Not detected live automatically — check manual Go Live 4-hour expiry and 5-minute grace period
+    // Not detected live automatically — check provider backoff, manual Go Live 4-hour expiry, and 5-minute grace period
     if (prev?.isLive) {
+      const providerBackedOff =
+        (prev.platform === 'twitch' && twitchBackedOff) ||
+        (prev.platform === 'youtube' && youtubeBackedOff);
       const manualActive =
         prev.manualExpiresAt && new Date(prev.manualExpiresAt).getTime() > now.getTime();
       const withinGrace =
         prev.lastSeenLiveAt && now.getTime() - new Date(prev.lastSeenLiveAt).getTime() < GRACE_MS;
 
-      if (manualActive || withinGrace) {
+      if (providerBackedOff || manualActive || withinGrace) {
         await db
           .update(streamerLiveState)
           .set({ lastCheckedAt: now })

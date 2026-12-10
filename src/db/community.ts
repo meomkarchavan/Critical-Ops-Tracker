@@ -1451,7 +1451,7 @@ export async function executeChatBotCommand(
         ? `Player "${arg}" is not registered in the community archive yet. Register on C-Ops Tracker for instant cached bot stats.`
         : channelContext
           ? `${channelContext.streamerName}'s profile is not synced yet. Sync once on C-Ops Tracker to enable chat stats.`
-          : 'Commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name>',
+          : 'Commands: !rank <name> · !kd <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name>',
       source: 'database_cache',
     };
   }
@@ -1548,6 +1548,31 @@ export async function executeChatBotCommand(
       bestWeapon: items[0]?.name ?? player.bestWeaponName ?? 'N/A',
     };
   };
+
+  if (cmd === '!kd') {
+    const hsPct =
+      player.totalWeaponKills > 0
+        ? ((player.totalHeadshots / player.totalWeaponKills) * 100).toFixed(1)
+        : null;
+
+    const kVal = scope === 'all' ? sRankedKills + player.seasonCasualKills : sRankedKills;
+    const dVal = scope === 'all' ? sRankedDeaths + player.seasonCasualDeaths : sRankedDeaths;
+    const kdVal = (dVal > 0 ? kVal / dVal : kVal).toFixed(2);
+    const scopeTag = scope === 'all' ? 'All' : 'Ranked';
+
+    const segments = [
+      `${player.username} [${seasonLabel} · ${scopeTag}]: ${kdVal} K/D (${kVal.toLocaleString('en-US')} K / ${dVal.toLocaleString('en-US')} D)`,
+    ];
+    if (hsPct !== null) segments.push(`${hsPct}% HS`);
+    if (player.bestWeaponName) segments.push(`Best: ${player.bestWeaponName}`);
+
+    return {
+      command: '!kd',
+      scope,
+      reply: segments.join(' · ').slice(0, 395),
+      source: 'database_cache',
+    };
+  }
 
   if (cmd === '!stats') {
     if (scope === 'ranked') {
@@ -1681,7 +1706,7 @@ export async function executeChatBotCommand(
     command: cmd || '!help',
     scope,
     reply:
-      'Supported commands: !rank <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name> · !queue · !join · !leave · !marathon · !duel · !spin · !deathcount · !hype',
+      'Supported commands: !rank <name> · !kd <name> · !stats <name> · !lastmatch <name> · !weapon <name> · !top · !session <name> · !queue · !join · !leave · !marathon · !duel · !spin · !deathcount · !hype',
     source: 'database_cache',
   };
 }

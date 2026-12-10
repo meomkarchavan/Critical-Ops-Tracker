@@ -42,7 +42,7 @@ export const hinglish: LocaleDictionary = {
   profile_tab_overview: 'Overview',
   profile_tab_matches: 'Match History dekho',
   profile_tab_arsenal: 'Gun Stats',
-  profile_tab_goals: 'Rank push goals',
+  profile_tab_goals: 'Goals',
   profile_matches_title: 'Match History dekho',
   profile_matches_subtitle: 'Kisi bhi match par click karo Coalition vs. Breach scoreboard aur C-Ops Rating dekhne ke liye',
   profile_export_csv: 'CSV Export',

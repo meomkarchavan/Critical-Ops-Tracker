@@ -81,11 +81,13 @@ export function AlertsOverlayView({ streamerId, token }: AlertsOverlayViewProps)
 
   // Force transparent background on document body for OBS browser source
   useEffect(() => {
-    const prevBg = document.body.style.background;
-    document.documentElement.style.background = 'transparent';
-    document.body.style.background = 'transparent';
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body.style.backgroundColor;
+    document.documentElement.style.backgroundColor = 'transparent';
+    document.body.style.backgroundColor = 'transparent';
     return () => {
-      document.body.style.background = prevBg;
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      document.body.style.backgroundColor = prevBodyBg;
     };
   }, []);
 
@@ -110,8 +112,14 @@ export function AlertsOverlayView({ streamerId, token }: AlertsOverlayViewProps)
         }
       } catch (err) {
         if (cancelled) return;
+        const status = (err as { status?: number })?.status;
         const msg = err instanceof Error ? err.message : 'Invalid overlay token.';
-        if (msg.toLowerCase().includes('token') || msg.toLowerCase().includes('403')) {
+        if (
+          status === 401 ||
+          status === 403 ||
+          msg.toLowerCase().includes('token') ||
+          msg.toLowerCase().includes('403')
+        ) {
           setAuthError(msg);
         }
       }
@@ -145,7 +153,7 @@ export function AlertsOverlayView({ streamerId, token }: AlertsOverlayViewProps)
 
   if (authError) {
     return (
-      <div className="min-h-screen w-full p-4 flex items-start justify-center bg-transparent">
+      <div className="min-h-screen w-full overflow-hidden p-4 flex items-start justify-center bg-transparent">
         <div className="rounded-lg border border-red-500/40 bg-[#0A0D12]/90 px-4 py-3 text-xs text-red-300 shadow-2xl">
           OBS Alert Widget Error: {authError}
         </div>

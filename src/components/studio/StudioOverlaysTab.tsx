@@ -37,7 +37,7 @@ const OVERLAY_GALLERY: OverlayGalleryItem[] = [
   {
     id: 'stats',
     title: 'Stats & Rank',
-    dimensions: '420×160',
+    dimensions: '1920×1080',
     description: 'Compact transparent MMR, K/D, and division badge.',
     Icon: Layers,
     buildPath: (copsId) => `/overlay/${copsId}?transparent=1`,
@@ -45,7 +45,7 @@ const OVERLAY_GALLERY: OverlayGalleryItem[] = [
   {
     id: 'alerts',
     title: 'Alerts & Recap',
-    dimensions: '500×180',
+    dimensions: '1920×1080',
     description: 'Post-match recaps, rank ups, and win streak popups.',
     Icon: Bell,
     buildPath: (_copsId, streamerId, overlayToken) =>
@@ -56,7 +56,7 @@ const OVERLAY_GALLERY: OverlayGalleryItem[] = [
   {
     id: 'queue',
     title: 'Viewer Queue',
-    dimensions: '380×480',
+    dimensions: '1920×1080',
     description: 'Live lobby queue list for viewers waiting to play.',
     Icon: Users,
     buildPath: (_copsId, streamerId, overlayToken) =>
@@ -67,7 +67,7 @@ const OVERLAY_GALLERY: OverlayGalleryItem[] = [
   {
     id: 'hype',
     title: 'Hype Meter',
-    dimensions: '400×120',
+    dimensions: '1920×1080',
     description: 'Real-time chat & match momentum bar.',
     Icon: Flame,
     buildPath: (_copsId, streamerId, overlayToken) =>
@@ -151,7 +151,9 @@ export function StudioOverlaysTab() {
     }
   };
 
-  const isLive = Boolean(streamerProfile?.queue?.status === 'open');
+  const isLive = Boolean(
+    streamerProfile?.liveState?.isLive || streamerProfile?.queue?.status === 'open'
+  );
 
   return (
     <div className="space-y-4">
@@ -165,7 +167,7 @@ export function StudioOverlaysTab() {
               OBS Overlay Gallery
             </h2>
             <p className="text-[12px] text-ink-2">
-              8 transparent browser sources ready for OBS Studio.
+              4 transparent browser sources ready for OBS Studio.
             </p>
           </div>
         </div>
@@ -273,7 +275,7 @@ export function StudioOverlaysTab() {
                 overlayToken
               );
               return (
-                <div className="space-y-2">
+                <div className="space-y-2" data-clarity-mask="true">
                   <SpecRow
                     label="OBS Browser Source URL"
                     value={
@@ -287,7 +289,7 @@ export function StudioOverlaysTab() {
                       type="button"
                       disabled={!overlayPath}
                       onClick={() => handleCopyUrl(overlayPath)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-accent-btn px-4 py-2 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
                     >
                       {copiedUrl ? (
                         <Check className="size-3.5" strokeWidth={1.75} />
@@ -312,6 +314,7 @@ export function StudioOverlaysTab() {
                     {overlayPath && (
                       <a
                         href={overlayPath}
+                        data-clarity-mask="true"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-full bg-inset px-3.5 py-2 text-[12px] font-medium text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
@@ -332,7 +335,7 @@ export function StudioOverlaysTab() {
                   Live Preview
                 </p>
                 <div data-clarity-mask="true">
-                  <ObsOverlayView copsUserId={copsId} />
+                  <ObsOverlayView copsUserId={copsId} transparent={false} />
                 </div>
               </PebbleCard>
             )}

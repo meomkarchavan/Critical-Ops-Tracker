@@ -38,7 +38,7 @@ export const es: LocaleDictionary = {
   profile_tab_overview: 'Resumen',
   profile_tab_matches: 'Partidas',
   profile_tab_arsenal: 'Arsenal',
-  profile_tab_goals: 'Metas y Misiones',
+  profile_tab_goals: 'Metas',
   profile_matches_title: 'Historial de Partidas',
   profile_matches_subtitle: 'Haz clic en una partida para ver el marcador Coalition vs. Breach y el C-Ops Rating',
   profile_export_csv: 'Exportar CSV',

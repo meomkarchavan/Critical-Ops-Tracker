@@ -28,16 +28,18 @@ import { SkeletonBlock } from '../ui/SkeletonBlock';
 import { SpecRow } from '../ui/SpecRow';
 import { StatusPill } from '../ui/StatusPill';
 import { BotSetupPanel } from './BotSetupPanel';
+import { HypeStudioPanel } from './StudioLiveEventsPanels';
 import type { StudioOutletContext } from './StudioLayout';
 
 export function StudioEngagementTab() {
  const { streamerProfile, predsFeed, onNotify, reloadPredictions, selectedPlayerId } =
  useOutletContext<StudioOutletContext>();
  const { getIdToken } = useAuth();
+ const arenaEnabled = import.meta.env.VITE_ENABLE_ARENA === 'true';
 
  const [shopItems, setShopItems] = useState<Array<Omit<PublicShopItem, 'streamerCopsUserId' | 'streamerName'>>>([]);
  const [challenges, setChallenges] = useState<StreamerChallengeDetail[]>([]);
- const [loading, setLoading] = useState(true);
+ const [loading, setLoading] = useState(arenaEnabled);
 
  const [newItemTitle, setNewItemTitle] = useState('');
  const [newItemCost, setNewItemCost] = useState('250');
@@ -50,6 +52,10 @@ export function StudioEngagementTab() {
  const copsUserId = typeof selectedPlayerId === 'number' ? selectedPlayerId : (streamerProfile?.copsUserId ?? 0);
 
  const loadData = useCallback(async () => {
+ if (!arenaEnabled) {
+ setLoading(false);
+ return;
+ }
  setLoading(true);
  try {
  const token = await getIdToken();
@@ -62,7 +68,7 @@ export function StudioEngagementTab() {
  } finally {
  setLoading(false);
  }
- }, [copsUserId, getIdToken]);
+ }, [arenaEnabled, copsUserId, getIdToken]);
 
  useEffect(() => {
  loadData();
@@ -173,13 +179,29 @@ export function StudioEngagementTab() {
 
  return (
  <div className="space-y-4">
- {/* Bot Setup Panel */}
+ {/* Active Phase 2 Stream Engagement Tools */}
+ <HypeStudioPanel streamerProfile={streamerProfile} onNotify={onNotify} />
+
  <BotSetupPanel
  streamerProfile={streamerProfile}
  botScope="all"
- onNotify={onNotify}
+ onNotify={(_type, text) => onNotify(text)}
  />
 
+ {!arenaEnabled ? (
+ <PebbleCard className="flex flex-wrap items-center justify-between gap-3">
+ <div>
+ <h2 className="text-[14px] font-medium text-ink">
+ Points Shop, Challenges &amp; Predictions
+ </h2>
+ <p className="text-[12px] text-ink-2">
+ Community points economy, stream challenges, and viewer prediction polls launch with Phase 3 Arena.
+ </p>
+ </div>
+ <StatusPill variant="neutral">Phase 3 Arena · Coming Soon</StatusPill>
+ </PebbleCard>
+ ) : (
+ <>
  {/* Points Shop */}
  <PebbleCard className="space-y-4">
  <div className="flex items-center justify-between gap-2">
@@ -219,7 +241,7 @@ export function StudioEngagementTab() {
  />
  <button
  type="submit"
- className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-btn px-4 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+ className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-btn px-4 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
  >
  <Plus className="size-3.5" strokeWidth={1.75} />
  Add Item
@@ -301,7 +323,7 @@ export function StudioEngagementTab() {
  />
  <button
  type="submit"
- className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-btn px-4 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+ className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-btn px-4 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
  >
  <Plus className="size-3.5" strokeWidth={1.75} />
  Launch
@@ -319,7 +341,7 @@ export function StudioEngagementTab() {
  <button
  type="button"
  onClick={() => handleSettleChallenge(c.id)}
- className="rounded-full bg-accent-btn px-2.5 py-1 text-[11px] font-medium text-accent-ink cursor-pointer"
+ className="rounded-full bg-accent-btn px-2.5 py-1 text-[11px] font-medium text-accent-btn-fg cursor-pointer"
  >
  Settle
  </button>
@@ -365,7 +387,7 @@ export function StudioEngagementTab() {
  />
  <button
  type="submit"
- className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-btn px-4 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+ className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-btn px-4 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
  >
  Open Poll
  </button>
@@ -382,14 +404,14 @@ export function StudioEngagementTab() {
  <button
  type="button"
  onClick={() => handleResolvePrediction(p.id, 'win')}
- className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-accent-btn hover:text-accent-ink cursor-pointer"
+ className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-accent-btn hover:text-accent-btn-fg cursor-pointer"
  >
  Win
  </button>
  <button
  type="button"
  onClick={() => handleResolvePrediction(p.id, 'loss')}
- className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-accent-btn hover:text-accent-ink cursor-pointer"
+ className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-accent-btn hover:text-accent-btn-fg cursor-pointer"
  >
  Loss
  </button>
@@ -402,6 +424,8 @@ export function StudioEngagementTab() {
  ))}
  </div>
  </PebbleCard>
+ </>
+ )}
  </div>
  );
 }

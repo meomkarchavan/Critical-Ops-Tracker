@@ -38,7 +38,7 @@ export const ar: LocaleDictionary = {
   profile_tab_overview: 'نظرة عامة',
   profile_tab_matches: 'سجل المباريات',
   profile_tab_arsenal: 'الأسلحة',
-  profile_tab_goals: 'الأهداف والمهام',
+  profile_tab_goals: 'الأهداف',
   profile_matches_title: 'سجل المباريات',
   profile_matches_subtitle: 'اضغط على أي مباراة لعرض لوحة النتائج الكاملة وتقييم C-Ops Rating',
   profile_export_csv: 'تصدير CSV',

@@ -1,11 +1,11 @@
-import { ExternalLink, Shield, Trophy } from 'lucide-react';
+import { ExternalLink, Shield, Trophy, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { formatDecimal, formatNumber } from '../lib/constants';
 import {
-  fetchPublicClanApi,
+  fetchEmbedClan,
+  fetchEmbedPlayer,
   fetchPublicLeaderboardApi,
-  fetchPublicPlayerApi,
   type PublicClanSummary,
   type PublicLeaderboardSummary,
   type PublicPlayerSummary,
@@ -32,26 +32,85 @@ function EmbedFooter({ href, label }: { href: string; label: string }) {
 export function EmbedPlayerView() {
   const { copsUserId } = useParams<{ copsUserId: string }>();
   const [data, setData] = useState<PublicPlayerSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const parsedId = Number(copsUserId);
 
   useEffect(() => {
-    const id = Number(copsUserId);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      setError('Invalid player ID.');
+    if (!Number.isSafeInteger(parsedId) || parsedId <= 0) {
+      setNotFound(true);
+      setData(null);
+      setLoading(false);
       return;
     }
-    fetchPublicPlayerApi(id)
-      .then((res) => setData(res))
-      .catch((err) => setError(err instanceof Error ? err.message : 'Player not found in archive.'));
-  }, [copsUserId]);
+    let cancelled = false;
+    setLoading(true);
+    setNotFound(false);
+    fetchEmbedPlayer(parsedId)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.found && res.player) {
+          setData(res.player);
+          setNotFound(false);
+        } else {
+          setData(null);
+          setNotFound(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setData(null);
+          setNotFound(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [parsedId]);
 
   return (
     <div className="min-h-screen w-full bg-[#0A0D12] p-3 text-[#EDF2F7]">
       <div className="mx-auto max-w-md rounded-xl border border-white/10 bg-[#121720] p-4 shadow-xl">
-        {error ? (
-          <p className="text-xs text-red-400">{error}</p>
-        ) : !data ? (
+        {loading ? (
           <div className="h-32 animate-pulse rounded-lg bg-white/[0.04]" />
+        ) : notFound || !data ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-slate-400">
+                  <User className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate font-display text-lg font-bold text-white">
+                    {Number.isSafeInteger(parsedId) && parsedId > 0
+                      ? `Player #${parsedId}`
+                      : 'Player Card'}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Not yet archived on CopsHub
+                  </p>
+                </div>
+              </div>
+              {Number.isSafeInteger(parsedId) && parsedId > 0 && (
+                <a
+                  href={`/p/${parsedId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 rounded-full bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25"
+                >
+                  View on CopsHub
+                </a>
+              )}
+            </div>
+            <EmbedFooter
+              href={Number.isSafeInteger(parsedId) && parsedId > 0 ? `/p/${parsedId}` : '/'}
+              label="Unarchived Profile"
+            />
+          </>
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
@@ -127,25 +186,76 @@ export function EmbedPlayerView() {
 export function EmbedClanView() {
   const { clanId } = useParams<{ clanId: string }>();
   const [data, setData] = useState<PublicClanSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!clanId) {
-      setError('Clan ID required.');
+      setNotFound(true);
+      setData(null);
+      setLoading(false);
       return;
     }
-    fetchPublicClanApi(clanId)
-      .then((res) => setData(res))
-      .catch((err) => setError(err instanceof Error ? err.message : 'Clan not found.'));
+    let cancelled = false;
+    setLoading(true);
+    setNotFound(false);
+    fetchEmbedClan(clanId)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.found && res.clan) {
+          setData(res.clan);
+          setNotFound(false);
+        } else {
+          setData(null);
+          setNotFound(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setData(null);
+          setNotFound(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [clanId]);
 
   return (
     <div className="min-h-screen w-full bg-[#0A0D12] p-3 text-[#EDF2F7]">
       <div className="mx-auto max-w-md rounded-xl border border-white/10 bg-[#121720] p-4 shadow-xl">
-        {error ? (
-          <p className="text-xs text-red-400">{error}</p>
-        ) : !data ? (
+        {loading ? (
           <div className="h-36 animate-pulse rounded-lg bg-white/[0.04]" />
+        ) : notFound || !data ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#0A0D12] text-slate-400 shrink-0">
+                  <Shield className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate font-display text-lg font-bold text-white">
+                    {clanId ? `Clan ${clanId}` : 'Clan Card'}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Not yet indexed on CopsHub
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/clans"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 rounded-full bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25"
+              >
+                Browse Clans
+              </a>
+            </div>
+            <EmbedFooter href="/clans" label="Clan Scouting Card" />
+          </>
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
@@ -236,11 +346,25 @@ export function EmbedLeaderboardView() {
         </div>
 
         {error ? (
-          <p className="mt-3 text-xs text-red-400">{error}</p>
+          <div className="mt-3 rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-center text-xs text-slate-300">
+            Leaderboard temporarily unavailable. Open CopsHub to view live rankings.
+          </div>
         ) : !data ? (
           <div className="mt-3 h-40 animate-pulse rounded-lg bg-white/[0.04]" />
         ) : data.entries.length === 0 ? (
-          <p className="mt-3 text-xs text-slate-400">No tracked players in this region yet.</p>
+          <div className="mt-3 rounded-lg border border-white/[0.06] bg-[#0A0D12] p-4 text-center space-y-2">
+            <p className="text-xs font-medium text-slate-300">
+              No tracked players in {region && region !== 'ALL' ? `${region} ` : 'this '}region yet.
+            </p>
+            <a
+              href="/leaderboards"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block rounded-full bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25"
+            >
+              View Global Leaderboards
+            </a>
+          </div>
         ) : (
           <div className="mt-2 divide-y divide-white/[0.05]">
             {data.entries.map((row) => (

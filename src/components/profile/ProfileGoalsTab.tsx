@@ -1,31 +1,18 @@
-import { CheckCircle2, Clock, Coins, Flame, Plus, ShieldCheck, Target, Trash2, Trophy } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Flame, Plus, ShieldCheck, Target, Trash2, Trophy } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../../lib/AuthContext';
 import { formatNumber } from '../../lib/constants';
 import {
  archivePlayerGoalApi,
- claimPeriodicQuestApi,
  createPlayerGoalApi,
- fetchPlayerPeriodicQuests,
- type PeriodicQuestItem,
- type PlayerPeriodicQuestsResponse,
 } from '../../lib/hubApi';
 import type { PlayerProfileOutletContext } from './PlayerProfileLayout';
-
-function formatResetCountdown(isoDate: string): string {
- const ms = new Date(isoDate).getTime() - Date.now();
- if (ms <= 0) return 'Resetting soon';
- const totalHours = Math.floor(ms / 3_600_000);
- const days = Math.floor(totalHours / 24);
- const hours = totalHours % 24;
- return days > 0 ? `Resets in ${days}d ${hours}h` : `Resets in ${hours}h`;
-}
 
 export function ProfileGoalsTab() {
  const { profile, goalsInsights, goalsLoading, ensureGoalsLoaded, reloadGoals, onNotify } =
  useOutletContext<PlayerProfileOutletContext>();
- const { firebaseUser, myPlayers, getIdToken, signInWithGoogle, refreshAccount } = useAuth();
+ const { firebaseUser, myPlayers, getIdToken, signInWithGoogle } = useAuth();
  const userId = profile.basic_info.user_id;
  const isVerifiedOwner = myPlayers.some((p) => p.copsUserId === userId && p.isVerified);
 
@@ -33,39 +20,9 @@ export function ProfileGoalsTab() {
  const [goalTarget, setGoalTarget] = useState('');
  const [goalBusy, setGoalBusy] = useState(false);
 
- const [periodicQuests, setPeriodicQuests] = useState<PlayerPeriodicQuestsResponse | null>(null);
- const [claimingQuestId, setClaimingQuestId] = useState<number | null>(null);
-
- const loadPeriodicQuests = useCallback(async () => {
- try {
- const res = await fetchPlayerPeriodicQuests(userId);
- setPeriodicQuests(res);
- } catch {
- // Non-fatal
- }
- }, [userId]);
-
  useEffect(() => {
  ensureGoalsLoaded();
- void loadPeriodicQuests();
- }, [ensureGoalsLoaded, loadPeriodicQuests]);
-
- const handleClaimQuest = async (quest: PeriodicQuestItem) => {
- const token = await getIdToken();
- if (!token) return;
- setClaimingQuestId(quest.id);
- try {
- const res = await claimPeriodicQuestApi(token, quest.id);
- await Promise.all([loadPeriodicQuests(), refreshAccount()]);
- onNotify(
- `Claimed +${formatNumber(res.pointsAwarded)} pts for "${quest.title}"! New balance: ${formatNumber(res.newBalance)} pts.`
- );
- } catch (err) {
- onNotify(err instanceof Error ? err.message : 'Unable to claim quest reward.');
- } finally {
- setClaimingQuestId(null);
- }
- };
+ }, [ensureGoalsLoaded]);
 
  const handleCreateGoal = async (e: FormEvent) => {
  e.preventDefault();
@@ -112,7 +69,7 @@ export function ProfileGoalsTab() {
  return (
  <section className="rounded-xl bg-surface pebble-card p-6 text-center space-y-3">
  <Target className="mx-auto h-8 w-8 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Goals &amp; Milestones Require Verified Tracking
  </h2>
  <p className="mx-auto max-w-lg text-xs text-ink-2">
@@ -156,7 +113,7 @@ export function ProfileGoalsTab() {
  </div>
  <div className="rounded-xl bg-surface pebble-card p-4">
  <p className="text-xs text-ink-2">Best Win Streak</p>
- <p className="mt-1 font-mono text-2xl font-bold text-white tabular-nums">
+ <p className="mt-1 font-mono text-2xl font-bold text-ink tabular-nums">
  {streaks?.bestWinStreak ?? 0}
  </p>
  </div>
@@ -168,7 +125,7 @@ export function ProfileGoalsTab() {
  </div>
  <div className="rounded-xl bg-surface pebble-card p-4">
  <p className="text-xs text-ink-2">Best Daily Streak</p>
- <p className="mt-1 font-mono text-2xl font-bold text-white tabular-nums">
+ <p className="mt-1 font-mono text-2xl font-bold text-ink tabular-nums">
  {streaks?.bestDailyPlayStreak ?? 0}d
  </p>
  </div>
@@ -179,7 +136,7 @@ export function ProfileGoalsTab() {
  <section className="rounded-xl bg-surface pebble-card p-6 lg:col-span-7 space-y-4">
  <div className="flex items-center gap-2">
  <Target className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">Personal Goals with ETA</h2>
+ <h2 className="font-display text-2xl font-bold text-ink">Personal Goals with ETA</h2>
  </div>
 
  {isVerifiedOwner && (
@@ -187,7 +144,7 @@ export function ProfileGoalsTab() {
  <select
  value={goalMetric}
  onChange={(e) => setGoalMetric(e.target.value as typeof goalMetric)}
- className="h-9 rounded-md border border-transparent bg-inset px-3 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="h-9 rounded-md border border-transparent bg-inset px-3 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  >
  <option value="mmr">Target MMR</option>
  <option value="kd">Target K/D</option>
@@ -200,7 +157,7 @@ export function ProfileGoalsTab() {
  value={goalTarget}
  onChange={(e) => setGoalTarget(e.target.value)}
  placeholder={goalMetric === 'mmr' ? 'e.g. 1800' : goalMetric === 'kd' ? 'e.g. 1.5' : 'Target'}
- className="h-9 w-36 rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white placeholder:text-ink-2 focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="h-9 w-36 rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink placeholder:text-ink-2 focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  />
  <button
  type="submit"
@@ -224,7 +181,7 @@ export function ProfileGoalsTab() {
  <div key={g.id} className="py-3.5 space-y-2">
  <div className="flex items-center justify-between gap-2">
  <div>
- <p className="text-sm font-semibold text-white">
+ <p className="text-sm font-semibold text-ink">
  {g.metric.toUpperCase()} → {g.targetValue}
  </p>
  <p className="font-mono text-xs text-ink-2 tabular-nums">
@@ -243,7 +200,7 @@ export function ProfileGoalsTab() {
  </button>
  )}
  </div>
- <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+ <div className="h-1.5 w-full overflow-hidden rounded-full bg-inset">
  <div
  className="h-full bg-accent-btn text-accent-btn-fg"
  style={{ width: `${Math.min(100, Math.max(0, g.progressPct))}%` }}
@@ -260,7 +217,7 @@ export function ProfileGoalsTab() {
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-4">
  <div className="flex items-center gap-2">
  <Trophy className="h-4 w-4 text-accent-text" />
- <h3 className="font-display text-xl font-bold text-white">Career Milestones</h3>
+ <h3 className="font-display text-xl font-bold text-ink">Career Milestones</h3>
  </div>
  {(goalsProgress?.milestones ?? []).length === 0 ? (
  <p className="text-xs text-ink-2">Sync matches to compute career milestones.</p>
@@ -278,7 +235,7 @@ export function ProfileGoalsTab() {
  {formatNumber(m.currentValue)} / {formatNumber(m.targetValue)}
  </span>
  </div>
- <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+ <div className="h-1.5 w-full overflow-hidden rounded-full bg-inset">
  <div
  className={`h-full ${m.reachedAt ? 'bg-emerald-400' : 'bg-sky-400'}`}
  style={{ width: `${pct}%` }}

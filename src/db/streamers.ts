@@ -23,8 +23,45 @@ import {
 } from '../lib/vodClipSync.ts';
 import { invalidateCachePrefix } from '../worker/syncEngine.ts';
 import { invalidateLiveSummaryCache } from '../worker/livePoller.ts';
-import { parseAlertSettings } from '../lib/phase2Helpers.ts';
+import { isValidDiscordWebhookUrl, parseAlertSettings } from '../lib/phase2Helpers.ts';
 import { emitAlertEvent } from './alerts.ts';
+
+export function slugifyStreamerName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+async function notifyAdminStreamerSignupDiscord(params: {
+  streamerId: number;
+  displayName: string;
+  copsUserId: number;
+  region: string;
+  primaryPlatform: string;
+}): Promise<void> {
+  const webhookUrl = process.env.ADMIN_DISCORD_WEBHOOK_URL?.trim();
+  if (!webhookUrl || !isValidDiscordWebhookUrl(webhookUrl)) return;
+
+  await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'CopsHub Creator Onboarding',
+      embeds: [
+        {
+          title: `New Auto-Approved Creator · ${params.displayName}`,
+          description: `Verified Critical Ops ID \`${params.copsUserId}\` (${params.region}) registered on ${params.primaryPlatform.toUpperCase()}.`,
+          color: 0x10b981,
+          footer: { text: `Streamer ID #${params.streamerId} · CopsHub` },
+          timestamp: new Date().toISOString(),
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => undefined);
+}
 
 const ALLOWED_PLATFORMS = new Set(['twitch', 'youtube', 'kick', 'custom']);
 const ALLOWED_REGIONS = new Set(['IN', 'SG', 'EU', 'NA', 'SA', 'ME', 'AS', 'OC']);
@@ -308,7 +345,7 @@ export async function upsertStreamerProfile(
         youtubeHandle,
         kickSlug,
         customStreamUrl,
-        isApproved: isAdmin, // Admins auto-approved; creators await admin approval
+        isApproved: true, // Verified IGN owners auto-approved on initial creation only
         isFeatured: false,
         queueOpen: false,
         nextStreamAt: nextStreamDate,
@@ -316,6 +353,13 @@ export async function upsertStreamerProfile(
       })
       .returning();
     profileId = inserted[0].id;
+    void notifyAdminStreamerSignupDiscord({
+      streamerId: profileId,
+      displayName: cleanName,
+      copsUserId: verified.copsUserId,
+      region,
+      primaryPlatform,
+    }).catch(() => undefined);
   }
 
   // Ensure live state & viewer queue rows exist
@@ -696,6 +740,7 @@ export async function getLiveShowcaseDirectory(filters?: {
       id: s.id,
       copsUserId: s.copsUserId,
       displayName: s.displayName,
+      slug: slugifyStreamerName(s.displayName),
       bio: s.bio,
       languages,
       region: s.region,
@@ -786,6 +831,27 @@ export async function getLiveShowcaseDirectory(filters?: {
     offline,
     totalApproved: approved.length,
   };
+}
+
+export async function getStreamerProfileBySlug(rawSlug: string) {
+  const q = rawSlug.trim();
+  if (!q) return null;
+
+  const normalizedQuery = q.toLowerCase();
+  const slugifiedQuery = slugifyStreamerName(q);
+  const numericId = /^\d+$/.test(q) ? Number(q) : null;
+
+  const directory = await getLiveShowcaseDirectory();
+  const all = [...directory.live, ...directory.offline];
+
+  return (
+    all.find((s) => {
+      if (numericId !== null && s.copsUserId === numericId) return true;
+      if (s.displayName.toLowerCase() === normalizedQuery) return true;
+      if (slugifiedQuery && slugifyStreamerName(s.displayName) === slugifiedQuery) return true;
+      return false;
+    }) ?? null
+  );
 }
 
 export async function reportStreamerOffGame(streamerId: number) {

@@ -41,21 +41,25 @@ const BOT_DEMO_RESPONSES: Record<BotDemoCmd, string> = {
 };
 
 export function CreatorsLandingView() {
- if (import.meta.env.VITE_ENABLE_STUDIO !== 'true') {
-   return (
-     <ComingSoonView
-       badge="Coming Soon · Phase 2"
-       title="CopsHub Creator Studio"
-       description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
-       highlights={[
-         '4 Live OBS Overlays',
-         'Sniper-Proof Viewer Queues',
-         'Nightbot & Streamlabs Commands',
-         'ClipSync VOD Chapters',
-       ]}
-     />
-   );
- }
+  if (import.meta.env.VITE_ENABLE_STUDIO !== 'true') {
+    return (
+      <ComingSoonView
+        badge="Coming Soon · Phase 2"
+        title="CopsHub Creator Studio"
+        description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
+        highlights={[
+          '4 Live OBS Overlays',
+          'Sniper-Proof Viewer Queues',
+          'Nightbot & Streamlabs Commands',
+          'ClipSync VOD Chapters',
+        ]}
+      />
+    );
+  }
+  return <CreatorsLandingViewInner />;
+}
+
+function CreatorsLandingViewInner() {
   const { firebaseUser } = useAuth();
   const [overlayTab, setOverlayTab] = useState<OverlayStageTab>('stats');
   const [alertKey, setAlertKey] = useState(0);
@@ -99,7 +103,7 @@ export function CreatorsLandingView() {
               Built for Critical Ops Streamers
             </h1>
             <p className="text-[13px] text-ink-2">
-              Encrypted viewer queues, 8 transparent OBS browser overlays, Nightbot &amp; Streamlabs commands, and ClipSync VOD chapters.
+              Encrypted viewer queues, 4 transparent OBS browser overlays, Nightbot &amp; Streamlabs commands, and ClipSync VOD chapters.
             </p>
           </div>
 
@@ -135,7 +139,7 @@ export function CreatorsLandingView() {
               onClick={() => setOverlayTab(tab.id)}
               className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                 overlayTab === tab.id
-                  ? 'bg-accent text-white'
+                  ? 'bg-accent-btn text-accent-btn-fg'
                   : 'bg-inset text-ink-2 hover:text-ink'
               }`}
             >
@@ -217,7 +221,7 @@ export function CreatorsLandingView() {
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                    <span className="rounded-full bg-accent-btn px-2.5 py-0.5 text-[10px] font-semibold text-accent-btn-fg">
                       ELITE OPS
                     </span>
                   </div>
@@ -366,7 +370,7 @@ export function CreatorsLandingView() {
                   onClick={() => setBotCmd(cmd)}
                   className={`rounded-full px-3 py-1 font-mono text-[11px] font-medium transition-colors cursor-pointer ${
                     botCmd === cmd
-                      ? 'bg-accent text-white'
+                      ? 'bg-accent-btn text-accent-btn-fg'
                       : 'bg-inset text-ink-2 hover:text-ink'
                   }`}
                 >

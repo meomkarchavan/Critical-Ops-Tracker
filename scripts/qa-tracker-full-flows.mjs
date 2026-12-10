@@ -57,7 +57,7 @@ async function run() {
       ['/leaderboards/clans', '/clans'],
       ['/community/lfg', '/lfg'],
       ['/community/squads', '/squads'],
-      ['/rooms', '/'],
+      ['/rooms', '/servers'],
     ];
     for (const [from, expectedPrefix] of redirects) {
       await page.goto(`${BASE_URL}${from}`, { waitUntil: 'networkidle', timeout: 20000 });
@@ -202,20 +202,29 @@ async function run() {
     const bodyText = await page.locator('body').innerText();
     record('8. Utilities & Coming Soon', 'Alert Delivery Channels removed', !bodyText.includes('Alert Delivery Channels'));
 
-    for (const csRoute of ['/live', '/arena']) {
-      await page.goto(`${BASE_URL}${csRoute}`, { waitUntil: 'networkidle', timeout: 20000 });
-      const hasComingSoon = await page.locator('text=Coming Soon · Phase 2').first().isVisible().catch(() => false);
-      record('8. Utilities & Coming Soon', `Coming Soon on ${csRoute}`, hasComingSoon);
-    }
+    const flagsDisabled = BASE_URL === 'https://copshub.in' || process.env.QA_EXPECT_FLAGS_DISABLED === '1';
 
-    // Studio Gating (enabled on dev, Coming Soon on main/prod)
-    const isProd = BASE_URL === 'https://copshub.in';
-    await page.goto(`${BASE_URL}/creators`, { waitUntil: 'networkidle', timeout: 20000 });
-    const creatorsComingSoon = await page.locator('text=Coming Soon · Phase 2').first().isVisible().catch(() => false);
+    await page.goto(`${BASE_URL}/live`, { waitUntil: 'networkidle', timeout: 20000 });
+    const liveHasComingSoon = await page.locator('text=Coming Soon').first().isVisible().catch(() => false);
+    const liveHasDirectory = await page.locator('h1:has-text("Live Creators")').first().isVisible().catch(() => false);
     record(
       '8. Utilities & Coming Soon',
-      isProd ? 'Studio Coming Soon on /creators (main)' : 'Studio active on /creators (dev)',
-      isProd ? creatorsComingSoon : !creatorsComingSoon
+      flagsDisabled ? 'Coming Soon on /live (flags disabled)' : 'Live Creators directory active on /live',
+      flagsDisabled ? liveHasComingSoon : (!liveHasComingSoon && liveHasDirectory)
+    );
+
+    await page.goto(`${BASE_URL}/arena`, { waitUntil: 'networkidle', timeout: 20000 });
+    const arenaComingSoon = await page.locator('text=Coming Soon · Phase 3').first().isVisible().catch(() => false);
+    record('8. Utilities & Coming Soon', 'Coming Soon · Phase 3 on /arena', arenaComingSoon);
+
+    // Studio Gating (enabled on dev/local, Coming Soon on main/prod or QA_EXPECT_FLAGS_DISABLED=1)
+    await page.goto(`${BASE_URL}/creators`, { waitUntil: 'networkidle', timeout: 20000 });
+    const creatorsComingSoon = await page.locator('text=Coming Soon · Phase 2').first().isVisible().catch(() => false);
+    const creatorsLandingVisible = await page.locator('h1:has-text("Built for Critical Ops Streamers")').first().isVisible().catch(() => false);
+    record(
+      '8. Utilities & Coming Soon',
+      flagsDisabled ? 'Studio Coming Soon on /creators (flags disabled)' : 'Creator Suite active on /creators',
+      flagsDisabled ? creatorsComingSoon : (!creatorsComingSoon && creatorsLandingVisible)
     );
   } catch (err) {
     record('8. Utilities & Coming Soon', 'Flow execution', false, err.message);
@@ -228,7 +237,7 @@ async function run() {
   // =========================================================================
   const mobileCtx = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const mPage = await mobileCtx.newPage();
-  for (const route of ['/', '/leaderboards', '/meta', '/clans', '/lfg', '/account', '/live', '/arena']) {
+  for (const route of ['/', '/leaderboards', '/meta', '/clans', '/lfg', '/account', '/live', '/arena', '/creators']) {
     await mPage.goto(`${BASE_URL}${route}`, { waitUntil: 'networkidle', timeout: 20000 });
     await checkPageHealth(mPage, '9. Mobile 375x812', route);
   }

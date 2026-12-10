@@ -79,7 +79,7 @@ export function AccountProfileView({
  onOpenAdmin,
  onNotify,
 }: AccountProfileViewProps) {
- const { firebaseUser, account, myPlayers, signInWithGoogle, signOut, getIdToken, refreshAccount } =
+ const { firebaseUser, account, myPlayers, authLoading, signInWithGoogle, signOut, getIdToken, refreshAccount } =
  useAuth();
  const navigate = useNavigate();
  const [searchParams] = useSearchParams();
@@ -88,17 +88,18 @@ export function AccountProfileView({
  rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//')
  ? rawNext
  : null;
+ const hasVerifiedPlayer = myPlayers.some((p) => p.isVerified);
 
  useEffect(() => {
- if (!firebaseUser || !nextPath) return;
+ if (authLoading || !firebaseUser || !nextPath) return;
  if (nextPath.startsWith('/studio')) {
- if (myPlayers.length > 0) {
+ if (hasVerifiedPlayer) {
  navigate(nextPath, { replace: true });
  }
  return;
  }
  navigate(nextPath, { replace: true });
- }, [firebaseUser, nextPath, myPlayers.length, navigate]);
+ }, [authLoading, firebaseUser, nextPath, hasVerifiedPlayer, navigate]);
  const { t } = useI18n();
  const [activeTab, setActiveTab] = useState<'profiles' | 'alerts' | 'socials'>('profiles');
 
@@ -490,7 +491,7 @@ export function AccountProfileView({
  <div className="mx-auto max-w-xl py-16">
  <div className="rounded-xl bg-surface pebble-card p-8 text-center">
  <UserCheck className="mx-auto h-10 w-10 text-accent-text" />
- <h1 className="mt-4 font-display text-3xl font-bold text-white">
+ <h1 className="mt-4 font-display text-3xl font-bold text-ink">
  Account & IGN Verification
  </h1>
  <p className="mt-2 text-xs leading-relaxed text-ink-2">
@@ -521,7 +522,7 @@ export function AccountProfileView({
  <section className="flex flex-col justify-between gap-4 rounded-xl bg-surface pebble-card p-6 sm:flex-row sm:items-center">
  <div>
  <p className="text-xs font-semibold text-accent-text">{t('account_title')}</p>
- <h1 className="mt-1 font-display text-3xl font-bold text-white">
+ <h1 className="mt-1 font-display text-3xl font-bold text-ink">
  {account?.displayName ?? firebaseUser.displayName ?? 'Player Account'}
  </h1>
  <p className="mt-1 font-mono text-xs text-ink-2">
@@ -543,7 +544,7 @@ export function AccountProfileView({
  <button
  type="button"
  onClick={signOut}
- className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-inset px-3.5 py-2 text-xs font-semibold text-ink hover:border-red-500/40 hover:text-red-300 cursor-pointer"
+ className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-inset px-3.5 py-2 text-xs font-semibold text-ink hover:border-red-500/40 hover:text-accent-text cursor-pointer"
  >
  <LogOut className="h-3.5 w-3.5" />
  Sign Out
@@ -559,7 +560,7 @@ export function AccountProfileView({
  className={`flex-1 min-w-[140px] rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
  activeTab === 'profiles'
  ? 'bg-accent-btn text-accent-btn-fg'
- : 'text-ink hover:bg-inset hover:text-white'
+ : 'text-ink hover:bg-inset hover:text-ink'
  }`}
  >
  Profiles &amp; IGN
@@ -570,7 +571,7 @@ export function AccountProfileView({
  className={`flex-1 min-w-[140px] rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
  activeTab === 'alerts'
  ? 'bg-accent-btn text-accent-btn-fg'
- : 'text-ink hover:bg-inset hover:text-white'
+ : 'text-ink hover:bg-inset hover:text-ink'
  }`}
  >
  Following
@@ -581,7 +582,7 @@ export function AccountProfileView({
  className={`flex-1 min-w-[140px] rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
  activeTab === 'socials'
  ? 'bg-accent-btn text-accent-btn-fg'
- : 'text-ink hover:bg-inset hover:text-white'
+ : 'text-ink hover:bg-inset hover:text-ink'
  }`}
  >
  Socials &amp; Disputes
@@ -591,7 +592,7 @@ export function AccountProfileView({
  {/* Tab 1: Profiles & IGN */}
  {activeTab === 'profiles' && (
  <>
- {firebaseUser && nextPath?.startsWith('/studio') && myPlayers.length === 0 && (
+ {firebaseUser && !authLoading && nextPath?.startsWith('/studio') && !hasVerifiedPlayer && (
  <div className="rounded-xl border border-accent/30 bg-accent/10 p-4 text-[13px] font-medium text-ink">
  Step 2 of 2: Verify your Critical Ops IGN below to unlock CopsHub Studio.
  </div>
@@ -600,7 +601,7 @@ export function AccountProfileView({
  <section className="rounded-xl bg-surface pebble-card p-6">
  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-transparent pb-3">
  <div>
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Your Verified Critical Ops Profiles & Archive Controls
  </h2>
  <p className="text-xs text-ink-2">
@@ -627,14 +628,14 @@ export function AccountProfileView({
  <button
  type="button"
  onClick={() => onSelectPlayerId(p.copsUserId)}
- className="text-sm font-semibold text-white transition-colors hover:text-accent-text cursor-pointer"
+ className="text-sm font-semibold text-ink transition-colors hover:text-accent-text cursor-pointer"
  >
  {p.clanTag ? `[${p.clanTag}] ` : ''}
  {p.username}
  </button>
  {p.isVerified ? (
- <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
- <CheckCircle2 className="h-3.5 w-3.5" />
+ <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
+ <CheckCircle2 className="h-3.5 w-3.5 text-chart-sage" />
  Verified Owner · Auto-Archiving
  </span>
  ) : (
@@ -671,7 +672,7 @@ export function AccountProfileView({
  type="button"
  disabled={busyPlayerId === p.copsUserId}
  onClick={() => handleToggleVisibility(p.copsUserId, p.isHidden)}
- className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-inset px-3 py-1.5 text-xs font-medium text-ink hover:border-white/25 hover:text-white disabled:opacity-50 cursor-pointer"
+ className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-inset px-3 py-1.5 text-xs font-medium text-ink hover:border-ink/20 hover:text-ink disabled:opacity-50 cursor-pointer"
  >
  {p.isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
  {p.isHidden ? 'Show on Board' : 'Hide from Board'}
@@ -710,7 +711,7 @@ export function AccountProfileView({
  <button
  type="button"
  onClick={() => setConfirmDeleteId(null)}
- className="rounded-md border border-transparent px-2.5 py-1.5 text-xs text-ink-2 hover:text-white cursor-pointer"
+ className="rounded-md border border-transparent px-2.5 py-1.5 text-xs text-ink-2 hover:text-ink cursor-pointer"
  >
  Cancel
  </button>
@@ -719,7 +720,7 @@ export function AccountProfileView({
  <button
  type="button"
  onClick={() => setConfirmDeleteId(p.copsUserId)}
- className="inline-flex items-center gap-1.5 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 hover:border-red-500/50 hover:text-red-200 cursor-pointer"
+ className="inline-flex items-center gap-1.5 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-accent-text hover:border-red-500/50 cursor-pointer"
  >
  <Trash2 className="h-3.5 w-3.5" />
  Delete My Data
@@ -735,7 +736,7 @@ export function AccountProfileView({
  {/* Claim & Verify IGN */}
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-5">
  <div>
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Claim & Verify Critical Ops IGN
  </h2>
  <p className="mt-1 text-xs leading-relaxed text-ink-2">
@@ -755,7 +756,7 @@ export function AccountProfileView({
  value={claimQuery}
  onChange={(e) => setClaimQuery(e.target.value)}
  placeholder="e.g. Kat2uraYTLive"
- className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  />
  </div>
  <div>
@@ -763,7 +764,7 @@ export function AccountProfileView({
  <select
  value={claimRegion}
  onChange={(e) => setClaimRegion(e.target.value)}
- className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-2.5 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-2.5 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  >
  {REGIONS.map((r) => (
  <option key={r.code} value={r.code}>
@@ -777,7 +778,7 @@ export function AccountProfileView({
  <select
  value={claimMethod}
  onChange={(e) => setClaimMethod(e.target.value as 'invite_toggle' | 'play_1_match')}
- className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-2.5 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-2.5 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  >
  <option value="invite_toggle">Fast: Toggle Invite Privacy (~10s)</option>
  <option value="play_1_match">Match Proof: Play 1 Match</option>
@@ -813,13 +814,13 @@ export function AccountProfileView({
  >
  <div className="flex flex-wrap items-center justify-between gap-2">
  <div>
- <span className="text-sm font-semibold text-white">{claim.username}</span>{' '}
+ <span className="text-sm font-semibold text-ink">{claim.username}</span>{' '}
  <span className="font-mono text-xs text-accent-text">{claim.challengeCode}</span>
  </div>
  <span
  className={`font-mono text-[11px] uppercase ${
  claim.status === 'verified'
- ? 'text-emerald-400'
+ ? 'text-ink'
  : claim.status === 'pending'
  ? 'text-accent-text'
  : 'text-ink-2'
@@ -840,7 +841,7 @@ export function AccountProfileView({
  type="button"
  disabled={verifyingClaimId === claim.id}
  onClick={() => handleVerifyClaim(claim.id)}
- className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50 cursor-pointer"
+ className="inline-flex items-center gap-1.5 rounded-md bg-accent-btn px-3 py-1.5 text-xs font-semibold text-accent-btn-fg hover:opacity-90 disabled:opacity-50 cursor-pointer"
  >
  <CheckCircle2 className="h-3.5 w-3.5" />
  {verifyingClaimId === claim.id
@@ -864,7 +865,7 @@ export function AccountProfileView({
  <div className="rounded-xl bg-surface pebble-card p-5 space-y-3">
  <div className="flex items-center gap-2">
  <Link2 className="h-4 w-4 text-sky-400" />
- <h3 className="font-display text-xl font-bold text-white">Linked Social Accounts</h3>
+ <h3 className="font-display text-xl font-bold text-ink">Linked Social Accounts</h3>
  </div>
  <p className="text-xs text-ink-2">
  Attach your YouTube and Discord handles so stream chat commands (!join / !leave) and
@@ -879,7 +880,7 @@ export function AccountProfileView({
  value={ytHandle}
  onChange={(e) => setYtHandle(e.target.value)}
  placeholder="@YourChannel"
- className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  />
  </div>
  <div>
@@ -890,7 +891,7 @@ export function AccountProfileView({
  value={dcHandle}
  onChange={(e) => setDcHandle(e.target.value)}
  placeholder="username"
- className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="mt-1 h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  />
  </div>
  <button
@@ -906,7 +907,7 @@ export function AccountProfileView({
  <div className="rounded-xl bg-surface pebble-card p-5 space-y-3">
  <div className="flex items-center gap-2">
  <ShieldAlert className="h-4 w-4 text-accent-text" />
- <h3 className="font-display text-xl font-bold text-white">Ownership Dispute Queue</h3>
+ <h3 className="font-display text-xl font-bold text-ink">Ownership Dispute Queue</h3>
  </div>
  <p className="text-xs text-ink-2">
  If someone else already claimed your Critical Ops IGN, submit proof for admin review
@@ -919,7 +920,7 @@ export function AccountProfileView({
  value={disputeQuery}
  onChange={(e) => setDisputeQuery(e.target.value)}
  placeholder="Disputed Critical Ops IGN or User ID"
- className="h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  />
  <input
  type="text"
@@ -927,7 +928,7 @@ export function AccountProfileView({
  value={disputeReason}
  onChange={(e) => setDisputeReason(e.target.value)}
  placeholder="Reason for dispute"
- className="h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="h-9 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  />
  <textarea
  rows={3}
@@ -935,7 +936,7 @@ export function AccountProfileView({
  value={disputeProof}
  onChange={(e) => setDisputeProof(e.target.value)}
  placeholder="Proof note (e.g. YouTube channel link / Discord tag / recent match ID)..."
- className="w-full rounded-md border border-transparent bg-inset p-2.5 text-xs text-white focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
+ className="w-full rounded-md border border-transparent bg-inset p-2.5 text-xs text-ink focus:ring-1 focus:ring-inset focus:ring-accent/40 focus:outline-none"
  />
  <button
  type="submit"
@@ -976,7 +977,7 @@ export function AccountProfileView({
  {activeTab === 'alerts' && (
  <section className="space-y-6">
  <div className="rounded-xl bg-surface pebble-card p-6 space-y-3">
- <h3 className="font-display text-2xl font-bold text-white">
+ <h3 className="font-display text-2xl font-bold text-ink">
  Followed Players ({follows.length})
  </h3>
  <p className="text-xs text-ink-2">
@@ -995,7 +996,7 @@ export function AccountProfileView({
  <button
  type="button"
  onClick={() => onSelectPlayerId(f.targetCopsUserId)}
- className="truncate text-xs font-semibold text-white hover:text-accent-text cursor-pointer"
+ className="truncate text-xs font-semibold text-ink hover:text-accent-text cursor-pointer"
  >
  {f.clanTag ? `[${f.clanTag}] ` : ''}
  {f.username}
@@ -1007,7 +1008,7 @@ export function AccountProfileView({
  <button
  type="button"
  onClick={() => handleUnfollow(f.targetCopsUserId, f.username)}
- className="inline-flex items-center gap-1 rounded border border-transparent px-2.5 py-1 text-[11px] text-ink hover:border-red-500/40 hover:text-red-300 cursor-pointer shrink-0"
+ className="inline-flex items-center gap-1 rounded border border-transparent px-2.5 py-1 text-[11px] text-ink hover:border-red-500/40 hover:text-accent-text cursor-pointer shrink-0"
  >
  <UserMinus className="h-3 w-3" />
  Unfollow

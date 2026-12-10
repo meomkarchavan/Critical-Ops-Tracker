@@ -13,11 +13,13 @@ export function HypeOverlayView({ streamerId, token }: HypeOverlayViewProps) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    const prevBg = document.body.style.background;
-    document.documentElement.style.background = 'transparent';
-    document.body.style.background = 'transparent';
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body.style.backgroundColor;
+    document.documentElement.style.backgroundColor = 'transparent';
+    document.body.style.backgroundColor = 'transparent';
     return () => {
-      document.body.style.background = prevBg;
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      document.body.style.backgroundColor = prevBodyBg;
     };
   }, []);
 
@@ -36,8 +38,14 @@ export function HypeOverlayView({ streamerId, token }: HypeOverlayViewProps) {
         }
       } catch (err) {
         if (!cancelled) {
+          const status = (err as { status?: number })?.status;
           const msg = err instanceof Error ? err.message : 'Unable to load Hype Meter overlay.';
-          if (msg.toLowerCase().includes('token') || msg.toLowerCase().includes('403')) {
+          if (
+            status === 401 ||
+            status === 403 ||
+            msg.toLowerCase().includes('token') ||
+            msg.toLowerCase().includes('403')
+          ) {
             setAuthError(msg);
           }
         }
@@ -53,7 +61,7 @@ export function HypeOverlayView({ streamerId, token }: HypeOverlayViewProps) {
 
   if (authError) {
     return (
-      <div className="min-h-screen w-full p-4 bg-transparent">
+      <div className="min-h-screen w-full overflow-hidden p-4 bg-transparent">
         <div className="inline-block rounded-lg border border-red-500/40 bg-[#0A0D12]/90 px-4 py-2.5 text-xs text-red-300">
           Hype Meter Overlay: {authError}
         </div>
@@ -66,7 +74,7 @@ export function HypeOverlayView({ streamerId, token }: HypeOverlayViewProps) {
   const isBurst = state.triggered || state.percent >= 100;
 
   return (
-    <div className="min-h-screen w-full bg-transparent p-4 select-none pointer-events-none">
+    <div className="min-h-screen w-full overflow-hidden bg-transparent p-4 select-none pointer-events-none">
       <div className="w-full max-w-[400px] overflow-hidden rounded-xl border border-white/15 bg-[#090D14]/94 shadow-[0_20px_55px_rgba(0,0,0,0.85)] backdrop-blur-md">
         <div
           className={`h-1 w-full ${

@@ -42,9 +42,14 @@ const SERVICE_OPTIONS: Array<{ id: BotServiceType; label: string; hint: string }
  hint: 'Paste in BotRix → Chatbot → Commands (works on Kick, YouTube & Twitch).',
  },
  {
+ id: 'streamlabs',
+ label: 'Streamlabs',
+ hint: 'Paste in Streamlabs Cloudbot → Commands using $readapi(...) (YouTube & Twitch).',
+ },
+ {
  id: 'raw',
  label: 'Raw URL',
- hint: 'Direct plain-text GET endpoint for custom bots, Streamlabs $readapi(), or webhooks.',
+ hint: 'Direct plain-text GET endpoint for custom bots or webhooks.',
  },
 ];
 
@@ -146,8 +151,8 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
  <div className="space-y-1">
  <div className="flex items-center gap-2">
  <Terminal className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">
- Copy Nightbot / StreamElements / BotRix Setup
+ <h2 className="font-display text-2xl font-bold text-ink">
+ Copy Nightbot / StreamElements / BotRix / Streamlabs Setup
  </h2>
  </div>
  <p className="text-xs text-ink-2">
@@ -157,8 +162,8 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
  </p>
  </div>
 
- <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 whitespace-nowrap shrink-0">
- <ShieldCheck className="h-3.5 w-3.5" />
+ <div className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-inset px-2.5 py-1 text-[11px] font-medium text-ink whitespace-nowrap shrink-0">
+ <ShieldCheck className="h-3.5 w-3.5 text-chart-sage" />
  Stream-Safe · Token Masked
  </div>
  </div>
@@ -196,7 +201,7 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
  platform === p.id
  ? 'bg-accent-btn text-accent-btn-fg'
- : 'border border-transparent bg-surface pebble-card text-ink hover:opacity-90 hover:text-white'
+ : 'border border-transparent bg-surface pebble-card text-ink hover:opacity-90'
  }`}
  >
  {p.label}{' '}
@@ -218,8 +223,8 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
  onClick={() => setService(s.id)}
  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
  service === s.id
- ? 'bg-sky-500 '
- : 'border border-transparent bg-surface pebble-card text-ink hover:border-sky-500/40 hover:text-white'
+ ? 'bg-accent-btn text-accent-btn-fg'
+ : 'border border-transparent bg-surface pebble-card text-ink hover:opacity-90'
  }`}
  >
  {s.label}
@@ -270,7 +275,7 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
  type="button"
  onClick={() => handleTestLiveOutput(spec)}
  disabled={preview?.loading}
- className="inline-flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-surface pebble-card px-2.5 text-xs font-medium text-ink hover:border-sky-500/40 hover:text-sky-300 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+ className="inline-flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-surface pebble-card px-2.5 text-xs font-medium text-ink hover:text-accent-text disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
  >
  <Play className="h-3 w-3" />
  {preview?.loading ? 'Testing...' : 'Test Live Output'}
@@ -306,17 +311,17 @@ export function BotSetupPanel({ streamerProfile, botScope, onNotify }: BotSetupP
 
  {/* Live Output Preview */}
  {preview && !preview.loading && (
- <div className="rounded border border-sky-500/25 bg-sky-500/5 px-3 py-2 space-y-1">
+ <div className="rounded border border-transparent bg-surface px-3 py-2 space-y-1">
  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider">
- <span className="text-sky-300">
+ <span className="text-ink-2">
  Live Output ({platform.toUpperCase()} · HTTP {preview.statusCode ?? 'ERR'})
  </span>
  {preview.charCount !== undefined && preview.maxChars !== undefined && (
  <span
  className={`tabular-nums font-semibold ${
  preview.charCount <= preview.maxChars
- ? 'text-emerald-300'
- : 'text-red-300'
+ ? 'text-ink'
+ : 'text-accent-text'
  }`}
  >
  {preview.charCount} / {preview.maxChars} chars

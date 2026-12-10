@@ -131,7 +131,7 @@ export function ProfileHeader({
  <div className="flex flex-wrap items-center gap-2">
  <Link
  to={`/compare?a=${userId}`}
- className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-accent-btn px-3.5 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent whitespace-nowrap"
+ className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-accent-btn px-3.5 py-2 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent whitespace-nowrap"
  >
  <GitCompare className="size-3.5" strokeWidth={1.75} />
  Compare vs. Me
@@ -153,7 +153,7 @@ export function ProfileHeader({
  ) : (
  <Link
  to="/account"
- className="inline-flex items-center justify-center gap-1.5 rounded-full bg-accent-btn px-3.5 py-2 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent whitespace-nowrap"
+ className="inline-flex items-center justify-center gap-1.5 rounded-full bg-accent-btn px-3.5 py-2 text-[12px] font-medium text-accent-btn-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent whitespace-nowrap"
  >
  Claim &amp; Auto-Sync →
  </Link>

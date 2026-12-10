@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from './src/db/index.ts';
 import {
+  alertEvents,
   ignClaims,
   lfgPosts,
   ownershipDisputes,
@@ -44,6 +45,7 @@ import {
 } from './src/db/phase0.ts';
 import {
   invalidateAuthUserCache,
+  isRequestAdmin,
   optionalAuth,
   requireAdmin,
   requireAuth,
@@ -73,6 +75,7 @@ import {
   getLiveShowcaseDirectory,
   getMyStreamerProfile,
   getPublicStreamerByPlayerId,
+  getStreamerProfileBySlug,
   getVodSessionsForPlayer,
   listAdminStreamers,
   moderateStreamer,
@@ -1330,19 +1333,14 @@ async function startServer(): Promise<void> {
       }
 
       const lowerCmd = command.toLowerCase().split(/\s+/)[0];
-      const isQueueMutation =
-        lowerCmd === '!join' ||
-        lowerCmd === '!leave' ||
-        lowerCmd === '!queue' ||
-        lowerCmd === '!shop' ||
-        lowerCmd === '!challenge' ||
-        lowerCmd === '!marathon' ||
-        lowerCmd === '!duel' ||
-        lowerCmd === '!spin' ||
-        lowerCmd === '!deathcount' ||
-        lowerCmd === '!hype' ||
-        lowerCmd === '!clutch' ||
-        lowerCmd === '!gg';
+      const isReadOnlyCacheable =
+        lowerCmd === '!top' ||
+        lowerCmd === '!rank' ||
+        lowerCmd === '!kd' ||
+        lowerCmd === '!stats' ||
+        lowerCmd === '!weapon' ||
+        lowerCmd === '!lastmatch' ||
+        lowerCmd === '!session';
 
       let channelContext: BotChannelContext | null = null;
       if (req.user?.uid) {
@@ -1363,7 +1361,7 @@ async function startServer(): Promise<void> {
       }
 
       const cacheKey = `bot:${channelContext?.streamerId ?? 'pub'}:${scope}:${command.toLowerCase()}`;
-      if (!isQueueMutation) {
+      if (isReadOnlyCacheable) {
         const cached = getCached(cacheKey);
         if (cached) {
           res.json(cached);
@@ -1377,7 +1375,7 @@ async function startServer(): Promise<void> {
         req.user?.uid ?? null,
         channelContext
       );
-      if (!isQueueMutation) {
+      if (isReadOnlyCacheable) {
         setCached(cacheKey, result, 30_000);
       }
       res.json(result);
@@ -1408,7 +1406,9 @@ async function startServer(): Promise<void> {
       lower === 'null' ||
       lower === 'undefined' ||
       /^\$\([^)]+\)$/.test(trimmed) ||
-      /^\$\{[^}]+\}$/.test(trimmed)
+      /^\$\{[^}]+\}$/.test(trimmed) ||
+      /^\{[^}]+\}$/.test(trimmed) ||
+      /^\$[a-zA-Z0-9_.]+$/.test(trimmed)
     ) {
       return '';
     }
@@ -1451,7 +1451,7 @@ async function startServer(): Promise<void> {
           .status(200)
           .send(
             sanitizeBotTextReply(
-              'Commands: !rank, !stats, !weapon, !lastmatch, !session, !join, !queue, !shop, !challenge, !marathon, !duel, !deathcount, !hype',
+              'Commands: !rank, !kd, !stats, !weapon, !lastmatch, !session, !join, !queue, !shop, !challenge, !marathon, !duel, !deathcount, !hype',
               platform
             )
           );
@@ -1467,6 +1467,7 @@ async function startServer(): Promise<void> {
       const isReadOnlyCacheable =
         normalizedCmd === '!top' ||
         normalizedCmd === '!rank' ||
+        normalizedCmd === '!kd' ||
         normalizedCmd === '!stats' ||
         normalizedCmd === '!weapon' ||
         normalizedCmd === '!lastmatch' ||
@@ -3422,6 +3423,71 @@ async function startServer(): Promise<void> {
   });
 
   // ============================================================================
+  // Embed-Safe Lookup Endpoints (HTTP 200 even when entity is not yet archived)
+  // ============================================================================
+  appInstance.get('/api/embed/player/:copsUserId', async (req: Request, res: Response) => {
+    try {
+      const copsUserId = parsePositiveInt(req.params.copsUserId);
+      if (!copsUserId) {
+        sendError(res, 400, 'bad_request', 'Invalid player ID.');
+        return;
+      }
+      const player = await getPublicPlayerApiPayload(copsUserId);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.status(200).json({
+        found: Boolean(player),
+        copsUserId,
+        player: player ?? null,
+      });
+    } catch (err) {
+      console.error('GET /api/embed/player/:id failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load embed player profile.');
+    }
+  });
+
+  appInstance.get('/api/embed/clan/:clanId', async (req: Request, res: Response) => {
+    try {
+      const rawClanId = String(req.params.clanId ?? '').trim();
+      if (!rawClanId) {
+        sendError(res, 400, 'bad_request', 'Clan ID or tag is required.');
+        return;
+      }
+      const clan = await getPublicClanApiPayload(rawClanId);
+      const clanId = /^\d+$/.test(rawClanId) ? Number(rawClanId) : rawClanId;
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.status(200).json({
+        found: Boolean(clan),
+        clanId,
+        clan: clan ?? null,
+      });
+    } catch (err) {
+      console.error('GET /api/embed/clan/:id failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load embed clan data.');
+    }
+  });
+
+  appInstance.get('/api/streamer/by-slug/:slug', async (req: Request, res: Response) => {
+    try {
+      const slug = String(req.params.slug ?? '').trim();
+      if (!slug) {
+        sendError(res, 400, 'bad_request', 'Streamer slug is required.');
+        return;
+      }
+      const streamer = await getStreamerProfileBySlug(slug);
+      if (!streamer) {
+        sendError(res, 404, 'not_found', 'Streamer not found.');
+        return;
+      }
+      res.json({ streamer });
+    } catch (err) {
+      console.error('GET /api/streamer/by-slug/:slug failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to load streamer profile.');
+    }
+  });
+
+  // ============================================================================
   // Phase 3B: Unified Admin Moderation Queue (Disputed Matches + Audit Logs)
   // ============================================================================
   appInstance.get('/api/admin/audit-logs', requireAdmin, async (req: AuthRequest, res: Response) => {
@@ -3935,6 +4001,285 @@ async function startServer(): Promise<void> {
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode ?? 403;
       sendError(res, status, 'hype_overlay_failed', err instanceof Error ? err.message : 'Unable to load Hype Meter overlay.');
+    }
+  });
+
+  // ============================================================================
+  // Dev / Admin Overlay Event Simulator
+  // ============================================================================
+  appInstance.post('/api/dev/simulate-overlay-event', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      if (process.env.ENABLE_DEV_QA_AUTH !== 'true' && !(await isRequestAdmin(req))) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const eventType = typeof body.eventType === 'string' ? body.eventType.trim() : '';
+      if (!eventType) {
+        res.status(400).json({ error: 'eventType is required.' });
+        return;
+      }
+
+      const reqStreamerId = parsePositiveInt(body.streamerId);
+      const reqCopsUserId = parsePositiveInt(body.copsUserId);
+
+      let streamer = reqStreamerId
+        ? (
+            await db
+              .select()
+              .from(streamerProfiles)
+              .where(eq(streamerProfiles.id, reqStreamerId))
+              .limit(1)
+          )[0] ?? null
+        : null;
+
+      if (!streamer && reqCopsUserId) {
+        streamer =
+          (
+            await db
+              .select()
+              .from(streamerProfiles)
+              .where(eq(streamerProfiles.copsUserId, reqCopsUserId))
+              .limit(1)
+          )[0] ?? null;
+      }
+
+      if (!streamer && !reqStreamerId && !reqCopsUserId) {
+        streamer =
+          (
+            await db
+              .select()
+              .from(streamerProfiles)
+              .where(eq(streamerProfiles.userUid, req.user!.uid))
+              .limit(1)
+          )[0] ?? null;
+      }
+
+      let resolvedCopsUserId = reqCopsUserId ?? streamer?.copsUserId ?? null;
+      if (!resolvedCopsUserId) {
+        const regOwner = (
+          await db
+            .select({ copsUserId: registeredPlayers.copsUserId })
+            .from(registeredPlayers)
+            .where(eq(registeredPlayers.ownerUid, req.user!.uid))
+            .limit(1)
+        )[0];
+        resolvedCopsUserId = regOwner?.copsUserId ?? null;
+      }
+
+      const resolvedStreamerId = reqStreamerId ?? streamer?.id ?? null;
+
+      if (
+        eventType === 'rank_up' ||
+        eventType === 'win_streak' ||
+        eventType === 'post_match_recap' ||
+        eventType === 'big_match'
+      ) {
+        if (!resolvedStreamerId && !resolvedCopsUserId) {
+          res.status(404).json({ error: 'No streamer profile or copsUserId found for simulation.' });
+          return;
+        }
+
+        const displayName =
+          streamer?.displayName ?? (resolvedCopsUserId ? `Player #${resolvedCopsUserId}` : 'QA Streamer');
+        const dedupeKey = `sim:${eventType}:${resolvedStreamerId ?? resolvedCopsUserId}:${Date.now()}:${crypto.randomUUID()}`;
+
+        const copyMap: Record<
+          'rank_up' | 'win_streak' | 'post_match_recap' | 'big_match',
+          { title: string; message: string; payload: Record<string, unknown> }
+        > = {
+          rank_up: {
+            title: `RANK UP · ${displayName}`,
+            message: 'Promoted to Master Tier in Ranked Defuse!',
+            payload: { simulated: true, eventType },
+          },
+          win_streak: {
+            title: `5 WIN STREAK · ${displayName}`,
+            message: 'Unstoppable run — 5 consecutive Ranked victories!',
+            payload: { simulated: true, eventType },
+          },
+          big_match: {
+            title: `BIG MATCH POP-OFF · ${displayName}`,
+            message: 'Dropped 29 Kills with a 1.72 C-Ops Rating on Plaza!',
+            payload: { simulated: true, eventType },
+          },
+          post_match_recap: {
+            title: `POST-MATCH RECAP · ${displayName}`,
+            message: 'VICTORY 13–9 on Bureau · 24/14/5 · 1.38 C-Ops Rating',
+            payload: {
+              simulated: true,
+              eventType,
+              mapName: 'Bureau',
+              score: '13–9',
+              won: true,
+              kills: 24,
+              deaths: 14,
+              assists: 5,
+              adr: 104.6,
+              copsRating: 1.38,
+              lobbyAvgMmr: 2180,
+              mmrDelta: 24,
+            },
+          },
+        };
+
+        const copy = copyMap[eventType];
+        const inserted = await db
+          .insert(alertEvents)
+          .values({
+            dedupeKey: dedupeKey.slice(0, 180),
+            eventType,
+            copsUserId: resolvedCopsUserId,
+            streamerId: resolvedStreamerId,
+            title: copy.title.slice(0, 140),
+            message: copy.message.slice(0, 400),
+            payloadJson: JSON.stringify(copy.payload),
+          })
+          .returning();
+
+        res.status(200).json({
+          ok: true,
+          eventType,
+          streamerId: resolvedStreamerId,
+          copsUserId: resolvedCopsUserId,
+          alert: inserted[0] ?? null,
+        });
+        return;
+      }
+
+      if (eventType === 'mmr_delta' || eventType === 'stats_update') {
+        if (!resolvedCopsUserId) {
+          res.status(404).json({ error: 'No copsUserId found for MMR simulation.' });
+          return;
+        }
+
+        const pRows = await db
+          .select()
+          .from(registeredPlayers)
+          .where(eq(registeredPlayers.copsUserId, resolvedCopsUserId))
+          .limit(1);
+        const player = pRows[0];
+        if (!player) {
+          res.status(404).json({ error: 'Registered player not found.' });
+          return;
+        }
+
+        const rawDelta = body.mmrDelta ?? body.delta;
+        const parsedDelta =
+          rawDelta !== undefined && rawDelta !== null && Number.isFinite(Number(rawDelta))
+            ? Math.round(Number(rawDelta))
+            : 18;
+
+        const prevMmr = player.currentMmr;
+        const nextMmr = Math.max(0, prevMmr + parsedDelta);
+        const today = new Date().toISOString().slice(0, 10);
+
+        await db
+          .update(registeredPlayers)
+          .set({ currentMmr: nextMmr })
+          .where(eq(registeredPlayers.copsUserId, resolvedCopsUserId));
+
+        await db.insert(profileSnapshots).values({
+          copsUserId: resolvedCopsUserId,
+          snapshotDate: today,
+          rank: player.currentRank,
+          mmr: nextMmr,
+          level: player.playerLevel,
+          wins: player.rankedWins,
+          losses: player.rankedLosses,
+          kills: player.rankedKills,
+          deaths: player.rankedDeaths,
+          assists: player.rankedAssists,
+          globalPosition: player.globalPosition,
+        });
+
+        const liveSessions = await db
+          .select()
+          .from(streamSessions)
+          .where(and(eq(streamSessions.copsUserId, resolvedCopsUserId), eq(streamSessions.isLive, true)))
+          .orderBy(desc(streamSessions.id))
+          .limit(1);
+
+        let baselineMmr = prevMmr;
+        if (liveSessions[0]) {
+          if (liveSessions[0].baselineMmr === 0 && prevMmr > 0) {
+            await db
+              .update(streamSessions)
+              .set({ baselineMmr: prevMmr, updatedAt: new Date() })
+              .where(eq(streamSessions.id, liveSessions[0].id));
+            baselineMmr = prevMmr;
+          } else {
+            baselineMmr = liveSessions[0].baselineMmr;
+          }
+        } else {
+          await db.insert(streamSessions).values({
+            ownerUid: streamer?.userUid ?? player.ownerUid ?? req.user!.uid,
+            copsUserId: resolvedCopsUserId,
+            streamerId: resolvedStreamerId,
+            streamerName: streamer?.displayName ?? player.username,
+            brandHandle: streamer?.youtubeHandle ? `@${streamer.youtubeHandle}` : `@${player.username}`,
+            isLive: true,
+            startedAt: Math.floor(Date.now() / 1000),
+            baselineMmr: prevMmr,
+            baselineRank: player.currentRank,
+            baselineWins: player.rankedWins,
+            baselineLosses: player.rankedLosses,
+            baselineKills: player.rankedKills,
+            baselineDeaths: player.rankedDeaths,
+          });
+          baselineMmr = prevMmr;
+        }
+
+        invalidateCachePrefix(`overlay:${resolvedCopsUserId}`);
+        invalidateCachePrefix(`insights:${resolvedCopsUserId}`);
+
+        res.status(200).json({
+          ok: true,
+          eventType,
+          copsUserId: resolvedCopsUserId,
+          previousMmr: prevMmr,
+          currentMmr: nextMmr,
+          mmrDelta: nextMmr - baselineMmr,
+        });
+        return;
+      }
+
+      if (eventType === 'hype_boost') {
+        if (!resolvedStreamerId) {
+          res.status(404).json({ error: 'No streamerId found for hype boost simulation.' });
+          return;
+        }
+        const rawPoints = body.delta ?? body.mmrDelta;
+        const points =
+          rawPoints !== undefined && rawPoints !== null && Number.isFinite(Number(rawPoints))
+            ? Math.max(1, Math.min(200, Math.round(Number(rawPoints))))
+            : 25;
+
+        const hypeRes = await recordHypeBoost({
+          streamerId: resolvedStreamerId,
+          userKey: `sim:${req.user!.uid}:${Date.now()}:${crypto.randomUUID()}`,
+          displayName: streamer?.displayName ?? req.user!.name ?? 'QA Simulator',
+          points,
+          source: 'dev_simulator',
+        });
+
+        res.status(200).json({
+          ok: true,
+          eventType,
+          streamerId: resolvedStreamerId,
+          ...hypeRes,
+        });
+        return;
+      }
+
+      res.status(400).json({
+        error:
+          'Unsupported eventType. Expected rank_up, win_streak, post_match_recap, big_match, mmr_delta, stats_update, or hype_boost.',
+      });
+    } catch (err) {
+      console.error('POST /api/dev/simulate-overlay-event failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to simulate overlay event.');
     }
   });
 }

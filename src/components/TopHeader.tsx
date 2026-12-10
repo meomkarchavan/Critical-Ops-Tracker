@@ -372,10 +372,10 @@ export function TopHeader({
  <span>Account</span>
  </Link>
 
- {isStreamer ? (
+ {isStreamer && import.meta.env.VITE_ENABLE_STUDIO === 'true' ? (
  <Link
  role="menuitem"
- to="/studio/profile"
+ to="/studio/dashboard"
  onClick={() => setUserMenuOpen(false)}
  className="flex items-center gap-2 rounded-row px-2.5 py-2 text-[12px] font-medium text-ink-2 hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
  >

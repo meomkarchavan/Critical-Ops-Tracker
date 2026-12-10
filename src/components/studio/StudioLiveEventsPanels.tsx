@@ -75,20 +75,21 @@ function CopyOverlayBar({
  };
 
  return (
- <div className="rounded-lg bg-inset px-3.5 py-2.5 space-y-1.5">
+ <div className="rounded-lg bg-inset px-3.5 py-2.5 space-y-1.5" data-clarity-mask="true">
  <div className="flex flex-wrap items-center justify-between gap-2">
- <span className="text-[11px] font-semibold text-white">{label}</span>
+ <span className="text-[11px] font-semibold text-ink">{label}</span>
  <div className="flex items-center gap-2">
  <button
  type="button"
  onClick={handleCopy}
  className="inline-flex items-center gap-1 rounded border border-transparent px-2 py-1 text-[11px] text-ink hover:text-accent-text whitespace-nowrap cursor-pointer"
  >
- {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+ {copied ? <Check className="h-3 w-3 text-chart-sage" /> : <Copy className="h-3 w-3" />}
  Copy OBS URL
  </button>
  <a
  href={url}
+ data-clarity-mask="true"
  target="_blank"
  rel="noopener noreferrer"
  className="inline-flex items-center gap-1 text-[11px] text-accent-text hover:underline whitespace-nowrap"
@@ -97,7 +98,7 @@ function CopyOverlayBar({
  </a>
  </div>
  </div>
- <p className="truncate font-mono text-[11px] text-ink-2">{url}</p>
+ <p className="truncate font-mono text-[11px] text-ink-2" data-clarity-mask="true">{url}</p>
  </div>
  );
 }
@@ -217,7 +218,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  <div>
  <div className="flex items-center gap-2">
  <Crosshair className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Weapon Marathon & 2-Player Race
  </h2>
  </div>
@@ -249,7 +250,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  value={title}
  onChange={(e) => setTitle(e.target.value)}
  required
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  <div>
@@ -257,7 +258,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  <select
  value={mode}
  onChange={(e) => setMode(e.target.value === 'race' ? 'race' : 'solo')}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  >
  <option value="solo">Solo Checklist + Stopwatch</option>
  <option value="race">2-Player Weapon Race (Shared OBS URL)</option>
@@ -268,7 +269,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  <select
  value={gameType}
  onChange={(e) => setGameType(Number(e.target.value) === 2 ? 2 : 1)}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  >
  <option value={1}>Ranked Weapons</option>
  <option value={2}>Casual / Custom Weapons</option>
@@ -287,7 +288,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  onChange={(e) => setOpponentQuery(e.target.value)}
  placeholder="e.g. RivalIGN or 12345678"
  required
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  )}
@@ -322,7 +323,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  )
  }
  placeholder="Weapon (e.g. Deagle, AK-47, URatio)"
- className="h-9 rounded-md border border-transparent bg-inset px-2.5 text-xs text-white"
+ className="h-9 rounded-md border border-transparent bg-inset px-2.5 text-xs text-ink"
  />
  <select
  value={t.metric}
@@ -335,7 +336,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  )
  )
  }
- className="h-9 rounded-md border border-transparent bg-inset px-2 text-xs text-white"
+ className="h-9 rounded-md border border-transparent bg-inset px-2 text-xs text-ink"
  >
  <option value="kills">Kills</option>
  <option value="headshots">Headshots</option>
@@ -352,7 +353,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  )
  )
  }
- className="h-9 rounded-md border border-transparent bg-inset px-2.5 font-mono text-xs text-white tabular-nums"
+ className="h-9 rounded-md border border-transparent bg-inset px-2.5 font-mono text-xs text-ink tabular-nums"
  />
  <button
  type="button"
@@ -382,11 +383,11 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  {/* Active & Recent Marathons */}
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-4">
  <div className="flex items-center justify-between">
- <h3 className="font-display text-xl font-bold text-white">Your Weapon Marathons</h3>
+ <h3 className="font-display text-xl font-bold text-ink">Your Weapon Marathons</h3>
  <button
  type="button"
  onClick={load}
- className="inline-flex items-center gap-1 text-xs text-ink-2 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 text-xs text-ink-2 hover:text-ink cursor-pointer"
  >
  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
  </button>
@@ -405,7 +406,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  <div className="flex flex-wrap items-center justify-between gap-2">
  <div>
  <div className="flex items-center gap-2">
- <span className="font-display text-lg font-bold text-white">{m.title}</span>
+ <span className="font-display text-lg font-bold text-ink">{m.title}</span>
  <span className="font-mono text-[10px] font-bold uppercase text-accent-text">
  {m.mode} · {m.status}
  </span>
@@ -423,7 +424,7 @@ export function MarathonStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  type="button"
  disabled={busyId === m.id}
  onClick={() => handleStart(m.id)}
- className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+ className="inline-flex items-center gap-1 rounded-md bg-accent-btn px-3 py-1.5 text-xs font-semibold text-accent-btn-fg hover:opacity-90 disabled:opacity-50 cursor-pointer"
  >
  <Play className="h-3.5 w-3.5" /> Start & Snapshot
  </button>
@@ -559,7 +560,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  <div>
  <div className="flex items-center gap-2">
  <Swords className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Streamer vs. Streamer / Viewer Live Duel
  </h2>
  </div>
@@ -577,7 +578,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  value={title}
  onChange={(e) => setTitle(e.target.value)}
  required
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  <div>
@@ -590,7 +591,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  onChange={(e) => setOpponentQuery(e.target.value)}
  placeholder="e.g. RivalPlayer or 12345678"
  required
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  <div>
@@ -600,7 +601,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  onChange={(e) =>
  setMetric(e.target.value as 'kills' | 'headshots' | 'mmr_gained' | 'avg_rating')
  }
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  >
  <option value="kills">Most Kills</option>
  <option value="headshots">Most Headshots</option>
@@ -616,7 +617,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  onChange={(e) =>
  setWindowType(e.target.value === 'match_count' ? 'match_count' : 'timed')
  }
- className="h-10 w-full rounded-md border border-transparent bg-inset px-2.5 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-2.5 text-xs text-ink"
  >
  <option value="timed">Timed</option>
  <option value="match_count">Match Count</option>
@@ -636,7 +637,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  if (windowType === 'timed') setDurationMinutes(v);
  else setMatchLimit(v);
  }}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white tabular-nums"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink tabular-nums"
  />
  </div>
  </div>
@@ -656,11 +657,11 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
 
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-4">
  <div className="flex items-center justify-between">
- <h3 className="font-display text-xl font-bold text-white">Your Live Duels</h3>
+ <h3 className="font-display text-xl font-bold text-ink">Your Live Duels</h3>
  <button
  type="button"
  onClick={load}
- className="inline-flex items-center gap-1 text-xs text-ink-2 hover:text-white cursor-pointer"
+ className="inline-flex items-center gap-1 text-xs text-ink-2 hover:text-ink cursor-pointer"
  >
  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
  </button>
@@ -677,7 +678,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  <div className="flex flex-wrap items-center justify-between gap-2">
  <div>
  <div className="flex items-center gap-2">
- <span className="font-display text-lg font-bold text-white">{d.title}</span>
+ <span className="font-display text-lg font-bold text-ink">{d.title}</span>
  <span className="font-mono text-[10px] font-bold uppercase text-accent-text">
  {d.metric.replace(/_/g, ' ')} · {d.status}
  </span>
@@ -693,7 +694,7 @@ export function DuelStudioPanel({ onNotify }: { onNotify: (msg: string) => void 
  type="button"
  disabled={busyId === d.id}
  onClick={() => handleAction(d.id, 'start')}
- className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold hover:bg-emerald-400 cursor-pointer"
+ className="inline-flex items-center gap-1 rounded-md bg-accent-btn px-3 py-1.5 text-xs font-semibold text-accent-btn-fg hover:opacity-90 cursor-pointer"
  >
  <Play className="h-3.5 w-3.5" /> Start Duel
  </button>
@@ -829,7 +830,7 @@ export function RouletteStudioPanel({
  <div>
  <div className="flex items-center gap-2">
  <Dices className="h-4 w-4 text-pink-400" />
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  Chat Roulette Loadout Wheel + Auto-Proof
  </h2>
  </div>
@@ -843,7 +844,7 @@ export function RouletteStudioPanel({
  type="button"
  disabled={spinning}
  onClick={handleSpinNow}
- className="inline-flex items-center gap-1.5 rounded-md bg-pink-500 px-4 py-2 text-xs font-semibold text-white hover:bg-pink-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+ className="inline-flex items-center gap-1.5 rounded-md bg-accent-btn px-4 py-2 text-xs font-semibold text-accent-btn-fg hover:opacity-90 disabled:opacity-50 whitespace-nowrap cursor-pointer"
  >
  <Dices className="h-4 w-4" />
  {spinning ? 'Spinning...' : 'Free Streamer Spin'}
@@ -867,7 +868,7 @@ export function RouletteStudioPanel({
  max={50000}
  value={spinCostPoints}
  onChange={(e) => setSpinCostPoints(Math.max(10, Number(e.target.value) || 200))}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white tabular-nums"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink tabular-nums"
  />
  </div>
 
@@ -912,7 +913,7 @@ export function RouletteStudioPanel({
  )
  }
  placeholder="Challenge label"
- className="h-9 rounded border border-transparent bg-surface pebble-card px-2.5 text-xs text-white"
+ className="h-9 rounded border border-transparent bg-surface pebble-card px-2.5 text-xs text-ink"
  />
  <select
  value={opt.verify_type}
@@ -928,7 +929,7 @@ export function RouletteStudioPanel({
  )
  )
  }
- className="h-9 rounded border border-transparent bg-surface pebble-card px-2 text-xs text-white"
+ className="h-9 rounded border border-transparent bg-surface pebble-card px-2 text-xs text-ink"
  >
  <option value="weapon_kills">Auto: Weapon Kills</option>
  <option value="min_rating">Auto: Min Rating</option>
@@ -945,7 +946,7 @@ export function RouletteStudioPanel({
  )
  }
  placeholder="Weapon"
- className="h-9 rounded border border-transparent bg-surface pebble-card px-2 text-xs text-white disabled:opacity-35"
+ className="h-9 rounded border border-transparent bg-surface pebble-card px-2 text-xs text-ink disabled:opacity-35"
  />
  <input
  type="number"
@@ -958,7 +959,7 @@ export function RouletteStudioPanel({
  )
  }
  placeholder="Target"
- className="h-9 rounded border border-transparent bg-surface pebble-card px-2 font-mono text-xs text-white tabular-nums disabled:opacity-35"
+ className="h-9 rounded border border-transparent bg-surface pebble-card px-2 font-mono text-xs text-ink tabular-nums disabled:opacity-35"
  />
  <button
  type="button"
@@ -985,12 +986,12 @@ export function RouletteStudioPanel({
 
  {recentSpins.length > 0 && (
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-3">
- <h3 className="font-display text-xl font-bold text-white">Recent Spins</h3>
+ <h3 className="font-display text-xl font-bold text-ink">Recent Spins</h3>
  <div className="divide-y divide-[var(--border-highlight)]">
  {recentSpins.map((spin) => (
  <div key={spin.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
  <div>
- <p className="text-sm font-semibold text-white">{spin.option.label}</p>
+ <p className="text-sm font-semibold text-ink">{spin.option.label}</p>
  <p className="font-mono text-[11px] text-ink-2">
  Triggered by {spin.triggeredByName} · Status:{' '}
  <span className="uppercase text-accent-text">{spin.status}</span>
@@ -1015,7 +1016,7 @@ export function RouletteStudioPanel({
  <button
  type="button"
  onClick={() => handleResolve(spin.id, 'dismissed')}
- className="rounded border border-transparent px-2.5 py-1 text-xs text-ink hover:text-white cursor-pointer"
+ className="rounded border border-transparent px-2.5 py-1 text-xs text-ink hover:text-ink cursor-pointer"
  >
  Hide
  </button>
@@ -1109,7 +1110,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  <div>
  <div className="flex items-center gap-2">
  <Shield className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">
+ <h2 className="font-display text-2xl font-bold text-ink">
  High-Stakes Gauntlet & Session Death-Tax
  </h2>
  </div>
@@ -1127,7 +1128,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  onChange={(e) =>
  handleTypeChange(e.target.value as 'win_streak' | 'rating_streak' | 'death_tax')
  }
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  >
  <option value="win_streak">Win-or-Reset Streak</option>
  <option value="rating_streak">Consecutive C-Ops Rating Streak</option>
@@ -1141,7 +1142,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  value={title}
  onChange={(e) => setTitle(e.target.value)}
  required
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
 
@@ -1154,7 +1155,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  value={taxLabel}
  onChange={(e) => setTaxLabel(e.target.value)}
  placeholder="Push-ups, ₹, Credits..."
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  <div>
@@ -1165,7 +1166,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  max={100}
  value={taxPerDeath}
  onChange={(e) => setTaxPerDeath(Math.max(1, Number(e.target.value) || 1))}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white tabular-nums"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink tabular-nums"
  />
  </div>
  </>
@@ -1179,7 +1180,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  max={25}
  value={targetCount}
  onChange={(e) => setTargetCount(Math.max(2, Number(e.target.value) || 5))}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white tabular-nums"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink tabular-nums"
  />
  </div>
  {gauntletType === 'rating_streak' && (
@@ -1192,7 +1193,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  max={3}
  value={minRating}
  onChange={(e) => setMinRating(Number(e.target.value) || 1.15)}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white tabular-nums"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink tabular-nums"
  />
  </div>
  )}
@@ -1217,7 +1218,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  </section>
 
  <section className="rounded-xl bg-surface pebble-card p-6 space-y-4">
- <h3 className="font-display text-xl font-bold text-white">Active & Recent Trackers</h3>
+ <h3 className="font-display text-xl font-bold text-ink">Active & Recent Trackers</h3>
  {gauntlets.length === 0 ? (
  <p className="text-xs text-ink-2">No gauntlets or death-tax sessions created yet.</p>
  ) : (
@@ -1229,7 +1230,7 @@ export function GauntletStudioPanel({ onNotify }: { onNotify: (msg: string) => v
  <div className="flex flex-wrap items-center justify-between gap-2">
  <div>
  <div className="flex items-center gap-2">
- <span className="font-display text-lg font-bold text-white">{g.title}</span>
+ <span className="font-display text-lg font-bold text-ink">{g.title}</span>
  <span className="font-mono text-[10px] font-bold uppercase text-accent-text">
  {g.gauntletType.replace(/_/g, ' ')} · {g.status}
  </span>
@@ -1349,7 +1350,7 @@ export function HypeStudioPanel({
  <div>
  <div className="flex items-center gap-2">
  <Sparkles className="h-4 w-4 text-accent-text" />
- <h2 className="font-display text-2xl font-bold text-white">Live Chat Hype Meter</h2>
+ <h2 className="font-display text-2xl font-bold text-ink">Live Chat Hype Meter</h2>
  </div>
  <p className="mt-1 text-xs text-ink-2">
  Rolling 60-second hype bar powered automatically by !hype / !clutch / !gg commands,
@@ -1376,7 +1377,7 @@ export function HypeStudioPanel({
  {liveState.percent}% ({liveState.currentScore}/{liveState.threshold})
  </span>
  </div>
- <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden">
+ <div className="h-2.5 w-full rounded-full bg-skeleton overflow-hidden">
  <div
  className="h-full bg-accent transition-all duration-300"
  style={{ width: `${Math.min(100, liveState.percent)}%` }}
@@ -1386,7 +1387,7 @@ export function HypeStudioPanel({
  )}
 
  <CopyOverlayBar
- label="Private Hype Meter OBS URL (420×140 · Transparent)"
+ label="Private Hype Meter OBS URL (1920×1080 · Transparent)"
  url={hypeUrl}
  onNotify={onNotify}
  />
@@ -1400,7 +1401,7 @@ export function HypeStudioPanel({
  max={2000}
  value={threshold}
  onChange={(e) => setThreshold(Math.max(20, Number(e.target.value) || 100))}
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-white tabular-nums"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink tabular-nums"
  />
  </div>
  <div className="sm:col-span-2">
@@ -1412,7 +1413,7 @@ export function HypeStudioPanel({
  value={unlockChallengeText}
  onChange={(e) => setUnlockChallengeText(e.target.value)}
  required
- className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-white"
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
  <div className="sm:col-span-3">

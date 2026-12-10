@@ -218,7 +218,7 @@ function ObsOverlayRoute() {
  if (!Number.isSafeInteger(id) || id <= 0) {
  return <div className="p-4 font-mono text-xs text-red-400">Invalid player overlay ID.</div>;
  }
- return <ObsOverlayView copsUserId={id} transparent={searchParams.get('transparent') === '1'} />;
+ return <ObsOverlayView copsUserId={id} transparent={searchParams.get('transparent') !== '0'} />;
 }
 
 /** Isolated OBS Viewer Queue Overlay (zero shell chrome or AuthProvider) */
@@ -300,7 +300,7 @@ function AdminGuard({ onNotify }: { onNotify: (msg: string) => void }) {
  return (
  <div className="mx-auto max-w-md rounded-xl bg-surface pebble-card p-8 text-center space-y-4">
  <ShieldAlert className="mx-auto h-9 w-9 text-accent-text" />
- <h1 className="font-display text-2xl font-bold text-white">Admin Sign-In Required</h1>
+ <h1 className="font-display text-2xl font-bold text-ink">Admin Sign-In Required</h1>
  <p className="text-xs text-ink-2">
  Sign in with an authorized administrator account to access Ops Admin telemetry.
  </p>
@@ -319,13 +319,13 @@ function AdminGuard({ onNotify }: { onNotify: (msg: string) => void }) {
  return (
  <div className="mx-auto max-w-md rounded-xl border border-red-500/25 bg-surface pebble-card p-8 text-center space-y-3">
  <ShieldAlert className="mx-auto h-9 w-9 text-red-400" />
- <h1 className="font-display text-2xl font-bold text-white">Restricted Console</h1>
+ <h1 className="font-display text-2xl font-bold text-ink">Restricted Console</h1>
  <p className="text-xs text-ink-2">
  Your account does not have administrator permissions for the Ops Admin console.
  </p>
  <Link
  to="/"
- className="inline-flex rounded-md border border-transparent bg-inset px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+ className="inline-flex rounded-md border border-transparent bg-inset px-4 py-2 text-xs font-semibold text-ink hover:opacity-90"
  >
  Return Home
  </Link>
@@ -875,22 +875,6 @@ export default function App() {
  return (
  <BrowserRouter>
  <Routes>
- <Route
- path="/studio/*"
- element={
- <ComingSoonView
- badge="Coming Soon · Phase 2"
- title="CopsHub Creator Studio"
- description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
- highlights={[
- '4 Live OBS Overlays',
- 'Sniper-Proof Viewer Queues',
- 'Nightbot & Streamlabs Commands',
- 'ClipSync VOD Chapters',
- ]}
- />
- }
- />
  {/* Standalone OBS Overlays — completely isolated from AuthProvider, AppShell, Footer & Analytics */}
  <Route
  path="/overlay/alerts/:streamerId"

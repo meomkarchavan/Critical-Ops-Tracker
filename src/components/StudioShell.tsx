@@ -133,7 +133,9 @@ export function StudioShell({ onNotify, banners }: StudioShellProps) {
   useEffect(() => {
     if (!firebaseUser) return;
     void reloadStreamerQueue();
-    void reloadPredictions();
+    if (import.meta.env.VITE_ENABLE_ARENA === 'true') {
+      void reloadPredictions();
+    }
   }, [firebaseUser, reloadStreamerQueue, reloadPredictions]);
 
   useEffect(() => {
@@ -173,7 +175,7 @@ export function StudioShell({ onNotify, banners }: StudioShellProps) {
   };
 
   return (
-    <div className="relative min-h-screen bg-bg text-ink">
+    <div className="relative min-h-screen overflow-x-hidden bg-stage text-ink">
       {/* Studio Top Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center lg:px-6">
         {/* Left: Brand + STUDIO badge */}
@@ -207,7 +209,7 @@ export function StudioShell({ onNotify, banners }: StudioShellProps) {
             >
               {myPlayers.map((p) => (
                 <option key={p.copsUserId} value={p.copsUserId}>
-                  {`OPS-${p.copsUserId}`}
+                  {p.username || `OPS-${p.copsUserId}`}
                   {p.isVerified ? ' ✓' : ''}
                 </option>
               ))}
@@ -319,7 +321,7 @@ export function StudioShell({ onNotify, banners }: StudioShellProps) {
                   className={cn(
                     'relative grid size-10 place-items-center rounded-row transition-colors focus-visible:outline-2 focus-visible:outline-accent',
                     active
-                      ? 'bg-accent text-white accent-glow'
+                      ? 'bg-accent-btn text-accent-btn-fg accent-glow'
                       : 'pebble-card bg-surface text-ink-2 hover:bg-inset hover:text-ink'
                   )}
                 >
@@ -348,9 +350,9 @@ export function StudioShell({ onNotify, banners }: StudioShellProps) {
       {/* Mobile Bottom Bar (<768px) */}
       <nav
         aria-label="Studio Mobile Navigation"
-        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-inset bg-surface/95 px-2 py-2 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 overflow-x-auto border-t border-inset bg-surface/95 px-2 py-2 backdrop-blur-md md:hidden"
       >
-        {STUDIO_NAV_ITEMS.slice(0, 5).map((item) => {
+        {STUDIO_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
           return (
@@ -358,8 +360,8 @@ export function StudioShell({ onNotify, banners }: StudioShellProps) {
               key={item.to}
               to={item.to}
               className={cn(
-                'flex flex-col items-center gap-0.5 rounded-row px-2 py-1 text-[10px]',
-                active ? 'font-semibold text-accent-text' : 'text-ink-2'
+                'flex shrink-0 flex-col items-center gap-0.5 rounded-row px-2.5 py-1 text-[10px] whitespace-nowrap',
+                active ? 'font-semibold text-accent-text' : 'text-ink-2 hover:text-ink'
               )}
             >
               <Icon className="size-4" strokeWidth={1.75} />
