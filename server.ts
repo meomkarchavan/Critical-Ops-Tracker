@@ -201,10 +201,15 @@ import {
   resetDisputedTournamentMatch,
 } from './src/db/moderation.ts';
 import {
+  generateCoreSitemapXml,
+  generateMatchesSitemapXml,
+  generatePlayersSitemapXml,
   generateRobotsTxt,
+  generateSitemapIndexXml,
   generateSitemapXml,
   getCanonicalBaseUrl,
   renderHtmlWithSeoMeta,
+  resolveCanonicalPlayerRedirect,
 } from './src/server/seoMeta.ts';
 import { IpRateLimiter } from './src/lib/phase3bHelpers.ts';
 import {
@@ -3970,12 +3975,62 @@ async function startServer(): Promise<void> {
       return;
     }
     try {
-      const xml = await generateSitemapXml('https://copshub.in');
+      const xml = await generateSitemapIndexXml('https://copshub.in');
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(xml);
     } catch (err) {
       console.error('GET /sitemap.xml failed:', err);
+      res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
+    }
+  });
+
+  app.get('/sitemap-core.xml', async (req: Request, res: Response) => {
+    if (!isProdHost(req)) {
+      res.status(404).setHeader('Content-Type', 'text/plain').send('Not found');
+      return;
+    }
+    try {
+      const xml = await generateCoreSitemapXml('https://copshub.in');
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      console.error('GET /sitemap-core.xml failed:', err);
+      res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
+    }
+  });
+
+  app.get('/sitemap-players-:page.xml', async (req: Request, res: Response) => {
+    if (!isProdHost(req)) {
+      res.status(404).setHeader('Content-Type', 'text/plain').send('Not found');
+      return;
+    }
+    const page = Math.max(1, Number(req.params.page) || 1);
+    try {
+      const xml = await generatePlayersSitemapXml('https://copshub.in', page);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      console.error('GET /sitemap-players failed:', err);
+      res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
+    }
+  });
+
+  app.get('/sitemap-matches-:page.xml', async (req: Request, res: Response) => {
+    if (!isProdHost(req)) {
+      res.status(404).setHeader('Content-Type', 'text/plain').send('Not found');
+      return;
+    }
+    const page = Math.max(1, Number(req.params.page) || 1);
+    try {
+      const xml = await generateMatchesSitemapXml('https://copshub.in', page);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      console.error('GET /sitemap-matches failed:', err);
       res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
     }
   });

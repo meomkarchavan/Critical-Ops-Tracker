@@ -293,18 +293,18 @@ export function getHumanErrorMessage(err: unknown): {
     switch (err.code) {
       case 'api_key_not_configured':
         return {
-          title: 'API Token Not Configured',
+          title: 'Live Stats Syncing',
           message:
-            'Add your Critical Ops Public API token as COPS_API_KEY in AI Studio Secrets to connect live player stats, leaderboards, and server status.',
+            'Live Critical Ops stats are temporarily syncing. Browse archived player profiles, regional leaderboards, and match history on CopsHub.',
           code: err.code,
         };
       case 'invalid_token':
       case 'token_revoked':
       case 'missing_token':
         return {
-          title: 'API Authentication Rejected',
+          title: 'Live Stats Temporarily Unavailable',
           message:
-            'The configured COPS_API_KEY token was rejected or revoked by Critical Ops. Generate a fresh token in-game and update COPS_API_KEY in Secrets.',
+            'Live Critical Ops API data is currently refreshing. Archived player stats, leaderboards, and match history remain available.',
           code: err.code,
         };
       case 'insufficient_permissions':
