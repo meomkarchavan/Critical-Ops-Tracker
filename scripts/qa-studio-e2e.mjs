@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 
 const BASE_URL = (process.env.QA_BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
 const PUBLIC_ONLY = process.env.QA_PUBLIC_ONLY === '1' || process.env.QA_PUBLIC_ONLY === 'true' || process.argv.includes('--public-only') || BASE_URL === 'https://copshub.in';
+const UNSEEDED = process.env.QA_UNSEEDED === 'true' || process.env.QA_UNSEEDED === '1';
 const ARTIFACTS_DIR = path.resolve(process.cwd(), 'qa-artifacts');
 fs.mkdirSync(ARTIFACTS_DIR, { recursive: true });
 
@@ -456,9 +457,7 @@ async function runFullSuite(browser) {
   }
 
   // =========================================================================
-  // S4: Sniper-Proof Viewer Queue E2E
-  // =========================================================================
-  try {
+  if (!UNSEEDED) try {
     // Ensure qa-viewer-token is unjoined initially
     await apiJson(`/api/queues/${queueId}/leave`, {
       method: 'POST',
@@ -550,9 +549,7 @@ async function runFullSuite(browser) {
   }
 
   // =========================================================================
-  // S5: Two-Context Live OBS Overlays & Transparency (1920x1080)
-  // =========================================================================
-  try {
+  if (!UNSEEDED) try {
     const obsCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
     const oPage = await obsCtx.newPage();
     attachWatchers(oPage, '[S5-OBS] ');
@@ -737,7 +734,7 @@ async function runFullSuite(browser) {
     record('S6. Embeds', '/developers switches preview to /embed/clan/*', Boolean(clanPreviewSrc?.startsWith('/embed/clan/')));
 
     for (const [embedPath, expectedText] of [
-      [`/embed/player/${copsUserId}`, 'QA_Streamer'],
+      ...(UNSEEDED ? [] : [[`/embed/player/${copsUserId}`, 'QA_Streamer']]),
       ['/embed/player/189865836', 'Not yet archived on CopsHub'],
       ['/embed/clan/999999999', 'Not yet indexed on CopsHub'],
       ['/embed/leaderboard', 'Leaderboard'],
@@ -754,9 +751,7 @@ async function runFullSuite(browser) {
   }
 
   // =========================================================================
-  // S7: Live Directory & Stream Page (/live & /live/:streamerSlug)
-  // =========================================================================
-  try {
+  if (!UNSEEDED) try {
     const liveCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const lPage = await liveCtx.newPage();
     attachWatchers(lPage, '[S7] ');
