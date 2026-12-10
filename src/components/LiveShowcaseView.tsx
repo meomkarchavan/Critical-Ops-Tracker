@@ -43,10 +43,10 @@ export function LiveShowcaseView({
      <ComingSoonView
        badge="Coming Soon · Phase 2"
        title="Live Creators & Viewer Queues"
-       description="Discover live Critical Ops creators, join sniper-proof encrypted viewer queues, and power your stream with transparent OBS overlays."
+       description="Discover live Critical Ops creators, join viewer queues, and power your stream with transparent OBS overlays."
        highlights={[
          'Twitch, YouTube & Kick Live Directory',
-         'Sniper-Proof Encrypted Viewer Queues',
+         'Viewer Queues',
          '4 Transparent OBS Overlays',
          'Nightbot & Streamlabs Commands',
        ]}

@@ -561,7 +561,7 @@ export function OverviewView({
             Turn your stream into an interactive broadcast
           </h2>
           <p className="mt-2 text-sm text-ink-2">
-            Live OBS stats &amp; alert overlays, sniper-proof encrypted viewer queues, Nightbot commands, and automatic YouTube VOD chapters.
+            Live OBS stats &amp; alert overlays, viewer queues, Nightbot commands, and automatic YouTube VOD chapters.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {[

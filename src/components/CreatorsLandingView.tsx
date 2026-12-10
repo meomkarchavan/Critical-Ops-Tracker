@@ -46,10 +46,10 @@ export function CreatorsLandingView() {
      <ComingSoonView
        badge="Coming Soon · Phase 2"
        title="CopsHub Creator Studio"
-       description="Live OBS stats & alert overlays, sniper-proof encrypted viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
+       description="Live OBS stats & alert overlays, viewer queues, Nightbot & Streamlabs commands, and ClipSync VOD chapters."
        highlights={[
          '4 Live OBS Overlays',
-         'Sniper-Proof Viewer Queues',
+         'Viewer Queues',
          'Nightbot & Streamlabs Commands',
          'ClipSync VOD Chapters',
        ]}
@@ -311,7 +311,7 @@ export function CreatorsLandingView() {
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-[15px] font-semibold text-ink">
               <Lock className="size-4 text-accent-text" />
-              Sniper-Proof Viewer Queues
+              Viewer Queues
             </span>
             <button
               type="button"
