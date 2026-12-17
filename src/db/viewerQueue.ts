@@ -14,6 +14,7 @@ import { canAccessRoomCode, selectNextQueuePlayers } from '../lib/queueFairness.
 import { decryptRoomCode, encryptRoomCode } from '../lib/roomCrypto.ts';
 import { invalidateCachePrefix } from '../worker/syncEngine.ts';
 import { emitAlertEvent } from './alerts.ts';
+import { bumpHypeAutoMomentum } from './liveEvents.ts';
 import { consumeUnusedPriorityPass } from './shop.ts';
 
 const ALLOWED_QUEUE_STATUSES = new Set(['open', 'paused', 'closed']);
@@ -57,7 +58,9 @@ export async function getPublicQueueState(streamerId: number, callerUid?: string
   const activeEntries = entries.filter((e) =>
     e.status === 'waiting' || e.status === 'selected' || e.status === 'playing'
   );
-  const copsIds = Array.from(new Set(activeEntries.map((e) => e.copsUserId)));
+  const copsIds = Array.from(
+    new Set(activeEntries.map((e) => e.copsUserId).filter((id): id is number => id !== null))
+  );
   const playerRows =
     copsIds.length > 0
       ? await db
@@ -74,12 +77,14 @@ export async function getPublicQueueState(streamerId: number, callerUid?: string
   const playerById = new Map(playerRows.map((p) => [p.copsUserId, p]));
 
   const enrichEntry = (e: typeof entries[number]) => {
-    const p = playerById.get(e.copsUserId);
+    const p = e.copsUserId !== null ? playerById.get(e.copsUserId) : undefined;
     return {
       id: e.id,
       userUid: e.userUid,
       copsUserId: e.copsUserId,
       ign: e.ign,
+      platform: e.platform,
+      chatUsername: e.chatUsername,
       clanTag: p?.clanTag ?? null,
       rankLabel: p ? getRankLabel(p.currentRank) : 'Unranked',
       mmr: p?.currentMmr ?? 0,
@@ -91,6 +96,7 @@ export async function getPublicQueueState(streamerId: number, callerUid?: string
       onCooldown: e.cooldownUntilRound > queue.roundCounter,
       joinedAt: e.joinedAt,
       selectedAt: e.selectedAt,
+      readyExpiresAt: e.readyExpiresAt,
     };
   };
 
@@ -133,6 +139,8 @@ export async function getPublicQueueState(streamerId: number, callerUid?: string
       status: queue.status,
       maxSlotsPerLobby: queue.maxSlotsPerLobby,
       cooldownGames: queue.cooldownGames,
+      readyTimeoutSeconds: queue.readyTimeoutSeconds,
+      allowGuestChatJoin: queue.allowGuestChatJoin,
       roundCounter: queue.roundCounter,
       hasRoomCode: Boolean(queue.roomCodeEncrypted),
       roomNotes: queue.roomNotes,
@@ -175,21 +183,45 @@ export async function getQueueOverlayState(streamerId: number, providedToken: st
 
   const state = await getPublicQueueState(streamer.id, null);
 
+  let savedQueueConfig: Record<string, unknown> | null = null;
+  if (streamer.queueOverlayConfig) {
+    try {
+      const parsed = JSON.parse(streamer.queueOverlayConfig);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        savedQueueConfig = parsed as Record<string, unknown>;
+      }
+    } catch {
+      savedQueueConfig = null;
+    }
+  }
+
+  const slug = streamer.displayName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
   // SECURITY: OBS Overlay MUST NEVER expose room code or room notes
   return {
     streamerDisplayName: streamer.displayName,
+    slug,
     status: state.queue.status,
     maxSlotsPerLobby: state.queue.maxSlotsPerLobby,
     totalWaiting: state.totalWaiting,
+    config: savedQueueConfig,
     nowPlaying: state.nowPlaying.map((p) => ({
       ign: p.ign,
+      platform: p.platform,
+      chatUsername: p.chatUsername,
       clanTag: p.clanTag,
       rankLabel: p.rankLabel,
       status: p.status,
+      readyExpiresAt: p.readyExpiresAt,
     })),
-    upNext: state.waiting.slice(0, 5).map((p) => ({
+    upNext: state.waiting.slice(0, 8).map((p) => ({
       position: p.position,
       ign: p.ign,
+      platform: p.platform,
+      chatUsername: p.chatUsername,
       clanTag: p.clanTag,
       rankLabel: p.rankLabel,
       gamesPlayedToday: p.gamesPlayedToday,
@@ -289,6 +321,8 @@ export async function updateQueueSettings(
     status?: string;
     maxSlotsPerLobby?: number;
     cooldownGames?: number;
+    readyTimeoutSeconds?: number;
+    allowGuestChatJoin?: boolean;
     roomCode?: string | null;
     roomNotes?: string | null;
   }
@@ -305,6 +339,14 @@ export async function updateQueueSettings(
     input.cooldownGames !== undefined
       ? Math.max(0, Math.min(5, Math.floor(Number(input.cooldownGames) || 1)))
       : queue.cooldownGames;
+  const readyTimeoutSeconds =
+    input.readyTimeoutSeconds !== undefined
+      ? Math.max(30, Math.min(600, Math.floor(Number(input.readyTimeoutSeconds) || 120)))
+      : queue.readyTimeoutSeconds;
+  const allowGuestChatJoin =
+    input.allowGuestChatJoin !== undefined
+      ? Boolean(input.allowGuestChatJoin)
+      : queue.allowGuestChatJoin;
 
   let roomCodeEncrypted = queue.roomCodeEncrypted;
   if (input.roomCode !== undefined) {
@@ -323,6 +365,8 @@ export async function updateQueueSettings(
       status,
       maxSlotsPerLobby,
       cooldownGames,
+      readyTimeoutSeconds,
+      allowGuestChatJoin,
       roomCodeEncrypted,
       roomNotes,
       updatedAt: new Date(),
@@ -398,6 +442,8 @@ export async function joinViewerQueue(queueId: number, userUid: string) {
     cooldownUntilRound,
   });
 
+  void bumpHypeAutoMomentum(queue.streamerId, 10);
+
   await emitAlertEvent({
     dedupeKey: `queue_join:${queue.id}:${userUid}:${Math.floor(Date.now() / 15000)}`,
     eventType: 'queue_join',
@@ -417,6 +463,145 @@ export async function joinViewerQueue(queueId: number, userUid: string) {
 
   invalidateCachePrefix('live:');
   return getPublicQueueState(queue.streamerId, userUid);
+}
+
+export type ChatPlatform = 'youtube' | 'twitch' | 'kick' | 'web';
+
+export function normalizeChatUserKey(platform: string, chatUser: string): string {
+  const cleanUser = chatUser.trim().replace(/^@/, '').toLowerCase();
+  const cleanPlatform = (platform || 'web').trim().toLowerCase() || 'web';
+  return `${cleanPlatform}:${cleanUser}`;
+}
+
+export async function joinViewerQueueFromChat(input: {
+  queueId: number;
+  platform: ChatPlatform;
+  chatUser: string;
+  ign: string;
+}): Promise<{
+  ok: boolean;
+  status: 'joined' | 'updated_ign' | 'already_selected' | 'invalid_ign' | 'queue_closed' | 'guest_disabled';
+  ign?: string;
+  position?: number | null;
+  message: string;
+}> {
+  const trimmedIgn = input.ign.trim();
+  if (trimmedIgn.length < 2 || trimmedIgn.length > 32) {
+    return {
+      ok: false,
+      status: 'invalid_ign',
+      message: 'Please provide your Critical Ops IGN: !join <YourIGN> (2–32 characters).',
+    };
+  }
+
+  const qRows = await db
+    .select()
+    .from(viewerQueues)
+    .where(eq(viewerQueues.id, input.queueId))
+    .limit(1);
+  const queue = qRows[0];
+  if (!queue) {
+    return { ok: false, status: 'queue_closed', message: 'Viewer queue not found.' };
+  }
+
+  const cleanChatUser = input.chatUser.trim().replace(/^@/, '');
+  const chatUserKey = normalizeChatUserKey(input.platform, cleanChatUser);
+
+  // Check for existing active entry by chatUserKey
+  const existingRows = await db
+    .select()
+    .from(viewerQueueEntries)
+    .where(
+      and(
+        eq(viewerQueueEntries.queueId, queue.id),
+        eq(viewerQueueEntries.chatUserKey, chatUserKey),
+        inArray(viewerQueueEntries.status, ['waiting', 'selected', 'playing'])
+      )
+    )
+    .limit(1);
+  const existing = existingRows[0];
+
+  if (existing) {
+    if (existing.status === 'selected' || existing.status === 'playing') {
+      return {
+        ok: true,
+        status: 'already_selected',
+        ign: existing.ign,
+        position: null,
+        message: `@${cleanChatUser} (${existing.ign}) is already up for the lobby! Watch for the in-game Critical Ops invite.`,
+      };
+    }
+
+    // Waiting: update IGN in place without changing joinedAt or losing queue position
+    await db
+      .update(viewerQueueEntries)
+      .set({ ign: trimmedIgn, chatUsername: cleanChatUser })
+      .where(eq(viewerQueueEntries.id, existing.id));
+
+    invalidateCachePrefix('live:');
+    const state = await getPublicQueueState(queue.streamerId, existing.userUid);
+    const pos = state.waiting.find((w) => w.id === existing.id)?.position ?? null;
+    return {
+      ok: true,
+      status: 'updated_ign',
+      ign: trimmedIgn,
+      position: pos,
+      message: `@${cleanChatUser} updated IGN to ${trimmedIgn} (kept position #${pos ?? '?'}).`,
+    };
+  }
+
+  if (queue.status !== 'open') {
+    return {
+      ok: false,
+      status: 'queue_closed',
+      message: `Viewer queue is currently ${queue.status.toUpperCase()}.`,
+    };
+  }
+
+  // Check if chat user has a linked verified CopsHub account
+  const verifiedUid = cleanChatUser ? await resolveVerifiedUidByChatUser(cleanChatUser) : null;
+  let copsUserId: number | null = null;
+  let priorityScore = 0;
+
+  if (verifiedUid) {
+    const verified = await getVerifiedPlayerForUid(verifiedUid);
+    copsUserId = verified?.copsUserId ?? null;
+    const priorityBonus = await consumeUnusedPriorityPass(queue.streamerId, verifiedUid).catch(() => 0);
+    if (priorityBonus > 0) priorityScore = priorityBonus;
+  } else if (!queue.allowGuestChatJoin) {
+    return {
+      ok: false,
+      status: 'guest_disabled',
+      message: `@${cleanChatUser}: Guest chat joins are disabled. Link & verify your C-Ops IGN at /live to join.`,
+    };
+  }
+
+  const inserted = await db
+    .insert(viewerQueueEntries)
+    .values({
+      queueId: queue.id,
+      userUid: verifiedUid,
+      copsUserId,
+      ign: trimmedIgn,
+      platform: input.platform,
+      chatUserKey,
+      chatUsername: cleanChatUser,
+      status: 'waiting',
+      priorityScore,
+    })
+    .returning();
+
+  invalidateCachePrefix('live:');
+  const state = await getPublicQueueState(queue.streamerId, verifiedUid);
+  const pos = state.waiting.find((w) => w.id === inserted[0].id)?.position ?? state.totalWaiting;
+
+  return {
+    ok: true,
+    status: 'joined',
+    ign: trimmedIgn,
+    position: pos,
+    message: `@${cleanChatUser} (${trimmedIgn}) joined the queue at #${pos}! Watch for the in-game Critical Ops invite when picked.`,
+  };
 }
 
 export async function leaveViewerQueue(queueId: number, userUid: string) {
@@ -477,10 +662,25 @@ export async function pullNextQueuePlayers(queueId: number, ownerUid: string, re
 
   if (chosen.length > 0) {
     const now = new Date();
+    const readyExpiresAt = new Date(now.getTime() + queue.readyTimeoutSeconds * 1000);
     await db
       .update(viewerQueueEntries)
-      .set({ status: 'selected', selectedAt: now })
+      .set({ status: 'selected', selectedAt: now, readyExpiresAt })
       .where(inArray(viewerQueueEntries.id, chosen.map((c) => c.id)));
+
+    for (const c of chosen) {
+      void bumpHypeAutoMomentum(queue.streamerId, 10);
+
+      await emitAlertEvent({
+        eventType: 'viewer_picked',
+        copsUserId: streamer.copsUserId,
+        streamerId: streamer.id,
+        title: `@${c.ign} PICKED FOR NEXT MATCH`,
+        message: `Accept Critical Ops invite within ${queue.readyTimeoutSeconds}s!`,
+        payload: { viewerIgn: c.ign, queueId, readyTimeoutSeconds: queue.readyTimeoutSeconds },
+        dedupeKey: `viewer_picked_${queueId}_${c.id}_${now.getTime()}`,
+      }).catch(() => {});
+    }
   }
 
   invalidateCachePrefix('live:');
@@ -488,6 +688,21 @@ export async function pullNextQueuePlayers(queueId: number, ownerUid: string, re
     selectedCount: chosen.length,
     state: await getPublicQueueState(streamer.id, ownerUid),
   };
+}
+
+export async function rotateQueueMatch(
+  queueId: number,
+  ownerUid: string,
+  autoPickCount?: number
+) {
+  let state = await markQueueMatchDone(queueId, ownerUid);
+  let selectedCount = 0;
+  if (autoPickCount && Number.isFinite(autoPickCount) && autoPickCount > 0) {
+    const picked = await pullNextQueuePlayers(queueId, ownerUid, Math.min(8, Math.floor(autoPickCount)));
+    selectedCount = picked.selectedCount;
+    state = picked.state;
+  }
+  return { selectedCount, state };
 }
 
 export async function markQueueMatchDone(queueId: number, ownerUid: string) {
@@ -528,7 +743,7 @@ export async function updateQueueEntryByOwner(
   queueId: number,
   ownerUid: string,
   entryId: number,
-  action: 'playing' | 'kick' | 'skip' | 'priority'
+  action: 'playing' | 'kick' | 'skip' | 'skip_and_replace' | 'priority'
 ) {
   const { queue, streamer } = await assertQueueOwner(queueId, ownerUid);
 
@@ -543,13 +758,20 @@ export async function updateQueueEntryByOwner(
   if (action === 'playing') {
     await db
       .update(viewerQueueEntries)
-      .set({ status: 'playing' })
+      .set({ status: 'playing', readyExpiresAt: null })
       .where(eq(viewerQueueEntries.id, entry.id));
   } else if (action === 'skip' || action === 'kick') {
     await db
       .update(viewerQueueEntries)
-      .set({ status: action === 'skip' ? 'skipped' : 'left' })
+      .set({ status: action === 'skip' ? 'skipped' : 'left', readyExpiresAt: null })
       .where(eq(viewerQueueEntries.id, entry.id));
+  } else if (action === 'skip_and_replace') {
+    await db
+      .update(viewerQueueEntries)
+      .set({ status: 'skipped', readyExpiresAt: null })
+      .where(eq(viewerQueueEntries.id, entry.id));
+    const pulled = await pullNextQueuePlayers(queueId, ownerUid, 1);
+    return pulled.state;
   } else if (action === 'priority') {
     await db
       .update(viewerQueueEntries)
@@ -576,7 +798,7 @@ export interface BotChannelContext {
 }
 
 export async function handleBotQueueCommand(
-  cmd: '!join' | '!leave' | '!queue',
+  cmd: '!join' | '!leave' | '!queue' | '!pos',
   arg: string,
   callerUid?: string | null,
   channelContext?: BotChannelContext | null
@@ -641,7 +863,7 @@ export async function handleBotQueueCommand(
     return `${streamer.displayName} Queue [${statusLabel}] · Playing: ${playingList} · Up Next (${state.totalWaiting}): ${nextList}`;
   }
 
-  // Strict chat-bot mode (GET /api/bot/text): bind to authenticated streamerId and ONLY match verified chatUser
+  // Strict chat-bot mode (GET /api/bot/text): bind to authenticated streamerId
   if (channelContext?.strictChatUserAuth && !callerUid) {
     const streamer = await findTargetStreamer();
     if (!streamer) {
@@ -649,29 +871,65 @@ export async function handleBotQueueCommand(
     }
 
     const rawChatUser = (channelContext.chatUser ?? '').trim();
-    const targetUid = rawChatUser ? await resolveVerifiedUidByChatUser(rawChatUser) : null;
-    if (!targetUid) {
-      const who = rawChatUser ? `@${rawChatUser.replace(/^@/, '')}` : 'Viewer';
-      return `${who}: Link & verify your C-Ops IGN once at /live (add your handle in Account) to use ${cmd} in chat.`;
-    }
-
+    const cleanChatUser = rawChatUser.replace(/^@/, '');
+    const platform = ((channelContext.platform ?? 'youtube').toLowerCase() as ChatPlatform) || 'youtube';
+    const chatUserKey = cleanChatUser ? normalizeChatUserKey(platform, cleanChatUser) : null;
     const queue = await ensureQueueForStreamer(streamer.id);
+
     if (cmd === '!join') {
-      try {
-        const state = await joinViewerQueue(queue.id, targetUid);
-        const pos = state.callerAccess.myPosition;
-        const myEntry = state.callerAccess.myEntry;
-        if (myEntry && (myEntry.status === 'selected' || myEntry.status === 'playing')) {
-          return `${myEntry.ign} is SELECTED for ${streamer.displayName}'s lobby! Open /live while signed in for the private room code.`;
-        }
-        return `${myEntry?.ign ?? 'Player'} joined ${streamer.displayName}'s queue at #${pos ?? state.totalWaiting}! Room code stays private on /live.`;
-      } catch (err) {
-        return err instanceof Error ? err.message : 'Unable to join Viewer Queue.';
+      if (!cleanChatUser) {
+        return 'Unable to identify chat user. Please join via /live.';
       }
+      const res = await joinViewerQueueFromChat({
+        queueId: queue.id,
+        platform,
+        chatUser: cleanChatUser,
+        ign: arg,
+      });
+      return res.message;
     }
 
-    await leaveViewerQueue(queue.id, targetUid);
-    return `Removed from ${streamer.displayName}'s Viewer Queue.`;
+    const targetUid = cleanChatUser ? await resolveVerifiedUidByChatUser(cleanChatUser) : null;
+
+    if (cmd === '!pos') {
+      const state = await getPublicQueueState(streamer.id, targetUid);
+      const inLobby = state.nowPlaying.find(
+        (p) =>
+          (targetUid && p.userUid === targetUid) ||
+          (cleanChatUser && p.chatUsername?.toLowerCase() === cleanChatUser.toLowerCase())
+      );
+      if (inLobby) {
+        return `@${cleanChatUser || inLobby.ign} (${inLobby.ign}) is currently ${inLobby.status.toUpperCase()} in ${streamer.displayName}'s lobby!`;
+      }
+      const waitingEntry = state.waiting.find(
+        (p) =>
+          (targetUid && p.userUid === targetUid) ||
+          (cleanChatUser && p.chatUsername?.toLowerCase() === cleanChatUser.toLowerCase())
+      );
+      if (waitingEntry) {
+        return `@${cleanChatUser || waitingEntry.ign} (${waitingEntry.ign}) is #${waitingEntry.position} of ${state.totalWaiting} in ${streamer.displayName}'s queue.`;
+      }
+      return `@${cleanChatUser || 'Viewer'} is not currently in ${streamer.displayName}'s queue. Use !join <YourIGN> to join.`;
+    }
+
+    // !leave: remove by chatUserKey or userUid
+    if (chatUserKey) {
+      await db
+        .update(viewerQueueEntries)
+        .set({ status: 'left', readyExpiresAt: null })
+        .where(
+          and(
+            eq(viewerQueueEntries.queueId, queue.id),
+            eq(viewerQueueEntries.chatUserKey, chatUserKey),
+            inArray(viewerQueueEntries.status, ['waiting', 'selected'])
+          )
+        );
+    }
+    if (targetUid) {
+      await leaveViewerQueue(queue.id, targetUid);
+    }
+    invalidateCachePrefix('live:');
+    return `@${cleanChatUser || 'Viewer'} removed from ${streamer.displayName}'s Viewer Queue.`;
   }
 
   // Standard / authenticated Studio Tester mode (POST /api/bot/command)
@@ -703,15 +961,27 @@ export async function handleBotQueueCommand(
 
   const queue = await ensureQueueForStreamer(streamer.id);
 
+  if (cmd === '!pos') {
+    const state = await getPublicQueueState(streamer.id, targetUid);
+    const myEntry = state.callerAccess.myEntry;
+    if (!myEntry) {
+      return `You are not currently in ${streamer.displayName}'s Viewer Queue.`;
+    }
+    if (myEntry.status === 'selected' || myEntry.status === 'playing') {
+      return `${myEntry.ign} is currently ${myEntry.status.toUpperCase()} in ${streamer.displayName}'s lobby!`;
+    }
+    return `${myEntry.ign} is #${state.callerAccess.myPosition ?? '?'} of ${state.totalWaiting} in ${streamer.displayName}'s queue.`;
+  }
+
   if (cmd === '!join') {
     try {
       const state = await joinViewerQueue(queue.id, targetUid);
       const pos = state.callerAccess.myPosition;
       const myEntry = state.callerAccess.myEntry;
       if (myEntry && (myEntry.status === 'selected' || myEntry.status === 'playing')) {
-        return `${myEntry.ign} is already SELECTED for ${streamer.displayName}'s lobby! Open /live while signed in to view the private room code.`;
+        return `${myEntry.ign} is already SELECTED for ${streamer.displayName}'s lobby! Watch for the in-game Critical Ops invite.`;
       }
-      return `${myEntry?.ign ?? 'Player'} joined ${streamer.displayName}'s Viewer Queue at position #${pos ?? state.totalWaiting}! Room codes stay private on /live when selected.`;
+      return `${myEntry?.ign ?? 'Player'} joined ${streamer.displayName}'s Viewer Queue at position #${pos ?? state.totalWaiting}! Watch for the in-game Critical Ops invite when picked.`;
     } catch (err) {
       return err instanceof Error ? err.message : 'Unable to join Viewer Queue.';
     }

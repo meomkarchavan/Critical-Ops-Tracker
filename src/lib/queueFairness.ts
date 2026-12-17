@@ -6,8 +6,8 @@ export type QueueEntryStatus = 'waiting' | 'selected' | 'playing' | 'played' | '
 
 export interface FairQueueCandidate {
   id: number;
-  userUid: string;
-  copsUserId: number;
+  userUid: string | null;
+  copsUserId: number | null;
   ign: string;
   status: QueueEntryStatus;
   priorityScore: number;

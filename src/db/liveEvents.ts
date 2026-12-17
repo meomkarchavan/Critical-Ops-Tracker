@@ -336,6 +336,49 @@ export async function recordHypeBoost(params: {
   };
 }
 
+const manualHypeState = new Map<number, { percent: number; updatedAt: number }>();
+
+export function adjustHypePercent(
+  streamerId: number,
+  opts: { delta?: number; setPercent?: number }
+): { percent: number; updatedAt: number } {
+  const prev = manualHypeState.get(streamerId) ?? { percent: 0, updatedAt: Date.now() };
+  let next = prev.percent;
+  if (typeof opts.setPercent === 'number' && Number.isFinite(opts.setPercent)) {
+    next = opts.setPercent;
+  } else if (typeof opts.delta === 'number' && Number.isFinite(opts.delta)) {
+    next = prev.percent + opts.delta;
+  }
+  const clamped = Math.min(100, Math.max(0, Math.round(next)));
+  const state = { percent: clamped, updatedAt: Date.now() };
+  manualHypeState.set(streamerId, state);
+  return state;
+}
+
+export async function bumpHypeAutoMomentum(streamerId: number, delta: number) {
+  try {
+    const rows = await db
+      .select({ hypeOverlayConfig: streamerProfiles.hypeOverlayConfig })
+      .from(streamerProfiles)
+      .where(eq(streamerProfiles.id, streamerId))
+      .limit(1);
+    let autoMomentum = true;
+    if (rows[0]?.hypeOverlayConfig) {
+      try {
+        const parsed = JSON.parse(rows[0].hypeOverlayConfig) as Record<string, unknown>;
+        if (parsed.autoMomentum === false) autoMomentum = false;
+      } catch {
+        // ignore
+      }
+    }
+    if (autoMomentum) {
+      adjustHypePercent(streamerId, { delta });
+    }
+  } catch {
+    // non-blocking best-effort
+  }
+}
+
 export async function getHypeOverlayState(streamerId: number, providedToken: string) {
   const rows = await db
     .select()
@@ -348,10 +391,29 @@ export async function getHypeOverlayState(streamerId: number, providedToken: str
     throw httpError(403, 'Invalid or missing overlay token.');
   }
 
+  let savedHypeConfig: Record<string, unknown> | null = null;
+  if (streamer.hypeOverlayConfig) {
+    try {
+      const parsed = JSON.parse(streamer.hypeOverlayConfig);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        savedHypeConfig = parsed as Record<string, unknown>;
+      }
+    } catch {
+      savedHypeConfig = null;
+    }
+  }
+
   const cfg = await getHypeConfig(streamer.id);
+  const snap = hypeTracker.getSnapshot(streamer.id, cfg.threshold, cfg.unlockChallengeText);
+  const manual = manualHypeState.get(streamer.id);
+  const effectivePercent = manual ? Math.max(snap.percent, manual.percent) : snap.percent;
+
   return {
     streamerName: streamer.displayName,
-    ...hypeTracker.getSnapshot(streamer.id, cfg.threshold, cfg.unlockChallengeText),
+    config: savedHypeConfig,
+    updatedAt: manual?.updatedAt ?? Date.now(),
+    ...snap,
+    percent: effectivePercent,
   };
 }
 

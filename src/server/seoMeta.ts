@@ -9,6 +9,7 @@ import {
   tournaments,
 } from '../db/schema.ts';
 import { formatNumber, getMapName, getRankLabel } from '../lib/constants.ts';
+import { buildPlayerSlug, parsePlayerSlug, slugifyEntityName } from '../lib/seoSlugs.ts';
 import {
   escapeXml,
   injectSeoMetaIntoHtml,
@@ -41,7 +42,7 @@ export function getCanonicalBaseUrl(reqHost?: string, reqProto?: string): string
 
 function defaultMeta(baseUrl: string, pathname: string): SeoMetaPayload {
   return {
-    title: 'CopsHub — Critical Ops Stats Tracker, C-Ops Leaderboards & Live Streams',
+    title: 'Critical Ops Stats Tracker, Player Lookup & Match Archive — CopsHub',
     description:
       'Free Critical Ops stats tracker and C-Ops player lookup. Check ranked MMR, C-Ops Rating, match history, weapon mastery, India & global leaderboards, clans, and live streamers on CopsHub.',
     canonicalUrl: `${baseUrl}${pathname === '/' ? '/' : pathname}`,
@@ -69,6 +70,56 @@ export async function resolveSeoMeta(
   let resolved: SeoMetaPayload = defaultMeta(baseUrl, cleanPath);
 
   try {
+    // 1b. Player profile by slug: /player/<ign-slug>-<copsUserId> or /player/:ign
+    const ignMatch = cleanPath.match(/^\/player\/([^/]+)$/);
+    if (ignMatch) {
+      const rawSlug = ignMatch[1];
+      const parsed = parsePlayerSlug(rawSlug);
+      const [player] = await db
+        .select({
+          copsUserId: registeredPlayers.copsUserId,
+          username: registeredPlayers.username,
+          clanTag: registeredPlayers.clanTag,
+          currentMmr: registeredPlayers.currentMmr,
+          currentRank: registeredPlayers.currentRank,
+          avgCopsRating: registeredPlayers.avgCopsRating,
+          isHidden: registeredPlayers.isHidden,
+        })
+        .from(registeredPlayers)
+        .where(
+          parsed
+            ? eq(registeredPlayers.copsUserId, parsed.copsUserId)
+            : eq(registeredPlayers.username, decodeURIComponent(rawSlug).trim())
+        )
+        .limit(1);
+
+      if (player && !player.isHidden) {
+        const canonicalSlug = buildPlayerSlug(player.username, player.copsUserId);
+        const displayIgn = player.clanTag ? `[${player.clanTag}] ${player.username}` : player.username;
+        const rankLabel = getRankLabel(player.currentRank);
+        const ratingPart =
+          typeof player.avgCopsRating === 'number'
+            ? `${player.avgCopsRating.toFixed(2)} C-Ops Rating`
+            : `${formatNumber(player.currentMmr)} MMR`;
+        resolved = {
+          title: `${displayIgn} Critical Ops Stats, Rank & Match History — CopsHub`,
+          description: `View ${displayIgn}'s Critical Ops stats (${rankLabel}, ${ratingPart}), K/D ratio, headshot percentage, and archived ranked matches on CopsHub.`,
+          canonicalUrl: `${baseUrl}/player/${canonicalSlug}`,
+          ogImage: `${baseUrl}/api/og/player/${player.copsUserId}`,
+          ogType: 'profile',
+        };
+      } else {
+        const fallbackIgn = parsed ? parsed.ignSlug : decodeURIComponent(rawSlug).trim();
+        resolved = {
+          title: `${fallbackIgn} Critical Ops Stats, Rank & Match History — CopsHub`,
+          description: `View ${fallbackIgn}'s Critical Ops ranked MMR, C-Ops Rating, match history, and weapon mastery on CopsHub.`,
+          canonicalUrl: `${baseUrl}/player/${encodeURIComponent(rawSlug)}`,
+          ogImage: `${baseUrl}/pwa-512x512.png`,
+          ogType: 'profile',
+        };
+      }
+    }
+
     // 1. Player profile: /p/:copsUserId(/*)
     const playerMatch = cleanPath.match(/^\/p\/(\d+)(?:\/(matches|arsenal|goals))?$/);
     if (playerMatch) {
@@ -252,7 +303,54 @@ export async function resolveSeoMeta(
     }
 
     // 7. Static section routes
-    if (cleanPath === '/meta') {
+    if (cleanPath === '/leaderboards') {
+      resolved = {
+        title: 'Critical Ops Leaderboards — Global & Regional MMR Rankings | CopsHub',
+        description:
+          'Browse live Critical Ops global, India, SEA, EU, and NA ranked leaderboards, top MMR players, and clan rankings on CopsHub.',
+        canonicalUrl: `${baseUrl}/leaderboards`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+        ogType: 'website',
+      };
+    } else if (cleanPath === '/maps') {
+      resolved = {
+        title: 'Critical Ops Maps — Win Rates, Callouts & Ranked Stats | CopsHub',
+        description:
+          'Explore Critical Ops ranked map statistics, CT/T side win rates, and top performers on Bureau, Plaza, Raid, Port, and more on CopsHub.',
+        canonicalUrl: `${baseUrl}/maps`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+        ogType: 'website',
+      };
+    } else if (cleanPath.startsWith('/maps/')) {
+      const mapSlug = cleanPath.replace('/maps/', '');
+      const mapTitle = mapSlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      resolved = {
+        title: `${mapTitle} Critical Ops Map Stats, Win Rates & Top Players — CopsHub`,
+        description: `Aggregated Critical Ops ${mapTitle} ranked win rates, side balance, and top-performing players on CopsHub.`,
+        canonicalUrl: `${baseUrl}/maps/${encodeURIComponent(mapSlug)}`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+        ogType: 'website',
+      };
+    } else if (cleanPath === '/weapons') {
+      resolved = {
+        title: 'Critical Ops Weapons — Meta Tier List, Pick Rates & K/D Stats | CopsHub',
+        description:
+          'Compare Critical Ops weapon pick rates, headshot percentages, and ranked meta performance across rifles, SMGs, and snipers on CopsHub.',
+        canonicalUrl: `${baseUrl}/weapons`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+        ogType: 'website',
+      };
+    } else if (cleanPath.startsWith('/weapons/')) {
+      const weaponSlug = cleanPath.replace('/weapons/', '');
+      const weaponTitle = weaponSlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      resolved = {
+        title: `${weaponTitle} Critical Ops Stats, Headshot % & Meta Rank — CopsHub`,
+        description: `View ${weaponTitle} Critical Ops pick rate, headshot percentage, and top mastery players on CopsHub.`,
+        canonicalUrl: `${baseUrl}/weapons/${encodeURIComponent(weaponSlug)}`,
+        ogImage: `${baseUrl}/pwa-512x512.png`,
+        ogType: 'website',
+      };
+    } else if (cleanPath === '/meta') {
       resolved = {
         title: 'Critical Ops Weapon & Map Meta — Best Time to Queue | CopsHub',
         description:
@@ -418,13 +516,121 @@ export async function resolveSeoMeta(
   return resolved;
 }
 
+export async function resolveCanonicalPlayerRedirect(pathname: string): Promise<string | null> {
+  const cleanPath = pathname.split('?')[0].replace(/\/+$/, '') || '/';
+  const match = cleanPath.match(/^\/player\/([^/]+)$/);
+  if (!match) return null;
+  const parsed = parsePlayerSlug(match[1]);
+  if (!parsed) return null;
+  try {
+    const [player] = await db
+      .select({ username: registeredPlayers.username, copsUserId: registeredPlayers.copsUserId })
+      .from(registeredPlayers)
+      .where(eq(registeredPlayers.copsUserId, parsed.copsUserId))
+      .limit(1);
+    if (!player) return null;
+    const canonicalSlug = buildPlayerSlug(player.username, player.copsUserId);
+    if (canonicalSlug !== match[1]) {
+      return `/player/${canonicalSlug}`;
+    }
+  } catch {
+    // Ignore DB errors during redirect check
+  }
+  return null;
+}
+
+function buildBreadcrumbJsonLd(pathname: string, meta: SeoMetaPayload, baseUrl: string): string {
+  const cleanPath = pathname.split('?')[0].replace(/\/+$/, '') || '/';
+  const items: Array<{ name: string; item: string }> = [{ name: 'Home', item: `${baseUrl}/` }];
+
+  if (cleanPath.startsWith('/player/') || cleanPath.startsWith('/p/')) {
+    items.push({ name: 'Leaderboards', item: `${baseUrl}/leaderboards` });
+    items.push({ name: meta.title.split(' Critical Ops')[0] || 'Player', item: meta.canonicalUrl });
+  } else if (cleanPath.startsWith('/match/')) {
+    items.push({ name: 'Matches', item: `${baseUrl}/leaderboards` });
+    items.push({ name: meta.title.split(' — ')[0] || 'Match', item: meta.canonicalUrl });
+  } else if (cleanPath.startsWith('/maps/')) {
+    items.push({ name: 'Maps', item: `${baseUrl}/maps` });
+    items.push({ name: meta.title.split(' Critical Ops')[0] || 'Map', item: meta.canonicalUrl });
+  } else if (cleanPath.startsWith('/weapons/')) {
+    items.push({ name: 'Weapons', item: `${baseUrl}/weapons` });
+    items.push({ name: meta.title.split(' Critical Ops')[0] || 'Weapon', item: meta.canonicalUrl });
+  } else if (cleanPath !== '/') {
+    items.push({ name: meta.title.split(' — ')[0] || 'Page', item: meta.canonicalUrl });
+  }
+
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((entry, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: entry.name,
+      item: entry.item,
+    })),
+  };
+
+  return `<script type="application/ld+json">${JSON.stringify(schema)}</script>`;
+}
+
+let crawlLinksCache: CachedValue<{ players: Array<{ slug: string; username: string }>; matches: string[] }> | null = null;
+
+async function getCrawlLoopLinks(): Promise<{ players: Array<{ slug: string; username: string }>; matches: string[] }> {
+  const now = Date.now();
+  if (crawlLinksCache && crawlLinksCache.expiresAt > now) {
+    return crawlLinksCache.value;
+  }
+  try {
+    const [topPlayers, recentMatches] = await Promise.all([
+      db
+        .select({ copsUserId: registeredPlayers.copsUserId, username: registeredPlayers.username })
+        .from(registeredPlayers)
+        .where(eq(registeredPlayers.isHidden, false))
+        .orderBy(desc(registeredPlayers.currentMmr))
+        .limit(50),
+      db.select({ id: matches.id }).from(matches).orderBy(desc(matches.createdAt)).limit(20),
+    ]);
+    const value = {
+      players: topPlayers.map((p) => ({
+        slug: buildPlayerSlug(p.username, p.copsUserId),
+        username: p.username,
+      })),
+      matches: recentMatches.map((m) => m.id),
+    };
+    crawlLinksCache = { value, expiresAt: now + META_CACHE_TTL_MS };
+    return value;
+  } catch {
+    return { players: [], matches: [] };
+  }
+}
+
+function buildSeoPrerenderHtml(
+  meta: SeoMetaPayload,
+  crawlLinks: { players: Array<{ slug: string; username: string }>; matches: string[] }
+): string {
+  const safeTitle = escapeXml(meta.title);
+  const safeDesc = escapeXml(meta.description);
+  const playerLinks = crawlLinks.players
+    .map((p) => `<a href="/player/${escapeXml(p.slug)}">${escapeXml(p.username)}</a>`)
+    .join(' ');
+  const matchLinks = crawlLinks.matches
+    .map((id) => `<a href="/match/${escapeXml(encodeURIComponent(id))}">Match #${escapeXml(id)}</a>`)
+    .join(' ');
+  return `<main id="seo-prerender" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;"><h1>${safeTitle}</h1><p>${safeDesc}</p><nav aria-label="CopsHub Directory"><a href="/leaderboards">Critical Ops Leaderboards</a> <a href="/maps">Critical Ops Maps</a> <a href="/weapons">Critical Ops Weapons</a> <a href="/tournaments">Tournaments</a> <a href="/live">Live Streams</a> ${playerLinks} ${matchLinks}</nav></main>`;
+}
+
 export async function renderHtmlWithSeoMeta(
   rawHtml: string,
   pathname: string,
   baseUrl: string
 ): Promise<string> {
-  const meta = await resolveSeoMeta(pathname, baseUrl);
-  return injectSeoMetaIntoHtml(rawHtml, meta);
+  const [meta, crawlLinks] = await Promise.all([resolveSeoMeta(pathname, baseUrl), getCrawlLoopLinks()]);
+  const withMeta = injectSeoMetaIntoHtml(rawHtml, meta);
+  const breadcrumb = buildBreadcrumbJsonLd(pathname, meta, baseUrl);
+  const seoBlock = buildSeoPrerenderHtml(meta, crawlLinks);
+  return withMeta
+    .replace('</head>', `  ${breadcrumb}\n  </head>`)
+    .replace('<div id="root">', `<div id="root">\n      ${seoBlock}`);
 }
 
 export function generateRobotsTxt(baseUrl: string): string {
@@ -442,6 +648,86 @@ export function generateRobotsTxt(baseUrl: string): string {
   ].join('\n');
 }
 
+const SITEMAP_SHARD_SIZE = 25_000;
+
+export async function generateCoreSitemapXml(baseUrl: string): Promise<string> {
+  const staticPaths = [
+    { loc: '/', changefreq: 'hourly', priority: '1.0' },
+    { loc: '/leaderboards', changefreq: 'hourly', priority: '0.95' },
+    { loc: '/leaderboards/global', changefreq: 'hourly', priority: '0.9' },
+    { loc: '/leaderboards/community', changefreq: 'hourly', priority: '0.9' },
+    { loc: '/leaderboards/clans', changefreq: 'daily', priority: '0.8' },
+    { loc: '/leaderboards/india', changefreq: 'hourly', priority: '0.9' },
+    { loc: '/leaderboards/sea', changefreq: 'hourly', priority: '0.9' },
+    { loc: '/leaderboards/eu', changefreq: 'hourly', priority: '0.9' },
+    { loc: '/leaderboards/na', changefreq: 'hourly', priority: '0.9' },
+    { loc: '/maps', changefreq: 'daily', priority: '0.85' },
+    { loc: '/weapons', changefreq: 'daily', priority: '0.85' },
+    { loc: '/meta', changefreq: 'daily', priority: '0.8' },
+    { loc: '/live', changefreq: 'hourly', priority: '0.9' },
+    { loc: '/tournaments', changefreq: 'daily', priority: '0.8' },
+    { loc: '/servers', changefreq: 'hourly', priority: '0.8' },
+    { loc: '/terms', changefreq: 'monthly', priority: '0.4' },
+    { loc: '/privacy', changefreq: 'monthly', priority: '0.4' },
+  ];
+  const urls = staticPaths.map(
+    (s) =>
+      `  <url><loc>${escapeXml(`${baseUrl}${s.loc}`)}</loc><changefreq>${s.changefreq}</changefreq><priority>${s.priority}</priority></url>`
+  );
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+export async function generatePlayersSitemapXml(baseUrl: string, page = 1): Promise<string> {
+  const offset = Math.max(0, (page - 1) * SITEMAP_SHARD_SIZE);
+  const topPlayers = await db
+    .select({
+      copsUserId: registeredPlayers.copsUserId,
+      username: registeredPlayers.username,
+      lastSyncedAt: registeredPlayers.lastSyncedAt,
+    })
+    .from(registeredPlayers)
+    .where(eq(registeredPlayers.isHidden, false))
+    .orderBy(desc(registeredPlayers.currentMmr))
+    .limit(SITEMAP_SHARD_SIZE)
+    .offset(offset);
+
+  const urls = topPlayers.map((p) => {
+    const slug = buildPlayerSlug(p.username, p.copsUserId);
+    const lastmod = p.lastSyncedAt ? `<lastmod>${p.lastSyncedAt.toISOString()}</lastmod>` : '';
+    return `  <url><loc>${escapeXml(`${baseUrl}/player/${slug}`)}</loc>${lastmod}<changefreq>daily</changefreq><priority>0.7</priority></url>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+export async function generateMatchesSitemapXml(baseUrl: string, page = 1): Promise<string> {
+  const offset = Math.max(0, (page - 1) * SITEMAP_SHARD_SIZE);
+  const recentMatches = await db
+    .select({ id: matches.id, createdAt: matches.createdAt })
+    .from(matches)
+    .orderBy(desc(matches.createdAt))
+    .limit(SITEMAP_SHARD_SIZE)
+    .offset(offset);
+
+  const urls = recentMatches.map((m) => {
+    const lastmod = m.createdAt ? `<lastmod>${m.createdAt.toISOString()}</lastmod>` : '';
+    return `  <url><loc>${escapeXml(`${baseUrl}/match/${encodeURIComponent(m.id)}`)}</loc>${lastmod}<changefreq>weekly</changefreq><priority>0.6</priority></url>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+export async function generateSitemapIndexXml(baseUrl: string): Promise<string> {
+  const nowIso = new Date().toISOString();
+  const sitemaps = [
+    `${baseUrl}/sitemap-core.xml`,
+    `${baseUrl}/sitemap-players-1.xml`,
+    `${baseUrl}/sitemap-matches-1.xml`,
+  ];
+  const entries = sitemaps.map(
+    (loc) => `  <sitemap>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${nowIso}</lastmod>\n  </sitemap>`
+  );
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</sitemapindex>\n`;
+}
+
 export async function generateSitemapXml(baseUrl: string): Promise<string> {
   const now = Date.now();
   if (sitemapCache && sitemapCache.expiresAt > now) {
@@ -450,6 +736,7 @@ export async function generateSitemapXml(baseUrl: string): Promise<string> {
 
   const staticPaths = [
     { loc: '/', changefreq: 'hourly', priority: '1.0' },
+    { loc: '/leaderboards', changefreq: 'hourly', priority: '0.95' },
     { loc: '/leaderboards/global', changefreq: 'hourly', priority: '0.9' },
     { loc: '/leaderboards/community', changefreq: 'hourly', priority: '0.9' },
     { loc: '/leaderboards/clans', changefreq: 'daily', priority: '0.8' },
@@ -473,7 +760,7 @@ export async function generateSitemapXml(baseUrl: string): Promise<string> {
     { loc: '/privacy', changefreq: 'monthly', priority: '0.4' },
   ];
 
-  const [topPlayers, topClans, tourneys, recaps] = await Promise.all([
+  const [topPlayers, topClans, tourneys, recaps, recentMatches] = await Promise.all([
     db
       .select({
         copsUserId: registeredPlayers.copsUserId,
@@ -498,6 +785,11 @@ export async function generateSitemapXml(baseUrl: string): Promise<string> {
       .from(seasonRecaps)
       .orderBy(desc(seasonRecaps.seasonNumber))
       .limit(50),
+    db
+      .select({ id: matches.id, createdAt: matches.createdAt })
+      .from(matches)
+      .orderBy(desc(matches.createdAt))
+      .limit(200),
   ]);
 
   const urls: string[] = [];
@@ -531,6 +823,13 @@ export async function generateSitemapXml(baseUrl: string): Promise<string> {
   for (const r of recaps) {
     urls.push(
       `  <url><loc>${escapeXml(`${baseUrl}/seasons/${r.seasonNumber}`)}</loc><lastmod>${r.generatedAt.toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`
+    );
+  }
+
+  for (const m of recentMatches) {
+    const lastmod = m.createdAt ? `<lastmod>${m.createdAt.toISOString()}</lastmod>` : '';
+    urls.push(
+      `  <url><loc>${escapeXml(`${baseUrl}/match/${encodeURIComponent(m.id)}`)}</loc>${lastmod}<changefreq>weekly</changefreq><priority>0.6</priority></url>`
     );
   }
 

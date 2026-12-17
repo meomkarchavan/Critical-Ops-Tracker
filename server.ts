@@ -90,6 +90,7 @@ import {
   joinViewerQueue,
   leaveViewerQueue,
   markQueueMatchDone,
+  rotateQueueMatch,
   pullNextQueuePlayers,
   updateQueueEntryByOwner,
   updateQueueSettings,
@@ -137,6 +138,7 @@ import {
   createWeaponMarathon,
   endStreamGauntlet,
   getHypeConfig,
+  adjustHypePercent,
   getHypeOverlayState,
   getPublicDuelOverlay,
   getPublicGauntletOverlay,
@@ -204,10 +206,15 @@ import {
   resetDisputedTournamentMatch,
 } from './src/db/moderation.ts';
 import {
+  generateCoreSitemapXml,
+  generateMatchesSitemapXml,
+  generatePlayersSitemapXml,
   generateRobotsTxt,
+  generateSitemapIndexXml,
   generateSitemapXml,
   getCanonicalBaseUrl,
   renderHtmlWithSeoMeta,
+  resolveCanonicalPlayerRedirect,
 } from './src/server/seoMeta.ts';
 import { IpRateLimiter } from './src/lib/phase3bHelpers.ts';
 import {
@@ -973,6 +980,330 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Save Stats & Rank OBS overlay config (authenticated streamer owner only)
+  app.patch('/api/streamer/overlay-config', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const uid = req.user!.uid;
+      const body = (req.body ?? {}) as Record<string, unknown>;
+
+      const rows = await db
+        .select({ id: streamerProfiles.id, copsUserId: streamerProfiles.copsUserId })
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.userUid, uid))
+        .limit(1);
+      const streamer = rows[0];
+      if (!streamer) {
+        sendError(res, 404, 'not_found', 'Streamer profile not found.');
+        return;
+      }
+
+      const allowedAccents = new Set(['#ff5733', '#22c55e', '#38bdf8', '#eab308', '#f4f4f5']);
+
+      if (body.type === 'hype' || (body.hypeConfig && typeof body.hypeConfig === 'object')) {
+        const src = (
+          body.hypeConfig && typeof body.hypeConfig === 'object' ? body.hypeConfig : body
+        ) as Record<string, unknown>;
+        const layout =
+          src.layout === 'pill' || src.layout === 'vertical' ? src.layout : 'bar';
+        const label =
+          typeof src.label === 'string' && src.label.trim().length > 0
+            ? src.label.trim().slice(0, 24)
+            : 'STREAM HYPE';
+        const goalLabel =
+          typeof src.goalLabel === 'string' ? src.goalLabel.trim().slice(0, 36) : '';
+        const autoMomentum = src.autoMomentum !== false;
+        const decayPerMin =
+          src.decayPerMin === 2 || src.decayPerMin === 5 ? src.decayPerMin : 0;
+        const autoHideWhenIdle = Boolean(src.autoHideWhenIdle);
+        const opacity = Math.min(100, Math.max(0, Math.round(Number(src.opacity ?? 85) || 0)));
+        const scale = Math.min(150, Math.max(75, Math.round(Number(src.scale ?? 100) || 100)));
+        const accent =
+          typeof src.accent === 'string' && allowedAccents.has(src.accent.toLowerCase())
+            ? src.accent.toLowerCase()
+            : '#ff5733';
+
+        const sanitizedHype = {
+          layout,
+          label,
+          goalLabel,
+          autoMomentum,
+          decayPerMin,
+          autoHideWhenIdle,
+          opacity,
+          scale,
+          accent,
+        };
+
+        await db
+          .update(streamerProfiles)
+          .set({ hypeOverlayConfig: JSON.stringify(sanitizedHype) })
+          .where(eq(streamerProfiles.id, streamer.id));
+
+        res.json({ ok: true, config: sanitizedHype });
+        return;
+      }
+
+      if (body.type === 'queue' || (body.queueConfig && typeof body.queueConfig === 'object')) {
+        const src = (
+          body.queueConfig && typeof body.queueConfig === 'object' ? body.queueConfig : body
+        ) as Record<string, unknown>;
+        const layout =
+          src.layout === 'pill' || src.layout === 'minimal' ? src.layout : 'card';
+        const autoHideWhenClosed = src.autoHideWhenClosed !== false;
+        const maxVisible =
+          src.maxVisible === 3 || src.maxVisible === 8 ? src.maxVisible : 5;
+        const showPicked = src.showPicked !== false;
+        const showJoinHint = src.showJoinHint !== false;
+        const joinHintMode = src.joinHintMode === 'command' ? 'command' : 'url';
+        const label =
+          typeof src.label === 'string' && src.label.trim().length > 0
+            ? src.label.trim().slice(0, 28)
+            : 'VIEWER GAMES';
+        const opacity = Math.min(100, Math.max(0, Math.round(Number(src.opacity ?? 85) || 0)));
+        const scale = Math.min(150, Math.max(75, Math.round(Number(src.scale ?? 100) || 100)));
+        const accent =
+          typeof src.accent === 'string' && allowedAccents.has(src.accent.toLowerCase())
+            ? src.accent.toLowerCase()
+            : '#ff5733';
+
+        const sanitizedQueue = {
+          layout,
+          autoHideWhenClosed,
+          maxVisible,
+          showPicked,
+          showJoinHint,
+          joinHintMode,
+          label,
+          opacity,
+          scale,
+          accent,
+        };
+
+        await db
+          .update(streamerProfiles)
+          .set({ queueOverlayConfig: JSON.stringify(sanitizedQueue) })
+          .where(eq(streamerProfiles.id, streamer.id));
+
+        res.json({ ok: true, config: sanitizedQueue });
+        return;
+      }
+
+      if (body.type === 'alerts' || (body.alertsConfig && typeof body.alertsConfig === 'object')) {
+        const src = (
+          body.alertsConfig && typeof body.alertsConfig === 'object' ? body.alertsConfig : body
+        ) as Record<string, unknown>;
+        const position =
+          src.position === 'top-right' || src.position === 'bottom-center'
+            ? src.position
+            : 'top-center';
+        const animation =
+          src.animation === 'expand' || src.animation === 'pop' ? src.animation : 'drop';
+        const durationSec = src.durationSec === 4 || src.durationSec === 8 ? src.durationSec : 6;
+        const opacity = Math.min(100, Math.max(0, Math.round(Number(src.opacity ?? 88) || 0)));
+        const scale = Math.min(150, Math.max(75, Math.round(Number(src.scale ?? 100) || 100)));
+        const accent =
+          typeof src.accent === 'string' && allowedAccents.has(src.accent.toLowerCase())
+            ? src.accent.toLowerCase()
+            : '#ff5733';
+        const sound = Boolean(src.sound);
+        const volume = Math.min(100, Math.max(0, Math.round(Number(src.volume ?? 50) || 0)));
+        const rawEvents = (
+          src.enabledEvents && typeof src.enabledEvents === 'object' ? src.enabledEvents : {}
+        ) as Record<string, unknown>;
+        const enabledEvents = {
+          match_recap: rawEvents.match_recap !== false,
+          rank_up: rawEvents.rank_up !== false,
+          rank_down: rawEvents.rank_down === true,
+          win_streak: rawEvents.win_streak !== false,
+          peak_mmr: rawEvents.peak_mmr !== false,
+          viewer_picked: rawEvents.viewer_picked !== false,
+        };
+
+        const sanitizedAlerts = {
+          position,
+          animation,
+          durationSec,
+          opacity,
+          scale,
+          accent,
+          sound,
+          volume,
+          enabledEvents,
+        };
+
+        await db
+          .update(streamerProfiles)
+          .set({ alertsOverlayConfig: JSON.stringify(sanitizedAlerts) })
+          .where(eq(streamerProfiles.id, streamer.id));
+
+        res.json({ ok: true, config: sanitizedAlerts });
+        return;
+      }
+
+      const layout =
+        body.layout === 'card' || body.layout === 'bar' || body.layout === 'pill'
+          ? body.layout
+          : 'pill';
+      const scope = body.scope === 'overall' ? 'overall' : 'stream';
+      const form =
+        body.form === 'dots' || body.form === 'off' || body.form === 'letters'
+          ? body.form
+          : 'letters';
+      const formCount = body.formCount === 10 || body.formCount === '10' ? 10 : 5;
+      const opacity = Math.min(100, Math.max(0, Math.round(Number(body.opacity ?? 85) || 0)));
+      const scale = Math.min(150, Math.max(75, Math.round(Number(body.scale ?? 100) || 100)));
+      const accent =
+        typeof body.accent === 'string' && allowedAccents.has(body.accent.toLowerCase())
+          ? body.accent.toLowerCase()
+          : '#ff5733';
+      const kd = body.kd !== false;
+      const delta = body.delta !== false;
+      const streak = body.streak !== false;
+      const label =
+        typeof body.label === 'string' ? body.label.trim().slice(0, 28) : '';
+
+      const sanitized = {
+        layout,
+        scope,
+        form,
+        formCount,
+        opacity,
+        scale,
+        accent,
+        kd,
+        delta,
+        streak,
+        label,
+      };
+
+      await db
+        .update(streamerProfiles)
+        .set({ statsOverlayConfig: JSON.stringify(sanitized) })
+        .where(eq(streamerProfiles.id, streamer.id));
+
+      // Invalidate cached overlay payload so OBS picks up changes on next poll
+      setCached(`overlay:${streamer.copsUserId}`, null, 1);
+
+      res.json({ ok: true, config: sanitized });
+    } catch (err) {
+      console.error('PATCH /api/streamer/overlay-config failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to save overlay config.');
+    }
+  });
+
+  // Adjust live Hype Meter percentage (authenticated owner only)
+  app.post('/api/streamer/hype/adjust', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const uid = req.user!.uid;
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const rows = await db
+        .select({ id: streamerProfiles.id })
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.userUid, uid))
+        .limit(1);
+      const streamer = rows[0];
+      if (!streamer) {
+        sendError(res, 404, 'not_found', 'Streamer profile not found.');
+        return;
+      }
+      const delta = typeof body.delta === 'number' ? body.delta : undefined;
+      const setPercent = typeof body.setPercent === 'number' ? body.setPercent : undefined;
+      const state = adjustHypePercent(streamer.id, { delta, setPercent });
+      res.json({ ok: true, ...state });
+    } catch (err) {
+      console.error('POST /api/streamer/hype/adjust failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to adjust hype meter.');
+    }
+  });
+
+  // Rate-limited test alert trigger (max 10/min per streamer)
+  const testAlertHits = new Map<number, number[]>();
+  app.post('/api/streamer/overlays/test-alert', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const uid = req.user!.uid;
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const rows = await db
+        .select({ id: streamerProfiles.id, copsUserId: streamerProfiles.copsUserId, displayName: streamerProfiles.displayName })
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.userUid, uid))
+        .limit(1);
+      const streamer = rows[0];
+      if (!streamer) {
+        sendError(res, 404, 'not_found', 'Streamer profile not found.');
+        return;
+      }
+
+      const now = Date.now();
+      const recent = (testAlertHits.get(streamer.id) ?? []).filter((t) => now - t < 60_000);
+      if (recent.length >= 10) {
+        sendError(res, 429, 'rate_limited', 'Too many test alerts. Wait a moment.');
+        return;
+      }
+      recent.push(now);
+      testAlertHits.set(streamer.id, recent);
+
+      const typeMap: Record<string, { eventType: string; title: string; message: string; payload: Record<string, unknown> }> = {
+        match_recap: {
+          eventType: 'post_match_recap',
+          title: 'VICTORY 13–9',
+          message: 'Bureau · 24/11/4 (+19 MMR)',
+          payload: { isTest: true, won: true, score: '13–9', mapName: 'Bureau', kills: 24, deaths: 11, assists: 4, mmrDelta: 19 },
+        },
+        rank_up: {
+          eventType: 'rank_up',
+          title: 'RANK UP → ELITE OPS',
+          message: '2,140 MMR (+24)',
+          payload: { isTest: true, newRankLabel: 'ELITE OPS', newMmr: 2140, mmrDelta: 24 },
+        },
+        rank_down: {
+          eventType: 'rank_down',
+          title: 'DEMOTED → MASTER IV',
+          message: '1,980 MMR (-18)',
+          payload: { isTest: true, newRankLabel: 'MASTER IV', newMmr: 1980, mmrDelta: -18 },
+        },
+        win_streak: {
+          eventType: 'win_streak',
+          title: '5 WIN STREAK',
+          message: 'UNSTOPPABLE',
+          payload: { isTest: true, streak: 5 },
+        },
+        peak_mmr: {
+          eventType: 'new_peak_mmr',
+          title: 'NEW SEASON PEAK',
+          message: '2,164 MMR',
+          payload: { isTest: true, peakMmr: 2164 },
+        },
+        viewer_picked: {
+          eventType: 'viewer_picked',
+          title: '@ViewerIGN PICKED FOR NEXT MATCH',
+          message: 'Check Discord/Queue for lobby invite',
+          payload: { isTest: true, viewerIgn: 'ViewerIGN' },
+        },
+      };
+
+      const requested = typeof body.type === 'string' ? body.type : 'match_recap';
+      const spec = typeMap[requested] ?? typeMap.match_recap;
+
+      const [inserted] = await db
+        .insert(alertEvents)
+        .values({
+          eventType: spec.eventType,
+          copsUserId: streamer.copsUserId,
+          streamerId: streamer.id,
+          title: spec.title,
+          message: spec.message,
+          payloadJson: JSON.stringify(spec.payload),
+          dedupeKey: `test_${streamer.id}_${now}_${Math.random().toString(36).slice(2, 8)}`,
+        })
+        .returning({ id: alertEvents.id });
+
+      res.json({ ok: true, id: inserted?.id ?? null, eventType: spec.eventType });
+    } catch (err) {
+      console.error('POST /api/streamer/overlays/test-alert failed:', err);
+      sendError(res, 500, 'server_error', 'Unable to trigger test alert.');
+    }
+  });
+
   // Start or update a Live Stream Session for OBS overlay & VOD chapters
   app.post('/api/streamer/session', requireAuth, async (req: AuthRequest, res: Response) => {
     try {
@@ -1350,11 +1681,19 @@ async function startServer(): Promise<void> {
           .where(eq(streamerProfiles.userUid, req.user.uid))
           .limit(1);
         if (sRows[0]) {
+          const platformRaw = typeof body.platform === 'string' ? body.platform.trim().toLowerCase() : undefined;
+          const platform =
+            platformRaw === 'youtube' || platformRaw === 'kick' || platformRaw === 'twitch'
+              ? platformRaw
+              : undefined;
+          const chatUser = typeof body.chatUser === 'string' ? body.chatUser.trim().slice(0, 64) : undefined;
           channelContext = {
             streamerId: sRows[0].id,
             copsUserId: sRows[0].copsUserId,
             streamerName: sRows[0].displayName,
             streamerOwnerUid: sRows[0].userUid,
+            ...(platform ? { platform } : {}),
+            ...(chatUser ? { chatUser } : {}),
             strictChatUserAuth: false,
           };
         }
@@ -1415,6 +1754,7 @@ async function startServer(): Promise<void> {
     return trimmed;
   };
 
+  const hypeBotCooldown = new Map<number, number>();
   app.get('/api/bot/text', async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
@@ -1446,12 +1786,42 @@ async function startServer(): Promise<void> {
       }
 
       const rawCmd = typeof req.query.cmd === 'string' ? req.query.cmd.trim().slice(0, 32) : '';
+      const cmdClean = rawCmd.replace(/^!/, '').toLowerCase();
+      if (cmdClean === 'hype') {
+        const now = Date.now();
+        const lastHype = hypeBotCooldown.get(streamer.id) ?? 0;
+        let state = adjustHypePercent(streamer.id, {});
+        if (now - lastHype >= 5_000) {
+          hypeBotCooldown.set(streamer.id, now);
+          state = adjustHypePercent(streamer.id, { delta: 5 });
+        }
+        let goalLabel = 'CUSTOM ROOM AT 100%';
+        if (streamer.hypeOverlayConfig) {
+          try {
+            const parsed = JSON.parse(streamer.hypeOverlayConfig) as Record<string, unknown>;
+            if (typeof parsed.goalLabel === 'string' && parsed.goalLabel.trim()) {
+              goalLabel = parsed.goalLabel.trim();
+            }
+          } catch {
+            // ignore
+          }
+        }
+        res
+          .status(200)
+          .send(
+            sanitizeBotTextReply(
+              `Stream Hype: ${state.percent}% — ${goalLabel}!`,
+              platform
+            )
+          );
+        return;
+      }
       if (!rawCmd) {
         res
           .status(200)
           .send(
             sanitizeBotTextReply(
-              'Commands: !rank, !kd, !stats, !weapon, !lastmatch, !session, !join, !queue, !shop, !challenge, !marathon, !duel, !deathcount, !hype',
+              'Commands: !rank, !kd, !stats, !weapon, !lastmatch, !session, !join, !pos, !queue, !shop, !challenge, !marathon, !duel, !deathcount, !hype',
               platform
             )
           );
@@ -2234,6 +2604,8 @@ async function startServer(): Promise<void> {
         status: typeof body.status === 'string' ? body.status : undefined,
         maxSlotsPerLobby: body.maxSlotsPerLobby !== undefined ? Number(body.maxSlotsPerLobby) : undefined,
         cooldownGames: body.cooldownGames !== undefined ? Number(body.cooldownGames) : undefined,
+        readyTimeoutSeconds: body.readyTimeoutSeconds !== undefined ? Number(body.readyTimeoutSeconds) : undefined,
+        allowGuestChatJoin: body.allowGuestChatJoin !== undefined ? Boolean(body.allowGuestChatJoin) : undefined,
         roomCode: body.roomCode !== undefined ? String(body.roomCode ?? '') : undefined,
         roomNotes: body.roomNotes !== undefined ? String(body.roomNotes ?? '') : undefined,
       });
@@ -2293,6 +2665,27 @@ async function startServer(): Promise<void> {
     }
   });
 
+  appInstance.post('/api/queue/:queueId/rotate', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const queueId = parsePositiveInt(req.params.queueId);
+      if (!queueId) {
+        sendError(res, 400, 'bad_request', 'Invalid queue ID.');
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const autoPickCount =
+        typeof body.autoPickCount === 'number'
+          ? body.autoPickCount
+          : Number(body.autoPickCount ?? 0);
+      const result = await rotateQueueMatch(queueId, req.user!.uid, autoPickCount);
+      res.json(result);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      const message = err instanceof Error ? err.message : 'Unable to rotate queue match.';
+      sendError(res, status, 'queue_rotate_failed', message);
+    }
+  });
+
   appInstance.post('/api/queues/:id/mark-done', requireAuth, async (req: AuthRequest, res: Response) => {
     try {
       const queueId = parsePositiveInt(req.params.id);
@@ -2317,7 +2710,7 @@ async function startServer(): Promise<void> {
       if (
         !queueId ||
         !entryId ||
-        !['playing', 'kick', 'skip', 'priority'].includes(String(action))
+        !['playing', 'kick', 'skip', 'skip_and_replace', 'priority'].includes(String(action))
       ) {
         sendError(res, 400, 'bad_request', 'Provide a valid queue entry and action.');
         return;
@@ -2326,7 +2719,7 @@ async function startServer(): Promise<void> {
         queueId,
         req.user!.uid,
         entryId,
-        action as 'playing' | 'kick' | 'skip' | 'priority'
+        action as 'playing' | 'kick' | 'skip' | 'skip_and_replace' | 'priority'
       );
       res.json(state);
     } catch (err) {
@@ -4315,12 +4708,62 @@ async function startServer(): Promise<void> {
       return;
     }
     try {
-      const xml = await generateSitemapXml('https://copshub.in');
+      const xml = await generateSitemapIndexXml('https://copshub.in');
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(xml);
     } catch (err) {
       console.error('GET /sitemap.xml failed:', err);
+      res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
+    }
+  });
+
+  app.get('/sitemap-core.xml', async (req: Request, res: Response) => {
+    if (!isProdHost(req)) {
+      res.status(404).setHeader('Content-Type', 'text/plain').send('Not found');
+      return;
+    }
+    try {
+      const xml = await generateCoreSitemapXml('https://copshub.in');
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      console.error('GET /sitemap-core.xml failed:', err);
+      res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
+    }
+  });
+
+  app.get('/sitemap-players-:page.xml', async (req: Request, res: Response) => {
+    if (!isProdHost(req)) {
+      res.status(404).setHeader('Content-Type', 'text/plain').send('Not found');
+      return;
+    }
+    const page = Math.max(1, Number(req.params.page) || 1);
+    try {
+      const xml = await generatePlayersSitemapXml('https://copshub.in', page);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      console.error('GET /sitemap-players failed:', err);
+      res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
+    }
+  });
+
+  app.get('/sitemap-matches-:page.xml', async (req: Request, res: Response) => {
+    if (!isProdHost(req)) {
+      res.status(404).setHeader('Content-Type', 'text/plain').send('Not found');
+      return;
+    }
+    const page = Math.max(1, Number(req.params.page) || 1);
+    try {
+      const xml = await generateMatchesSitemapXml('https://copshub.in', page);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      console.error('GET /sitemap-matches failed:', err);
       res.status(500).setHeader('Content-Type', 'text/plain').send('Sitemap unavailable');
     }
   });

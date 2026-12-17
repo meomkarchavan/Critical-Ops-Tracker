@@ -240,7 +240,61 @@ export interface HallOfFameResponse {
   mostHeadshots: RegisteredPlayerRecord | null;
 }
 
+export type OverlayLayout = 'pill' | 'card' | 'bar';
+export type OverlayScope = 'stream' | 'overall';
+export type OverlayFormStyle = 'letters' | 'dots' | 'off';
+
+export interface StatsOverlayConfig {
+  layout: OverlayLayout;
+  scope: OverlayScope;
+  form: OverlayFormStyle;
+  formCount: 5 | 10;
+  opacity: number;
+  scale: number;
+  accent: string;
+  kd: boolean;
+  delta: boolean;
+  streak: boolean;
+  label: string;
+}
+
+export const DEFAULT_STATS_OVERLAY_CONFIG: StatsOverlayConfig = {
+  layout: 'pill',
+  scope: 'stream',
+  form: 'letters',
+  formCount: 5,
+  opacity: 85,
+  scale: 100,
+  accent: '#ff5733',
+  kd: true,
+  delta: true,
+  streak: true,
+  label: '',
+};
+
 export interface StreamOverlayPayload {
+  ign: string;
+  division: string;
+  rankIcon: number | null;
+  mmr: number;
+  stream: {
+    deltaMmr: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    kd: number;
+    winRate: number;
+  };
+  overall: {
+    wins: number;
+    losses: number;
+    kd: number;
+    winRate: number;
+    peakMmr: number;
+  };
+  recentForm: Array<'W' | 'L' | 'D'>;
+  winStreak: number;
+  config: Partial<StatsOverlayConfig> | null;
   player: {
     copsUserId: number;
     username: string;
@@ -424,6 +478,16 @@ export function fetchHallOfFame() {
 
 export function fetchStreamOverlay(copsUserId: number) {
   return apiJson<StreamOverlayPayload>(`/api/overlay/${copsUserId}`);
+}
+
+export function saveStreamerOverlayConfigApi(
+  token: string,
+  config: Partial<StatsOverlayConfig>
+) {
+  return apiJson<{ ok: boolean; config: StatsOverlayConfig }>(
+    '/api/streamer/overlay-config',
+    { method: 'PATCH', token, body: config }
+  );
 }
 
 export function startStreamSession(
@@ -1131,6 +1195,9 @@ export interface ViewerQueueEntryItem {
   onCooldown: boolean;
   joinedAt: string;
   selectedAt: string | null;
+  readyExpiresAt?: string | null;
+  platform?: string;
+  chatUsername?: string | null;
   position?: number;
 }
 
@@ -1142,6 +1209,8 @@ export interface ViewerQueueStateResponse {
     status: 'open' | 'paused' | 'closed';
     maxSlotsPerLobby: number;
     cooldownGames: number;
+    readyTimeoutSeconds?: number;
+    allowGuestChatJoin?: boolean;
     roundCounter: number;
     hasRoomCode: boolean;
     roomNotes: string | null;
@@ -1163,21 +1232,77 @@ export function fetchStreamerQueue(streamerId: number, token?: string | null) {
   });
 }
 
+export type QueueOverlayLayout = 'card' | 'pill' | 'minimal';
+export type QueueJoinHintMode = 'url' | 'command';
+
+export interface QueueOverlayConfig {
+  layout: QueueOverlayLayout;
+  autoHideWhenClosed: boolean;
+  maxVisible: 3 | 5 | 8;
+  showPicked: boolean;
+  showJoinHint: boolean;
+  joinHintMode: QueueJoinHintMode;
+  label: string;
+  opacity: number;
+  scale: number;
+  accent: string;
+}
+
+export const DEFAULT_QUEUE_OVERLAY_CONFIG: QueueOverlayConfig = {
+  layout: 'card',
+  autoHideWhenClosed: true,
+  maxVisible: 5,
+  showPicked: true,
+  showJoinHint: true,
+  joinHintMode: 'url',
+  label: 'VIEWER GAMES',
+  opacity: 85,
+  scale: 100,
+  accent: '#ff5733',
+};
+
 export function fetchQueueOverlay(streamerId: number, overlayToken: string) {
   return apiJson<{
     streamerDisplayName: string;
+    slug?: string;
     status: string;
     maxSlotsPerLobby: number;
     totalWaiting: number;
-    nowPlaying: Array<{ ign: string; clanTag: string | null; rankLabel: string; status: string }>;
+    config?: Partial<QueueOverlayConfig> | null;
+    nowPlaying: Array<{
+      ign: string;
+      clanTag: string | null;
+      rankLabel: string;
+      status: string;
+      platform?: string;
+      readyExpiresAt?: string | null;
+    }>;
     upNext: Array<{
       position: number;
       ign: string;
       clanTag: string | null;
       rankLabel: string;
       gamesPlayedToday: number;
+      platform?: string;
     }>;
   }>(`/api/queues/overlay/${streamerId}?token=${encodeURIComponent(overlayToken)}`);
+}
+
+export function saveQueueOverlayConfigApi(
+  token: string,
+  queueConfig: Partial<QueueOverlayConfig>
+) {
+  return apiJson<{ ok: boolean; config: QueueOverlayConfig }>(
+    '/api/streamer/overlay-config',
+    { method: 'PATCH', token, body: { type: 'queue', queueConfig } }
+  );
+}
+
+export function rotateQueueMatchApi(token: string, queueId: number, autoPickCount?: number) {
+  return apiJson<{ selectedCount: number; state: ViewerQueueStateResponse }>(
+    `/api/queue/${queueId}/rotate`,
+    { method: 'POST', token, body: { autoPickCount: autoPickCount ?? 0 } }
+  );
 }
 
 export function fetchQueueRoomCode(token: string, queueId: number) {
@@ -1194,6 +1319,8 @@ export function updateQueueSettingsApi(
     status?: string;
     maxSlotsPerLobby?: number;
     cooldownGames?: number;
+    readyTimeoutSeconds?: number;
+    allowGuestChatJoin?: boolean;
     roomCode?: string;
     roomNotes?: string;
   }
@@ -1237,7 +1364,7 @@ export function manageQueueEntryApi(
   token: string,
   queueId: number,
   entryId: number,
-  action: 'playing' | 'kick' | 'skip' | 'priority'
+  action: 'playing' | 'kick' | 'skip' | 'priority' | 'skip_and_replace'
 ) {
   return apiJson<ViewerQueueStateResponse>(`/api/queues/${queueId}/entries/${entryId}`, {
     method: 'POST',
@@ -1478,6 +1605,48 @@ export function sendStudioTestAlertApi(token: string, eventType: string) {
   );
 }
 
+export type AlertsPosition = 'top-center' | 'top-right' | 'bottom-center';
+export type AlertsAnimation = 'drop' | 'expand' | 'pop';
+export type AlertsDurationSec = 4 | 6 | 8;
+
+export interface AlertsOverlayConfig {
+  position: AlertsPosition;
+  animation: AlertsAnimation;
+  durationSec: AlertsDurationSec;
+  opacity: number;
+  scale: number;
+  accent: string;
+  sound: boolean;
+  volume: number;
+  enabledEvents: {
+    match_recap: boolean;
+    rank_up: boolean;
+    rank_down: boolean;
+    win_streak: boolean;
+    peak_mmr: boolean;
+    viewer_picked: boolean;
+  };
+}
+
+export const DEFAULT_ALERTS_OVERLAY_CONFIG: AlertsOverlayConfig = {
+  position: 'top-center',
+  animation: 'drop',
+  durationSec: 6,
+  opacity: 88,
+  scale: 100,
+  accent: '#ff5733',
+  sound: false,
+  volume: 50,
+  enabledEvents: {
+    match_recap: true,
+    rank_up: true,
+    rank_down: false,
+    win_streak: true,
+    peak_mmr: true,
+    viewer_picked: true,
+  },
+};
+
 export interface OverlayAlertEventItem {
   id: number;
   eventType: string;
@@ -1489,8 +1658,35 @@ export interface OverlayAlertEventItem {
 
 export function fetchOverlayAlerts(streamerId: number, token: string, afterId: number) {
   const qs = new URLSearchParams({ token, afterId: String(afterId) });
-  return apiJson<{ latestId: number; alerts: OverlayAlertEventItem[] }>(
-    `/api/overlay/alerts/${streamerId}?${qs.toString()}`
+  return apiJson<{
+    latestId: number;
+    alerts: OverlayAlertEventItem[];
+    config?: Partial<AlertsOverlayConfig> | null;
+  }>(`/api/overlay/alerts/${streamerId}?${qs.toString()}`);
+}
+
+export function saveAlertsOverlayConfigApi(
+  token: string,
+  alertsConfig: Partial<AlertsOverlayConfig>
+) {
+  return apiJson<{ ok: boolean; config: AlertsOverlayConfig }>(
+    '/api/streamer/overlay-config',
+    { method: 'PATCH', token, body: { type: 'alerts', alertsConfig } }
+  );
+}
+
+export type TestAlertType =
+  | 'match_recap'
+  | 'rank_up'
+  | 'rank_down'
+  | 'win_streak'
+  | 'peak_mmr'
+  | 'viewer_picked';
+
+export function sendAlertsTestTriggerApi(token: string, type: TestAlertType) {
+  return apiJson<{ ok: boolean; id: number | null; eventType: string }>(
+    '/api/streamer/overlays/test-alert',
+    { method: 'POST', token, body: { type } }
   );
 }
 
@@ -2770,6 +2966,33 @@ export function fetchPublicGauntletOverlay(slug: string) {
   return apiJson<{ gauntlet: StreamGauntletDto }>(`/api/overlay/gauntlet/${encodeURIComponent(slug)}`);
 }
 
+export type HypeOverlayLayout = 'bar' | 'pill' | 'vertical';
+export type HypeDecayPerMin = 0 | 2 | 5;
+
+export interface HypeOverlayConfig {
+  layout: HypeOverlayLayout;
+  label: string;
+  goalLabel: string;
+  autoMomentum: boolean;
+  decayPerMin: HypeDecayPerMin;
+  autoHideWhenIdle: boolean;
+  opacity: number;
+  scale: number;
+  accent: string;
+}
+
+export const DEFAULT_HYPE_OVERLAY_CONFIG: HypeOverlayConfig = {
+  layout: 'bar',
+  label: 'STREAM HYPE',
+  goalLabel: 'CUSTOM ROOM AT 100%',
+  autoMomentum: true,
+  decayPerMin: 0,
+  autoHideWhenIdle: false,
+  opacity: 85,
+  scale: 100,
+  accent: '#ff5733',
+};
+
 // 6. Hype Meter
 export interface HypeOverlayStateDto {
   streamerId: number;
@@ -2777,12 +3000,34 @@ export interface HypeOverlayStateDto {
   currentScore: number;
   threshold: number;
   percent: number;
+  updatedAt?: number;
+  config?: Partial<HypeOverlayConfig> | null;
   triggered: boolean;
   triggeredRecently: boolean;
   unlockChallengeText: string;
   topChatter: { name: string; count: number } | null;
   recentBurstCount: number;
   cooldownRemainingSec: number;
+}
+
+export function saveHypeOverlayConfigApi(
+  token: string,
+  hypeConfig: Partial<HypeOverlayConfig>
+) {
+  return apiJson<{ ok: boolean; config: HypeOverlayConfig }>(
+    '/api/streamer/overlay-config',
+    { method: 'PATCH', token, body: { type: 'hype', hypeConfig } }
+  );
+}
+
+export function adjustHypeMeterApi(
+  token: string,
+  payload: { delta?: number; setPercent?: number }
+) {
+  return apiJson<{ ok: boolean; percent: number; updatedAt: number }>(
+    '/api/streamer/hype/adjust',
+    { method: 'POST', token, body: payload }
+  );
 }
 
 export function fetchStudioHype(token: string) {

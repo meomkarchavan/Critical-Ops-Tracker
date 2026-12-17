@@ -108,8 +108,48 @@ export async function getMyStreamerProfile(userUid: string) {
     .from(streamerProfiles)
     .where(eq(streamerProfiles.userUid, userUid))
     .limit(1);
-  const profile = rows[0] ?? null;
-  if (!profile) return null;
+  let profile = rows[0] ?? null;
+  if (!profile) {
+    const verifiedRows = await db
+      .select({
+        copsUserId: registeredPlayers.copsUserId,
+        username: registeredPlayers.username,
+        regionTag: registeredPlayers.regionTag,
+      })
+      .from(registeredPlayers)
+      .where(and(eq(registeredPlayers.ownerUid, userUid), eq(registeredPlayers.isVerified, true)))
+      .limit(1);
+
+    const verified = verifiedRows[0];
+    if (!verified) return null;
+
+    const token = crypto.randomBytes(24).toString('hex');
+    const [inserted] = await db
+      .insert(streamerProfiles)
+      .values({
+        userUid,
+        copsUserId: verified.copsUserId,
+        displayName: verified.username,
+        region: verified.regionTag || 'IN',
+        primaryPlatform: 'youtube',
+        overlayToken: token,
+        isApproved: true,
+      })
+      .onConflictDoNothing({ target: streamerProfiles.userUid })
+      .returning();
+
+    if (inserted) {
+      profile = inserted;
+    } else {
+      const retry = await db
+        .select()
+        .from(streamerProfiles)
+        .where(eq(streamerProfiles.userUid, userUid))
+        .limit(1);
+      profile = retry[0] ?? null;
+      if (!profile) return null;
+    }
+  }
 
   const [liveRows, queueRows] = await Promise.all([
     db

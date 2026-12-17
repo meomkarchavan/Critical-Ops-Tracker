@@ -544,6 +544,17 @@ async function runFullSuite(browser) {
       },
       body: JSON.stringify({ status: 'open' }),
     });
+
+    // Test one-click Rotate / Next Match endpoint
+    const rotateRes = await apiJson(`/api/queue/${queueId}/rotate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${QA_STREAMER_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ autoPickCount: 0 }),
+    });
+    record('S4. Viewer Queue', 'POST /api/queue/:queueId/rotate returns 200', rotateRes.status === 200);
   } catch (err) {
     record('S4. Viewer Queue', 'Flow execution', false, err.message);
   }
@@ -566,7 +577,7 @@ async function runFullSuite(browser) {
       waitUntil: 'networkidle',
       timeout: 25000,
     });
-    await oPage.waitForSelector('text=Viewer Queue', { timeout: 10000 });
+    await oPage.waitForSelector('text=VIEWER GAMES', { timeout: 10000 });
     await assertOverlayTransparentAndIsolated(oPage, 'S5. OBS Overlays', 'Queue Overlay', 'overlay_queue.png');
 
     // Leave first if needed, then join via API in Context B and wait for Queue Overlay DOM update without reload
@@ -593,33 +604,39 @@ async function runFullSuite(browser) {
       headers: { Authorization: `Bearer ${QA_VIEWER_TOKEN}` },
     }).catch(() => {});
 
-    // 5b. Hype Overlay live update without reload
+    // 5b. Hype Overlay live update without reload + 100% Overdrive + !hype bot command
     await oPage.goto(`${BASE_URL}/overlay/hype/${streamerId}?token=${encodeURIComponent(overlayToken)}`, {
       waitUntil: 'networkidle',
       timeout: 25000,
     });
-    await oPage.waitForSelector('text=LIVE CHAT HYPE METER', { timeout: 10000 });
+    await oPage.waitForSelector('text=STREAM HYPE', { timeout: 10000 });
     await assertOverlayTransparentAndIsolated(oPage, 'S5. OBS Overlays', 'Hype Overlay', 'overlay_hype.png');
-    const hypeBeforeText = await oPage.locator('body').innerText();
 
-    const hypeSim = await apiJson('/api/dev/simulate-overlay-event', {
+    const hypeAdjust = await apiJson('/api/streamer/hype/adjust', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${QA_STREAMER_TOKEN}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ eventType: 'hype_boost', streamerId, delta: 35 }),
+      body: JSON.stringify({ setPercent: 100 }),
     });
-    record('S5. OBS Overlays', 'Simulate hype_boost returns 200', hypeSim.status === 200);
+    record('S5. OBS Overlays', 'POST /api/streamer/hype/adjust returns 200', hypeAdjust.status === 200);
 
     const hypeChangedLive = await oPage
-      .waitForFunction(
-        (before) => document.body.innerText !== before,
-        hypeBeforeText,
-        { timeout: 10000 }
-      )
+      .waitForSelector('text=GOAL REACHED', { timeout: 10000 })
       .then(() => true)
       .catch(() => false);
+    record('S5. OBS Overlays', 'Hype overlay renders 100% Overdrive live without reload', hypeChangedLive);
+
+    const botHypeRes = await fetch(
+      `${BASE_URL}/api/bot/text?streamer=${streamerId}&token=${encodeURIComponent(overlayToken)}&cmd=hype`
+    );
+    const botHypeText = await botHypeRes.text();
+    record(
+      'S8. Bot Commands',
+      '!hype returns Stream Hype readout',
+      botHypeRes.status === 200 && botHypeText.includes('Stream Hype:')
+    );
     record('S5. OBS Overlays', 'Hype overlay updates live without reload', hypeChangedLive);
 
     // 5c. Alerts Overlay live animation + auto-dismiss (establish initial afterId=0 cursor FIRST!)
@@ -634,32 +651,73 @@ async function runFullSuite(browser) {
     await initialAlertsPoll;
     await assertOverlayTransparentAndIsolated(oPage, 'S5. OBS Overlays', 'Alerts Overlay', 'overlay_alerts.png');
 
-    const alertSim = await apiJson('/api/dev/simulate-overlay-event', {
+    const alertSim = await apiJson('/api/streamer/overlays/test-alert', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${QA_STREAMER_TOKEN}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ eventType: 'rank_up', streamerId, copsUserId }),
+      body: JSON.stringify({ type: 'rank_up' }),
     });
-    record('S5. OBS Overlays', 'Simulate rank_up alert returns 200', alertSim.status === 200);
+    record('S5. OBS Overlays', 'POST /api/streamer/overlays/test-alert returns 200', alertSim.status === 200);
 
     const alertAppeared = await oPage
       .waitForSelector('text=RANK UP', { timeout: 10000 })
       .then(() => true)
       .catch(() => false);
-    record('S5. OBS Overlays', 'Alerts overlay renders simulated RANK UP live without reload', alertAppeared);
+    record('S5. OBS Overlays', 'Alerts overlay renders test RANK UP broadcast banner live without reload', alertAppeared);
 
     const alertAutoDismissed = await oPage
       .waitForSelector('text=RANK UP', { state: 'detached', timeout: 10000 })
       .then(() => true)
       .catch(() => false);
-    record('S5. OBS Overlays', 'Alerts overlay auto-dismisses after 6s window', alertAutoDismissed);
+    record('S5. OBS Overlays', 'Alerts overlay auto-dismisses after durationSec window', alertAutoDismissed);
 
-    // 5d. Stats Overlay (/overlay/:copsUserId) live MMR delta without reload
-    await oPage.goto(`${BASE_URL}/overlay/${copsUserId}`, { waitUntil: 'networkidle', timeout: 25000 });
+    await oPage.reload({ waitUntil: 'networkidle', timeout: 25000 });
+    const replayedAfterReload = await oPage
+      .waitForSelector('text=RANK UP', { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    record('S5. OBS Overlays', 'Alerts overlay does not replay stale alert after reload', !replayedAfterReload);
+
+    // 5d. Stats Overlay (/overlay/:copsUserId) scope, form, layouts, and live MMR delta
+    for (const layout of ['pill', 'card', 'bar']) {
+      await oPage.goto(`${BASE_URL}/overlay/${copsUserId}?layout=${layout}&scope=stream&form=letters`, {
+        waitUntil: 'networkidle',
+        timeout: 25000,
+      });
+      await oPage.waitForSelector('text=QA_Streamer', { timeout: 10000 });
+      await assertOverlayTransparentAndIsolated(
+        oPage,
+        'S5. OBS Overlays',
+        `Stats Overlay (${layout})`,
+        `overlay_stats_${layout}.png`
+      );
+      const layoutText = await oPage.locator('body').innerText();
+      record(
+        'S5. OBS Overlays',
+        `Stats Overlay (${layout}) shows STREAM tag`,
+        layoutText.includes('STREAM')
+      );
+    }
+
+    await oPage.goto(`${BASE_URL}/overlay/${copsUserId}?layout=card&scope=overall&form=letters`, {
+      waitUntil: 'networkidle',
+      timeout: 25000,
+    });
     await oPage.waitForSelector('text=QA_Streamer', { timeout: 10000 });
-    await assertOverlayTransparentAndIsolated(oPage, 'S5. OBS Overlays', 'Stats Overlay', 'overlay_stats.png');
+    const overallText = await oPage.locator('body').innerText();
+    record(
+      'S5. OBS Overlays',
+      'Stats Overlay scope=overall shows OVERALL tag',
+      overallText.includes('OVERALL')
+    );
+
+    await oPage.goto(`${BASE_URL}/overlay/${copsUserId}?layout=pill&scope=stream&form=letters`, {
+      waitUntil: 'networkidle',
+      timeout: 25000,
+    });
+    await oPage.waitForSelector('text=QA_Streamer', { timeout: 10000 });
     const statsBeforeText = await oPage.locator('body').innerText();
 
     const mmrSim = await apiJson('/api/dev/simulate-overlay-event', {

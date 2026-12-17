@@ -79,8 +79,26 @@ export function AccountProfileView({
  onOpenAdmin,
  onNotify,
 }: AccountProfileViewProps) {
- const { firebaseUser, account, myPlayers, authLoading, signInWithGoogle, signOut, getIdToken, refreshAccount } =
- useAuth();
+ const {
+   firebaseUser,
+   account,
+   myPlayers,
+   authLoading,
+   signInWithGoogle,
+   signInWithEmail,
+   signUpWithEmail,
+   resetPassword,
+   signOut,
+   getIdToken,
+   refreshAccount,
+ } = useAuth();
+ const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+ const [authEmail, setAuthEmail] = useState('');
+ const [authPassword, setAuthPassword] = useState('');
+ const [authDisplayName, setAuthDisplayName] = useState('');
+ const [showPassword, setShowPassword] = useState(false);
+ const [authBusy, setAuthBusy] = useState(false);
+ const [authNotice, setAuthNotice] = useState<string | null>(null);
  const navigate = useNavigate();
  const [searchParams] = useSearchParams();
  const rawNext = searchParams.get('next');
@@ -504,13 +522,168 @@ export function AccountProfileView({
  Sign in with Google to open CopsHub Studio.
  </p>
  ) : null}
- <button
- type="button"
- onClick={signInWithGoogle}
- className="mt-5 rounded-md bg-accent-btn text-accent-btn-fg px-5 py-2.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
- >
- Sign In with Google
- </button>
+        <button
+          type="button"
+          onClick={signInWithGoogle}
+          className="mt-5 w-full rounded-md bg-accent-btn px-5 py-2.5 text-xs font-semibold text-accent-btn-fg hover:opacity-90 cursor-pointer"
+        >
+          Continue with Google
+        </button>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-line" />
+          <span className="text-[11px] font-medium text-ink-3">or continue with email</span>
+          <div className="h-px flex-1 bg-line" />
+        </div>
+
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-inset p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('signin');
+              setAuthNotice(null);
+            }}
+            className={`rounded-md py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              authMode === 'signin' ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink'
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('signup');
+              setAuthNotice(null);
+            }}
+            className={`rounded-md py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              authMode === 'signup' ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink'
+            }`}
+          >
+            Create Account
+          </button>
+        </div>
+
+        <form
+          className="space-y-3 text-left"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setAuthNotice(null);
+            setAuthBusy(true);
+            try {
+              if (authMode === 'signin') {
+                await signInWithEmail(authEmail, authPassword);
+              } else {
+                await signUpWithEmail(authEmail, authPassword, authDisplayName);
+              }
+            } catch {
+              // error is surfaced via AuthContext authError
+            } finally {
+              setAuthBusy(false);
+            }
+          }}
+        >
+          {authMode === 'signup' && (
+            <div>
+              <label htmlFor="auth-display-name" className="block text-[11px] font-medium text-ink-2">
+                Display Name (optional)
+              </label>
+              <input
+                id="auth-display-name"
+                type="text"
+                value={authDisplayName}
+                onChange={(e) => setAuthDisplayName(e.target.value)}
+                placeholder="Your IGN or handle"
+                className="mt-1 w-full rounded-md border border-line bg-inset px-3 py-2 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="auth-email" className="block text-[11px] font-medium text-ink-2">
+              Email
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={authEmail}
+              onChange={(e) => setAuthEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="mt-1 w-full rounded-md border border-line bg-inset px-3 py-2 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label htmlFor="auth-password" className="block text-[11px] font-medium text-ink-2">
+                Password
+              </label>
+              {authMode === 'signin' && (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={async () => {
+                    if (!authEmail.trim()) {
+                      setAuthNotice('Enter your email above first to reset your password.');
+                      return;
+                    }
+                    setAuthBusy(true);
+                    try {
+                      await resetPassword(authEmail);
+                      setAuthNotice('Password reset email sent. Check your inbox.');
+                    } catch {
+                      // error surfaced via AuthContext
+                    } finally {
+                      setAuthBusy(false);
+                    }
+                  }}
+                  className="text-[11px] font-medium text-accent-text hover:underline cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
+            <div className="relative mt-1">
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="Min. 6 characters"
+                className="w-full rounded-md border border-line bg-inset px-3 py-2 pr-14 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-ink-2 hover:text-ink cursor-pointer"
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          </div>
+
+          {authNotice && (
+            <p className="rounded-md bg-inset px-3 py-2 text-[11px] text-accent-text">
+              {authNotice}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={authBusy}
+            className="w-full rounded-md bg-inset px-5 py-2.5 text-xs font-semibold text-ink hover:bg-inset/80 disabled:opacity-50 cursor-pointer"
+          >
+            {authBusy
+              ? 'Please wait…'
+              : authMode === 'signin'
+                ? 'Sign In with Email'
+                : 'Create Account'}
+          </button>
+        </form>
  </div>
  </div>
  );

@@ -42,6 +42,8 @@ const EVENT_COLORS: Record<AlertEventType, number> = {
   streamer_live: 0xa855f7, // purple
   shop_redemption: 0xfbbf24, // gold
   queue_join: 0x22d3ee, // cyan
+  viewer_picked: 0xff5733, // accent
+  rank_down: 0xef4444, // red
   new_registration: 0x6366f1, // indigo
 };
 
@@ -637,12 +639,28 @@ export async function getStreamerOverlayAlerts(
     .filter(([, enabled]) => enabled)
     .map(([k]) => k);
 
+  let savedAlertsConfig: Record<string, unknown> | null = null;
+  if (streamer.alertsOverlayConfig) {
+    try {
+      const parsed = JSON.parse(streamer.alertsOverlayConfig);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        savedAlertsConfig = parsed as Record<string, unknown>;
+      }
+    } catch {
+      savedAlertsConfig = null;
+    }
+  }
+
   // Live event celebrations always flow into the streamer's OBS Alert Widget
   enabledTypes.push(
     'marathon_complete',
     'duel_complete',
     'roulette_result',
-    'gauntlet_complete'
+    'gauntlet_complete',
+    'viewer_picked',
+    'rank_down',
+    'post_match_recap',
+    'new_peak_mmr'
   );
 
   // On initial connect (afterId === 0), return the latest cursor ID so historical alerts don't flood OBS
@@ -652,7 +670,7 @@ export async function getStreamerOverlayAlerts(
       .from(alertEvents)
       .orderBy(desc(alertEvents.id))
       .limit(1);
-    return { latestId: latestRows[0]?.id ?? 0, alerts: [] };
+    return { latestId: latestRows[0]?.id ?? 0, alerts: [], config: savedAlertsConfig };
   }
 
   const matchScope = settings.new_registration
@@ -682,6 +700,7 @@ export async function getStreamerOverlayAlerts(
   const latestId = rows.length > 0 ? rows[rows.length - 1].id : afterId;
   return {
     latestId,
+    config: savedAlertsConfig,
     alerts: rows.map((r) => ({
       id: r.id,
       eventType: r.eventType as AlertEventType,
@@ -804,6 +823,16 @@ export async function emitTestStudioAlert(ownerUid: string, eventType: AlertEven
     queue_join: {
       title: 'VIEWER QUEUE JOIN',
       message: 'ClutchMaster (Diamond) joined the viewer queue!',
+    },
+    viewer_picked: {
+      title: '@ViewerIGN PICKED FOR NEXT MATCH',
+      message: 'Check Discord/Queue for lobby invite',
+      payload: { viewerIgn: 'ViewerIGN' },
+    },
+    rank_down: {
+      title: 'DEMOTED → MASTER IV',
+      message: '1,980 MMR (-18)',
+      payload: { newRankLabel: 'MASTER IV', newMmr: 1980, mmrDelta: -18 },
     },
     new_registration: {
       title: 'NEW COMMUNITY PLAYER',

@@ -785,14 +785,102 @@ export async function getStreamOverlayPayload(copsUserId: number) {
       .orderBy(desc(matches.endedAt))
       .limit(30);
 
-    const sessionWins = sessionMatches.filter((m) => m.won).length;
-    const sessionLosses = sessionMatches.length - sessionWins;
+    const sessionDraws = sessionMatches.filter((m) => m.scoreTeam0 === m.scoreTeam1).length;
+    const sessionWins = sessionMatches.filter((m) => m.scoreTeam0 !== m.scoreTeam1 && m.won).length;
+    const sessionLosses = sessionMatches.length - sessionWins - sessionDraws;
     const sessionKills = sessionMatches.reduce((s, m) => s + m.kills, 0);
     const sessionDeaths = sessionMatches.reduce((s, m) => s + m.deaths, 0);
     const sessionKd = sessionDeaths > 0 ? sessionKills / sessionDeaths : sessionKills;
+    const sessionWinRate =
+      sessionWins + sessionLosses > 0
+        ? Math.round((sessionWins / (sessionWins + sessionLosses)) * 100)
+        : 0;
 
-    const mmrDelta =
-      player && session ? player.currentMmr - session.baselineMmr : 0;
+    let mmrDelta = 0;
+    if (player && session) {
+      mmrDelta = player.currentMmr - session.baselineMmr;
+    } else if (player) {
+      const cutoff24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const snapRows = await db
+        .select({ mmr: profileSnapshots.mmr })
+        .from(profileSnapshots)
+        .where(
+          and(
+            eq(profileSnapshots.copsUserId, copsUserId),
+            gte(profileSnapshots.createdAt, cutoff24h)
+          )
+        )
+        .orderBy(profileSnapshots.createdAt)
+        .limit(1);
+      if (snapRows[0]) {
+        mmrDelta = player.currentMmr - snapRows[0].mmr;
+      }
+    }
+
+    // Recent form (up to 10 recent matches, oldest -> newest) & current streak
+    const recentRows = await db
+      .select({
+        won: matchPlayers.won,
+        scoreTeam0: matches.scoreTeam0,
+        scoreTeam1: matches.scoreTeam1,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matchPlayers.matchId, matches.id))
+      .where(eq(matchPlayers.copsUserId, copsUserId))
+      .orderBy(desc(matches.endedAt))
+      .limit(10);
+
+    const newestFirstOutcomes: Array<'W' | 'L' | 'D'> = recentRows.map((m) =>
+      m.scoreTeam0 === m.scoreTeam1 ? 'D' : m.won ? 'W' : 'L'
+    );
+    const recentForm = [...newestFirstOutcomes].reverse();
+
+    let winStreak = 0;
+    if (newestFirstOutcomes.length > 0) {
+      const first = newestFirstOutcomes[0];
+      if (first === 'W') {
+        for (const o of newestFirstOutcomes) {
+          if (o === 'W') winStreak++;
+          else break;
+        }
+      } else if (first === 'L') {
+        for (const o of newestFirstOutcomes) {
+          if (o === 'L') winStreak--;
+          else break;
+        }
+      }
+    }
+
+    // Overall stats & peak MMR
+    const overallWins = player?.rankedWins ?? 0;
+    const overallLosses = player?.rankedLosses ?? 0;
+    const overallKills = player?.rankedKills ?? 0;
+    const overallDeaths = player?.rankedDeaths ?? 0;
+    const overallKd =
+      overallDeaths > 0 ? Number((overallKills / overallDeaths).toFixed(2)) : overallKills;
+    const overallWinRate =
+      overallWins + overallLosses > 0
+        ? Math.round((overallWins / (overallWins + overallLosses)) * 100)
+        : 0;
+    const peakMmr = player?.currentMmr ?? 0;
+
+    // Saved streamer overlay config
+    const streamerRows = await db
+      .select({ statsOverlayConfig: streamerProfiles.statsOverlayConfig })
+      .from(streamerProfiles)
+      .where(eq(streamerProfiles.copsUserId, copsUserId))
+      .limit(1);
+    let savedConfig: Record<string, unknown> | null = null;
+    if (streamerRows[0]?.statsOverlayConfig) {
+      try {
+        const parsed = JSON.parse(streamerRows[0].statsOverlayConfig);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          savedConfig = parsed as Record<string, unknown>;
+        }
+      } catch {
+        savedConfig = null;
+      }
+    }
 
     // Auto YouTube VOD Chapters relative to stream start timestamp
     const streamStartSec = session?.startedAt ?? sinceSec;
@@ -832,6 +920,32 @@ export async function getStreamOverlayPayload(copsUserId: number) {
       : null;
 
     return {
+      ign: player
+        ? player.clanTag
+          ? `[${player.clanTag}] ${player.username}`
+          : player.username
+        : `Player #${copsUserId}`,
+      division: player ? getRankLabel(player.currentRank) : 'Unranked',
+      rankIcon: player?.currentRank ?? null,
+      mmr: player?.currentMmr ?? 0,
+      stream: {
+        deltaMmr: mmrDelta,
+        wins: sessionWins,
+        losses: sessionLosses,
+        draws: sessionDraws,
+        kd: Number(sessionKd.toFixed(2)),
+        winRate: sessionWinRate,
+      },
+      overall: {
+        wins: overallWins,
+        losses: overallLosses,
+        kd: overallKd,
+        winRate: overallWinRate,
+        peakMmr,
+      },
+      recentForm,
+      winStreak,
+      config: savedConfig,
       player: player
         ? {
             copsUserId: player.copsUserId,
@@ -971,7 +1085,7 @@ export async function executeChatBotCommand(
   const scopeLabel = scope === 'ranked' ? 'Ranked Only' : 'Ranked + Casual';
 
   // Phase 1.5 Viewer Queue chat bot commands (100% PostgreSQL, never exposes room code)
-  if (cmd === '!join' || cmd === '!leave' || cmd === '!queue') {
+  if (cmd === '!join' || cmd === '!leave' || cmd === '!queue' || cmd === '!pos') {
     const reply = await handleBotQueueCommand(cmd, arg, callerUid, channelContext);
     return {
       command: cmd,

@@ -507,6 +507,10 @@ export const streamerProfiles = pgTable(
       .default(
         '{"rank_up":true,"new_peak_mmr":true,"win_streak":true,"big_match":true,"shop_redemption":true,"queue_join":true,"new_registration":false}'
       ),
+    statsOverlayConfig: text('stats_overlay_config'),
+    alertsOverlayConfig: text('alerts_overlay_config'),
+    queueOverlayConfig: text('queue_overlay_config'),
+    hypeOverlayConfig: text('hype_overlay_config'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -543,6 +547,8 @@ export const viewerQueues = pgTable('viewer_queues', {
   status: text('status').notNull().default('closed'), // 'open' | 'paused' | 'closed'
   maxSlotsPerLobby: integer('max_slots_per_lobby').notNull().default(4),
   cooldownGames: integer('cooldown_games').notNull().default(1),
+  readyTimeoutSeconds: integer('ready_timeout_seconds').notNull().default(120),
+  allowGuestChatJoin: boolean('allow_guest_chat_join').notNull().default(true),
   roomCodeEncrypted: text('room_code_encrypted'),
   roomNotes: text('room_notes'),
   roundCounter: integer('round_counter').notNull().default(0),
@@ -557,21 +563,25 @@ export const viewerQueueEntries = pgTable(
       .notNull()
       .references(() => viewerQueues.id, { onDelete: 'cascade' }),
     userUid: text('user_uid')
-      .notNull()
       .references(() => users.uid, { onDelete: 'cascade' }),
-    copsUserId: integer('cops_user_id').notNull(),
+    copsUserId: integer('cops_user_id'),
     ign: text('ign').notNull(),
+    platform: text('platform').notNull().default('web'), // 'youtube' | 'twitch' | 'kick' | 'web'
+    chatUserKey: text('chat_user_key'),
+    chatUsername: text('chat_username'),
     status: text('status').notNull().default('waiting'), // 'waiting' | 'selected' | 'playing' | 'played' | 'skipped' | 'left'
     priorityScore: integer('priority_score').notNull().default(0),
     gamesPlayedToday: integer('games_played_today').notNull().default(0),
     cooldownUntilRound: integer('cooldown_until_round').notNull().default(0),
     joinedAt: timestamp('joined_at').defaultNow().notNull(),
     selectedAt: timestamp('selected_at'),
+    readyExpiresAt: timestamp('ready_expires_at'),
   },
   (table) => [
     index('idx_viewer_queue_entries_queue').on(table.queueId),
     index('idx_viewer_queue_entries_user').on(table.userUid),
     index('idx_viewer_queue_entries_queue_status').on(table.queueId, table.status),
+    index('idx_viewer_queue_entries_chat_key').on(table.queueId, table.chatUserKey),
   ]
 );
 

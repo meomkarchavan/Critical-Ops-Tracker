@@ -1,8 +1,12 @@
 import {
- onAuthStateChanged,
- signInWithPopup,
- signOut as firebaseSignOut,
- type User,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  updateProfile,
+  type User,
 } from 'firebase/auth';
 import {
  createContext,
@@ -66,6 +70,9 @@ interface AuthContextValue {
  authLoading: boolean;
  authError: string | null;
  signInWithGoogle: () => Promise<void>;
+ signInWithEmail: (email: string, password: string) => Promise<void>;
+ signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
+ resetPassword: (email: string) => Promise<void>;
  signOut: () => Promise<void>;
  getIdToken: () => Promise<string | null>;
  refreshAccount: () => Promise<void>;
@@ -86,6 +93,28 @@ function isDevQaAuthActive(): boolean {
  window.localStorage.removeItem('copshub_qa_auth');
  }
  return window.localStorage.getItem('copshub_qa_auth') === '1';
+}
+
+function mapFirebaseAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code ?? '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password. Please check your credentials and try again.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Try signing in instead.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters long.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many failed attempts. Please wait a moment and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Email/password sign-in is not enabled yet. Please use Google Sign-In.';
+    default:
+      return err instanceof Error ? err.message : 'Authentication failed. Please try again.';
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -161,11 +190,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  await signInWithPopup(auth, googleAuthProvider);
  await refreshAccount();
  } catch (err) {
- const message =
- err instanceof Error ? err.message : 'Unable to complete Google sign-in.';
- setAuthError(message);
+ setAuthError(mapFirebaseAuthError(err));
  }
  }, [refreshAccount]);
+
+ const signInWithEmail = useCallback(
+ async (email: string, password: string) => {
+ setAuthError(null);
+ try {
+ await signInWithEmailAndPassword(auth, email.trim(), password);
+ await refreshAccount();
+ } catch (err) {
+ const msg = mapFirebaseAuthError(err);
+ setAuthError(msg);
+ throw new Error(msg);
+ }
+ },
+ [refreshAccount]
+ );
+
+ const signUpWithEmail = useCallback(
+ async (email: string, password: string, displayName?: string) => {
+ setAuthError(null);
+ try {
+ const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+ const cleanName = displayName?.trim();
+ if (cleanName && cred.user) {
+ await updateProfile(cred.user, { displayName: cleanName });
+ }
+ await refreshAccount();
+ } catch (err) {
+ const msg = mapFirebaseAuthError(err);
+ setAuthError(msg);
+ throw new Error(msg);
+ }
+ },
+ [refreshAccount]
+ );
+
+ const resetPassword = useCallback(async (email: string) => {
+ setAuthError(null);
+ try {
+ await sendPasswordResetEmail(auth, email.trim());
+ } catch (err) {
+ const msg = mapFirebaseAuthError(err);
+ setAuthError(msg);
+ throw new Error(msg);
+ }
+ }, []);
 
  const signOut = useCallback(async () => {
  setAuthError(null);
@@ -186,6 +258,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         authLoading,
         authError,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        resetPassword,
         signOut,
         getIdToken,
         refreshAccount,

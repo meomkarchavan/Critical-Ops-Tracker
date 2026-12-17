@@ -1,11 +1,13 @@
 import {
  Check,
  CheckCircle2,
+ Clock,
  Copy,
  ExternalLink,
  Lock,
  SkipForward,
  Star,
+ UserCheck,
  UserMinus,
  Users,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ import {
  manageQueueEntryApi,
  markQueueMatchDoneApi,
  pullNextQueuePlayersApi,
+ rotateQueueMatchApi,
  updateQueueSettingsApi,
 } from '../../lib/hubApi';
 import type { StudioOutletContext } from './StudioLayout';
@@ -27,15 +30,26 @@ export function StudioQueueTab() {
 
  const [maxSlots, setMaxSlots] = useState(4);
  const [cooldown, setCooldown] = useState(1);
+ const [readyTimeoutSeconds, setReadyTimeoutSeconds] = useState(120);
+ const [allowGuestChatJoin, setAllowGuestChatJoin] = useState(true);
  const [roomCode, setRoomCode] = useState('');
  const [roomNotes, setRoomNotes] = useState('');
  const [busy, setBusy] = useState(false);
  const [copied, setCopied] = useState(false);
+ const [copiedIgnId, setCopiedIgnId] = useState<number | null>(null);
+ const [nowMs, setNowMs] = useState(() => Date.now());
+
+ useEffect(() => {
+  const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+  return () => window.clearInterval(timer);
+ }, []);
 
  useEffect(() => {
  if (!queueState) return;
  setMaxSlots(queueState.queue.maxSlotsPerLobby);
  setCooldown(queueState.queue.cooldownGames);
+ setReadyTimeoutSeconds(queueState.queue.readyTimeoutSeconds ?? 120);
+ setAllowGuestChatJoin(queueState.queue.allowGuestChatJoin ?? true);
  setRoomNotes(queueState.queue.roomNotes ?? '');
  }, [queueState]);
 
@@ -87,11 +101,15 @@ export function StudioQueueTab() {
  const payload: {
  maxSlotsPerLobby: number;
  cooldownGames: number;
+ readyTimeoutSeconds: number;
+ allowGuestChatJoin: boolean;
  roomNotes: string;
  roomCode?: string;
  } = {
  maxSlotsPerLobby: maxSlots,
  cooldownGames: cooldown,
+ readyTimeoutSeconds,
+ allowGuestChatJoin,
  roomNotes: roomNotes.trim(),
  };
  if (roomCode.trim()) payload.roomCode = roomCode.trim();
@@ -125,6 +143,27 @@ export function StudioQueueTab() {
  }
  };
 
+ const handleRotateMatch = async (autoPick: boolean) => {
+ if (!queueState?.queue.id) return;
+ setBusy(true);
+ try {
+ const token = await getIdToken();
+ if (!token) return;
+ const autoPickCount = autoPick ? queueState.queue.maxSlotsPerLobby : 0;
+ const res = await rotateQueueMatchApi(token, queueState.queue.id, autoPickCount);
+ setQueueState(res.state);
+ onNotify(
+ autoPick
+ ? `Rotated lobby & picked ${res.selectedCount} next player(s).`
+ : 'Cleared picked slots for next match.'
+ );
+ } catch (err) {
+ onNotify(err instanceof Error ? err.message : 'Unable to rotate match.');
+ } finally {
+ setBusy(false);
+ }
+ };
+
  const handleMarkDone = async () => {
  const token = await getIdToken();
  if (!token) return;
@@ -140,7 +179,10 @@ export function StudioQueueTab() {
  }
  };
 
- const handleEntry = async (entryId: number, action: 'playing' | 'kick' | 'skip' | 'priority') => {
+ const handleEntry = async (
+  entryId: number,
+  action: 'playing' | 'kick' | 'skip' | 'priority' | 'skip_and_replace'
+ ) => {
  const token = await getIdToken();
  if (!token) return;
  setBusy(true);
@@ -153,6 +195,38 @@ export function StudioQueueTab() {
  } finally {
  setBusy(false);
  }
+ };
+
+ const copyIgn = async (entryId: number, ign: string) => {
+  try {
+   await navigator.clipboard.writeText(ign);
+   setCopiedIgnId(entryId);
+   setTimeout(() => {
+    setCopiedIgnId((prev) => (prev === entryId ? null : prev));
+   }, 1600);
+  } catch {
+   // ignore
+  }
+ };
+
+ const formatCountdown = (readyExpiresAt?: string | null) => {
+  if (!readyExpiresAt) return null;
+  const diffSec = Math.max(0, Math.floor((new Date(readyExpiresAt).getTime() - nowMs) / 1000));
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return {
+   text: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
+   expired: diffSec <= 0,
+   urgent: diffSec > 0 && diffSec <= 30,
+  };
+ };
+
+ const platformBadge = (platform?: string) => {
+  const p = (platform ?? 'web').toLowerCase();
+  if (p === 'youtube') return { label: 'YouTube', cls: 'bg-red-500/15 text-red-400 border-red-500/30' };
+  if (p === 'twitch') return { label: 'Twitch', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' };
+  if (p === 'kick') return { label: 'Kick', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+  return { label: 'Web', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
  };
 
  const copyOverlayUrl = async () => {
@@ -248,6 +322,41 @@ export function StudioQueueTab() {
  className="h-10 w-full rounded-md border border-transparent bg-inset px-3 text-xs text-ink"
  />
  </div>
+ <div>
+ <label className="block text-xs text-ink-2 mb-1">Ready-Up Timer</label>
+ <select
+ value={readyTimeoutSeconds}
+ onChange={(e) => setReadyTimeoutSeconds(Number(e.target.value) || 120)}
+ className="h-10 w-full rounded-md border border-transparent bg-inset px-3 font-mono text-xs text-ink"
+ >
+ <option value={60}>60s (1:00)</option>
+ <option value={90}>90s (1:30)</option>
+ <option value={120}>120s (2:00)</option>
+ <option value={180}>180s (3:00)</option>
+ <option value={300}>300s (5:00)</option>
+ </select>
+ </div>
+ <div className="flex items-center justify-between rounded-md bg-inset px-3 py-2.5 sm:mt-5">
+ <div>
+ <p className="text-xs font-medium text-ink">Allow Guest &ldquo;!join &lt;IGN&gt;&rdquo;</p>
+ <p className="text-[11px] text-ink-2">Let unlinked chat viewers join with their IGN</p>
+ </div>
+ <button
+ type="button"
+ role="switch"
+ aria-checked={allowGuestChatJoin}
+ onClick={() => setAllowGuestChatJoin((v) => !v)}
+ className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+ allowGuestChatJoin ? 'bg-emerald-600' : 'bg-surface border border-[var(--border-highlight)]'
+ }`}
+ >
+ <span
+ className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+ allowGuestChatJoin ? 'translate-x-4.5' : 'translate-x-0.5'
+ }`}
+ />
+ </button>
+ </div>
  <div className="sm:col-span-2 flex justify-end">
  <button
  type="submit"
@@ -308,7 +417,16 @@ export function StudioQueueTab() {
  onClick={handlePullNext}
  className="rounded-md bg-accent-btn text-accent-btn-fg px-3.5 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
  >
- Pull Next Players
+ Pull Next {queueState.queue.maxSlotsPerLobby}
+ </button>
+ <button
+ type="button"
+ disabled={busy}
+ onClick={() => handleRotateMatch(true)}
+ className="inline-flex items-center gap-1.5 rounded-md bg-accent-btn px-3.5 py-2 text-xs font-semibold text-accent-btn-fg hover:opacity-90 disabled:opacity-50 cursor-pointer"
+ >
+ <CheckCircle2 className="h-3.5 w-3.5" />
+ Match Done &amp; Pull Next {queueState.queue.maxSlotsPerLobby}
  </button>
  <button
  type="button"
@@ -334,26 +452,108 @@ export function StudioQueueTab() {
  Click &ldquo;Pull Next Players&rdquo; to select viewers for this match.
  </p>
  ) : (
- <div className="divide-y divide-[var(--border-highlight)] rounded-lg bg-inset">
- {queueState.nowPlaying.map((entry) => (
- <div key={entry.id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
- <div>
- <p className="font-semibold text-ink">{entry.ign}</p>
- <p className="font-mono text-[11px] text-ink-2">
- {entry.status.toUpperCase()} · {entry.gamesPlayedToday}g today
- </p>
+ <div className="divide-y divide-[var(--border-highlight)] rounded-lg bg-inset overflow-hidden">
+ {queueState.nowPlaying.map((entry) => {
+ const badge = platformBadge(entry.platform);
+ const countdown = entry.status === 'selected' ? formatCountdown(entry.readyExpiresAt) : null;
+ const isExpired = Boolean(countdown?.expired);
+ const isPlaying = entry.status === 'playing';
+ return (
+ <div
+ key={entry.id}
+ className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs transition-colors ${
+ isExpired ? 'bg-red-500/15 border-l-2 border-red-500' : ''
+ }`}
+ >
+ <div className="min-w-0 flex-1 space-y-1">
+ <div className="flex flex-wrap items-center gap-1.5">
+ <span className="font-semibold text-ink truncate">{entry.ign}</span>
+ <button
+ type="button"
+ onClick={() => copyIgn(entry.id, entry.ign)}
+ className="inline-flex items-center gap-1 rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-2 hover:text-ink cursor-pointer"
+ title="Copy IGN"
+ >
+ {copiedIgnId === entry.id ? (
+ <>
+ <Check className="h-3 w-3 text-emerald-400" />
+ <span className="text-emerald-400">Copied!</span>
+ </>
+ ) : (
+ <>
+ <Copy className="h-3 w-3" />
+ <span>Copy</span>
+ </>
+ )}
+ </button>
+ <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${badge.cls}`}>
+ {badge.label}
+ </span>
  </div>
+ <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-2">
+ {isPlaying ? (
+ <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+ IN LOBBY
+ </span>
+ ) : isExpired ? (
+ <span className="inline-flex items-center gap-1 rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-red-400">
+ AFK / Expired
+ </span>
+ ) : countdown ? (
+ <span
+ className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+ countdown.urgent
+ ? 'bg-amber-500/20 text-amber-300'
+ : 'bg-sky-500/15 text-sky-300'
+ }`}
+ >
+ <Clock className="h-3 w-3" />
+ {countdown.text}
+ </span>
+ ) : (
+ <span className="uppercase">{entry.status}</span>
+ )}
+ <span>· {entry.gamesPlayedToday}g today</span>
+ </div>
+ </div>
+ <div className="flex items-center gap-1">
+ {!isPlaying && (
+ <button
+ type="button"
+ disabled={busy}
+ onClick={() => handleEntry(entry.id, 'playing')}
+ className="inline-flex items-center gap-1 rounded bg-emerald-600/20 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30 cursor-pointer"
+ title="Mark In Lobby"
+ >
+ <UserCheck className="h-3.5 w-3.5" />
+ In Lobby
+ </button>
+ )}
+ {!isPlaying && (
+ <button
+ type="button"
+ disabled={busy}
+ onClick={() => handleEntry(entry.id, 'skip_and_replace')}
+ className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+ title="Skip AFK & Pull Next"
+ >
+ <SkipForward className="h-3.5 w-3.5" />
+ Skip &amp; Pull
+ </button>
+ )}
  <button
  type="button"
  disabled={busy}
  onClick={() => handleEntry(entry.id, 'kick')}
- className="rounded p-1.5 text-ink-2 hover:text-accent-text cursor-pointer"
+ className="rounded p-1.5 text-ink-2 hover:text-red-400 cursor-pointer"
  title="Remove from lobby"
  >
  <UserMinus className="h-3.5 w-3.5" />
  </button>
  </div>
- ))}
+ </div>
+ );
+ })}
  </div>
  )}
  </div>
@@ -369,12 +569,17 @@ export function StudioQueueTab() {
  </p>
  ) : (
  <div className="divide-y divide-[var(--border-highlight)] rounded-lg bg-inset">
- {queueState.waiting.map((entry, idx) => (
+ {queueState.waiting.map((entry, idx) => {
+ const badge = platformBadge(entry.platform);
+ return (
  <div key={entry.id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
  <div>
- <p className="font-semibold text-ink">
- <span className="mr-1.5 font-mono text-ink-2">#{idx + 1}</span>
- {entry.ign}
+ <p className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
+ <span className="font-mono text-ink-2">#{idx + 1}</span>
+ <span>{entry.ign}</span>
+ <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${badge.cls}`}>
+ {badge.label}
+ </span>
  </p>
  <p className="font-mono text-[11px] text-ink-2">
  {entry.gamesPlayedToday}g today · Priority {entry.priorityScore}
@@ -410,7 +615,8 @@ export function StudioQueueTab() {
  </button>
  </div>
  </div>
- ))}
+ );
+ })}
  </div>
  )}
  </div>

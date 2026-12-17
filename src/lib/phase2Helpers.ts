@@ -46,6 +46,8 @@ export type AlertEventType =
   | 'streamer_live'
   | 'shop_redemption'
   | 'queue_join'
+  | 'viewer_picked'
+  | 'rank_down'
   | 'new_registration';
 
 export interface StreamerAlertSettings {
